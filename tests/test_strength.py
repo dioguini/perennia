@@ -600,6 +600,7 @@ class TestStrengthGui(tg.GuiCase):
         self.press(key.ESCAPE)                   # «Voltar» do resumo (sem «Fechar»)
         self.assertIsInstance(self.screen(), gs.GymHub)
         self.pick("Histórico")
+        self.screen().set_view("list")          # ronda 39: abre no calendário
         self.assertIn("Força A", self.screen().list.items[0].label)
         self.assertIn("Força", self.screen().list.items[0].detail)
         self.pick("Força A")

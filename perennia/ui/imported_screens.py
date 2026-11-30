@@ -32,7 +32,7 @@ def _readable(item: Item, title: str, text: str, app) -> Item:
     return item
 
 
-def rows_for(db, r: dict, app=None) -> list[Item]:
+def rows_for(db, r: dict, app=None, analysis: bool = True) -> list[Item]:
     """As linhas da ficha (o que houver)."""
     from perennia.ui.calendar_screens import sport_label
     try:
@@ -111,7 +111,7 @@ def rows_for(db, r: dict, app=None) -> list[Item]:
                                  tr(pt, en), str(r[key_]), app))
     try:
         from perennia.core import feedback as fbm
-        fb = fbm.get(db, "imported", r["id"])
+        fb = fbm.get(db, "imported", r["id"]) if analysis else None
     except Exception:
         fb = None
     if fb:

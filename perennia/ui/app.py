@@ -299,7 +299,29 @@ class Screen:
         lst = getattr(self, "list", None)
         return lst.tip_at(x, y) if lst is not None else ""
 
+    def _sync_pager(self) -> None:
+        """A mudança de página da lista fica logo à direita do «Voltar» (ou à esquerda, sem
+        ele), sempre no mesmo sítio; o rodapé desvia-se para a direita quando ela aparece."""
+        lst = self.list
+        pop = getattr(self, "popup", None)
+        if pop is not None:                       # numa janela: dentro dela, em baixo
+            lst.page_x = pop.x + (16 + BackButton.W + 12 if self.back_button is not None
+                                  else 16)
+        elif not getattr(self, "_pager_placed", False):
+            lst.page_x = (self.back_button.bg.x + BackButton.W + 12
+                          if self.back_button is not None else 40)
+            self._pager_placed = True
+        shift = lst.page_w
+        old = getattr(self, "_pg_shift", 0)
+        if shift != old:
+            c = self.chrome
+            c.footer.x += shift - old
+            c.footer_x += shift - old
+            self._pg_shift = shift
+            c._fit_footer()
+
     def draw(self) -> None:
+        self._sync_pager()
         self.chrome.set_footer_limit(self.list.buttons_left)
         if self._search_prepare() and self.MODAL:
             self.search_box.draw()          # a janela tem a sua pesquisa; a das tabs vai no topo
@@ -426,6 +448,10 @@ class Screen:
             if symbol in (key.ENTER, key.RETURN):
                 self.list.move(1)
                 return True
+        # Ctrl+↓/↑ (ou Ctrl+PgDn/PgUp): a página seguinte/anterior da lista
+        if modifiers & key.MOD_CTRL and symbol in (key.DOWN, key.UP, key.PAGEDOWN, key.PAGEUP):
+            self.list.page(1 if symbol in (key.DOWN, key.PAGEDOWN) else -1)
+            return True
         # Page ↓/↑ andam uma linha: é o que um «apresentador» (clicker) Bluetooth envia
         if symbol in (key.DOWN, key.J, key.PAGEDOWN):
             self.list.move(1)
@@ -532,6 +558,37 @@ class Screen:
 # --------------------------------------------------------------- menu inicial
 
 
+DELETE_KINDS = ("workout", "row_workout", "endurance_workout", "gym_workout", "lap_plan")
+
+
+def delete_workouts(db, keys) -> int:
+    """Apaga treinos da Lista de treinos ((tipo, id), de qualquer desporto). As sessões já
+    feitas guardam a sua cópia: nada do histórico se perde. Devolve quantos."""
+    n = 0
+    for kind, wid in keys:
+        try:
+            if kind == "workout":
+                db.delete_workout(wid)
+            elif kind == "row_workout":
+                from perennia.core import rowing as rw
+                rw.delete_workout(db, wid)
+            elif kind == "endurance_workout":
+                from perennia.core import endurance as en
+                en.delete_workout(db, wid)
+            elif kind == "gym_workout":
+                from perennia.core import gym
+                gym.delete_workout(db, wid)
+            elif kind == "lap_plan":
+                from perennia.core import laps_session as ls
+                ls.delete_plan(db, wid)
+            else:
+                continue
+        except Exception:
+            continue
+        n += 1
+    return n
+
+
 class SportHub(Screen):
     """O menu de um desporto, por separadores: Treinar · Construtor de treinos ·
     Lista de treinos · Histórico · Estatísticas. Cada desporto preenche-os."""
@@ -608,20 +665,28 @@ class SportHub(Screen):
                      action=lambda: self.app.push(_hubs().stats_screen(self.app, self.SPORT)))]
 
     def tab_is_screen(self, i: int) -> bool:
-        """O separador Estatísticas abre o ecrã das estatísticas do desporto."""
-        return self.TAB_KEYS[i % len(self.TAB_KEYS)] == "stats"
+        """Os separadores Estatísticas e Histórico (ronda 39) abrem um ecrã."""
+        return self.TAB_KEYS[i % len(self.TAB_KEYS)] in ("stats", "history")
 
-    def set_tab(self, i: int) -> None:
+    def _set_tab(self, i: int) -> None:
         if self.tab_is_screen(i):
-            self.open_stats()
+            if self.TAB_KEYS[i % len(self.TAB_KEYS)] == "history":
+                self.open_history()
+            else:
+                self.open_stats()
             return
         super().set_tab(i)
+
+    def open_history(self, view: str | None = None) -> None:
+        """O Histórico do desporto: Calendário (por omissão) ou Lista."""
+        from perennia.ui.calendar_screens import HistoryScreen
+        self.app.push(HistoryScreen(self.app, self.SPORT, self.items_history, view))
 
     def open_stats(self) -> None:
         self.app.push(_hubs().stats_screen(self.app, self.SPORT, hub=self))
 
     def enter(self) -> None:
-        if self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] == "stats":
+        if self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] in ("stats", "history"):
             self.tab = 0
             if self.tabs is not None:
                 self.tabs.select(0)
@@ -629,25 +694,152 @@ class SportHub(Screen):
         self.list.detail_below = key_ == "profile"       # o perfil tem textos compridos
         items = self.items_for(key_)
         if key_ == "library":
-            items = items + [self.new_workout_item()]
+            items = self.library_with_delete(items)
         if not items:
             items = [Item(tr("Nada por aqui ainda", "Nothing here yet"), enabled=False)]
         self.chrome.set(self.title(), self.subtitle(), self.footer())
         self.list.set_items(items, keep_index=True)
 
+    # ---- apagar treinos (ronda 39): um a um (Del, ou «Apagar») e em bulk (escolher vários)
+
+    bulk: set | None = None          # em modo «apagar em bulk»: as chaves escolhidas
+
+    @staticmethod
+    def deletable(item) -> tuple[str, str] | None:
+        """(tipo, id) de uma linha da Lista de treinos que se pode apagar."""
+        d = getattr(item, "data", None)
+        if isinstance(d, tuple) and len(d) >= 2 and d[0] in DELETE_KINDS:
+            return d[0], str(d[1])
+        return None
+
+    def library_with_delete(self, items: list[Item]) -> list[Item]:
+        rows = [i for i in items if self.deletable(i) is not None]
+        if self.bulk is None:
+            extra = [self.new_workout_item()]
+            if rows:
+                # um botão só: abre o modo «apagar em bulk» já com o treino escolhido marcado
+                # (para apagar um, é «Apagar 1»); Del apaga logo o escolhido
+                extra[:0] = [Item(tr("Apagar em bulk", "Bulk delete"), button=True,
+                                  action=self.start_bulk, data="bulk")]
+            return items + extra
+        # modo bulk: cada treino tem uma caixa (Enter/clique marca), e os botões mudam
+        out = []
+        for it in items:
+            k = self.deletable(it)
+            if k is None:
+                if it.button:
+                    continue                      # importar, planos… ficam para depois
+                if not it.header and it.enabled:
+                    it.enabled = False
+                out.append(it)
+                continue
+            on = k in self.bulk
+            out.append(Item(("☑ " if on else "☐ ") + it.label, value=it.value, detail=it.detail,
+                            action=lambda kk=k: self.toggle_bulk(kk), data=it.data,
+                            indent=it.indent))
+        n = len(self.bulk)
+        out += [Item(tr("Cancelar", "Cancel"), button=True, action=self.stop_bulk,
+                     data="bulk_cancel"),
+                Item(tr("Marcar a página", "Select the page"), button=True,
+                     action=self.bulk_page, data="bulk_page"),
+                Item(tr("Apagar {n}", "Delete {n}", n=n), button=True, danger=True,
+                     primary=True, enabled=n > 0, action=self.bulk_delete, data="bulk_go")]
+        return out
+
+    def start_bulk(self) -> None:
+        item = self.list.selected
+        if item is None or item.button:              # o clique no botão: a linha de antes
+            item = self.list.last_row
+        k = self.deletable(item) if item is not None else None
+        self.bulk = {k} if k is not None else set()
+        self.enter()
+
+    def stop_bulk(self) -> None:
+        self.bulk = None
+        self.enter()
+
+    def toggle_bulk(self, k: tuple[str, str]) -> None:
+        if self.bulk is None:
+            return
+        self.bulk.symmetric_difference_update({k})
+        self.enter()
+
+    def bulk_page(self) -> None:
+        """Marca (ou desmarca, se já estão todos) os treinos da página à vista."""
+        if self.bulk is None:
+            return
+        lst = self.list
+        rows = lst.row_indices()
+        per = max(1, lst.visible_rows) * max(1, lst.columns)
+        page = [self.deletable(lst.items[i]) for i in rows[lst.scroll:lst.scroll + per]]
+        page = [k for k in page if k is not None]
+        if page and all(k in self.bulk for k in page):
+            self.bulk.difference_update(page)
+        else:
+            self.bulk.update(page)
+        self.enter()
+
+    def bulk_delete(self) -> None:
+        if not self.bulk:
+            return
+        todo = sorted(self.bulk)
+        names = [i.label[2:] for i in self.list.items if self.deletable(i) in self.bulk]
+
+        def go() -> None:
+            n = delete_workouts(self.app.db, todo)
+            self.bulk = None
+            self.app.message(tr("{n} treinos saíram da lista", "{n} workouts left the list",
+                                n=n))
+            self.enter()
+        more = (": " + ", ".join(names[:4]) + ("…" if len(names) > 4 else "")) if names else ""
+        self.app.confirm(tr("Apagar {n} treinos?", "Delete {n} workouts?", n=len(todo)),
+                         tr("Saem da lista de treinos{m}. As sessões já feitas com eles "
+                            "guardam a sua cópia.", "They leave the workout list{m}. Sessions "
+                            "already done with them keep their copy.", m=more),
+                         go, yes=tr("Apagar", "Delete"))
+
+    def delete_selected(self) -> None:
+        item = self.list.selected
+        k = self.deletable(item) if item is not None else None
+        if k is None:
+            self.app.message(tr("Escolhe primeiro o treino a apagar (↑↓ ou um clique).",
+                                "First pick the workout to delete (↑↓ or a click)."))
+            return
+        name = item.label
+
+        def go() -> None:
+            delete_workouts(self.app.db, [k])
+            self.app.message(tr("«{n}» saiu da lista de treinos", "«{n}» left the workout list",
+                                n=name))
+            self.enter()
+        self.app.confirm(tr("Apagar o treino «{n}»?", "Delete the workout «{n}»?", n=name),
+                         tr("Sai da lista de treinos. As sessões já feitas com ele guardam a "
+                            "sua cópia.", "It leaves the workout list. Sessions already done "
+                            "with it keep their copy."), go, yes=tr("Apagar", "Delete"))
+
+    def set_tab(self, i: int) -> None:                 # mudar de separador sai do modo bulk
+        self.bulk = None
+        SportHub._set_tab(self, i)
+
     def on_key(self, symbol: int, modifiers: int) -> bool:
         item = self.list.selected
         if symbol == key.DELETE and self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] == "library" \
-                and self.SPORT in ("cycling", "rowing", "running", "swimming") and \
-                item is not None and isinstance(item.data, tuple):
-            _builder().delete_workout(self.app, self.SPORT, item.data[1], item.label,
-                                      then=self.enter)
+                and item is not None and self.deletable(item) is not None:
+            if self.bulk is not None:
+                self.toggle_bulk(self.deletable(item))
+            else:
+                self.delete_selected()
+            return True
+        if symbol == key.ESCAPE and self.bulk is not None:
+            self.stop_bulk()
             return True
         return super().on_key(symbol, modifiers)
 
     def footer(self) -> str:
-        if self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] == "library" and \
-                self.SPORT in ("cycling", "rowing", "running", "swimming"):
+        if self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] == "library" and self.bulk is not None:
+            return tr("Enter/clique marca · «Marcar a página» · Apagar N · Esc cancelar",
+                      "Enter/click selects · 'Select the page' · Delete N · Esc cancel")
+        if self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] == "library":
             return tr("Tab separador · ↑↓ mover · Enter abre a ficha do treino · Del apagar · "
                       "Esc voltar", "Tab next tab · ↑↓ move · Enter opens the workout page · "
                       "Del delete · Esc back")
@@ -2108,6 +2300,9 @@ class PopupMixin:
         self.list.top_y = p.y + p.h - 50
         if self.back_button is not None:
             self.back_button.place(p.x + 16, p.y + 12, t("common.back"))
+        self.list.page_x = (p.x + 16 + 128 + 12) if self.back_button is not None else p.x + 16
+        c.footer_x -= getattr(self, "_pg_shift", 0)
+        self._pg_shift = 0
         self.list._sync()
 
     def on_resize(self, w: int, h: int) -> None:

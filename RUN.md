@@ -2577,6 +2577,68 @@ Onde:
 **Base de dados:** coluna nova `workout_goals.notes`, criada sozinha ao abrir (nada a fazer).
 Os backups levam-na com os Treinos.
 
+### Ronda 39: listas com páginas, calendário por desporto, importados na mesma vista, apagar treinos
+
+**Listas: mudar de página sem percorrer tudo.** Quando uma lista não cabe no ecrã (nem em
+colunas), aparece em baixo, **sempre no mesmo sítio — logo à direita do «Voltar»** —
+**◀ Página 1 de 4 ▶**. Um clique em ◀/▶ muda de página; no teclado, **Ctrl+↓ / Ctrl+↑** (ou
+Ctrl+PgDn / Ctrl+PgUp). Vale para todas as listas (menus, Lista de treinos, Histórico, janelas).
+Os botões da direita, se não couberem, encolhem (com «…») em vez de passarem por cima.
+
+**GarminDB → «Só importar».** O botão ficava desligado quando ainda não havia bases do GarminDB
+(`data/garmin/bases/DBs/garmin.db` / `garmin_activities.db`), e clicar não fazia nada. Agora
+está sempre ligado e diz o que se passa:
+- sem bases: «Não há nada para importar… usa primeiro **Sincronizar agora**» (o «Só importar» lê
+  o que o GarminDB **já descarregou**, não vai ao Garmin Connect);
+- sem o GarminDB instalado: diz porquê (como antes);
+- sem nada de novo no período: «Nada de novo para importar».
+
+**Calendário.**
+- **Cores por desporto** no traço de cada treino, com **legenda** ao lado do mês. Por omissão:
+  ciclismo **preto**, corrida **vermelho**, natação **azul**, remo **verde**, ginásio **roxo**,
+  outros **cinzento**. Mudam-se em **Definições → Avançado → Aspeto** («Calendário: cor de …»),
+  escolhendo de uma lista de 12 cores com nome. *Nota honesta:* o esquema exato da app Garmin
+  Connect não está documentado publicamente e não o pude confirmar sem internet — por isso as
+  cores são as que pediste e ficam à tua escolha.
+- **Coluna «Semana»:** duração total, **Forma (TSB) · CTL · ATL** no fim da semana e o **tempo
+  por desporto** (com a cor de cada um). Se não couberem todos, os que sobram juntam-se numa
+  linha («+2: Remo 50 min · Natação 42 min»). A forma é sempre a de todos os treinos.
+- **Filtro por desporto:** o botão **Desporto: todos ▾** (ou a tecla **D**) — o calendário (e o
+  dia aberto) passa a mostrar só esse desporto.
+
+**Treinos importados: a mesma vista.** Uma atividade importada (GarminDB, .fit manual,
+TrainingPeaks .zip/.csv, histórico) abre **na mesma análise das sessões da Perennia**: Geral ·
+Feedback · Análise do treino · Infográficos. Continua marcada como importada (o «Tipo de sessão»
+diz «Importada» e a origem aparece), mas **dá para analisar e preencher o feedback** como as
+outras. Os infográficos usam o .fit, quando ele está cá (o GarminDB descarrega-o).
+
+**Etiqueta da origem.** Cada importada leva as etiquetas `Imported`, a da origem (`Garmin`,
+`Garmin Connect`, `TrainingPeaks`, `Strava`, `Upload`) e a do desporto — como a `Perennia` das
+sessões feitas cá. Põem-se depois de cada importação e, nas que já existiam, ao abrir a Perennia.
+Servem para filtrar na Análise AdHoc.
+
+**Histórico de cada desporto: Calendário ou Lista.** O separador **Histórico** abre agora o
+**Calendário** (só com os treinos desse desporto, com a coluna da semana). **☰ Lista** (ou a
+tecla **L**) passa para a lista, com a mudança de página em baixo; **Calendário** (ou **C**)
+volta. A vista ao abrir é uma opção (`history_default_view`). Os importados (GarminDB, .fit,
+TrainingPeaks) já estão na base principal da Perennia e aparecem nas duas vistas.
+
+**Ginásio: Lista de treinos por modalidade.** Os treinos criados aparecem separados por
+modalidade (Força, HIIT, Isométrico, Mobilidade, Kettlebell, Calisténicos…), cada uma com o seu
+título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a lista passa de página.
+
+**Apagar treinos (todos os desportos), na Lista de treinos.**
+- Um: escolhe-o e carrega em **Del** (pergunta antes).
+- Vários: **Apagar em bulk** → cada treino ganha uma caixa ☐ (Enter ou clique marca; o que estava
+  escolhido já vem marcado) → **Marcar a página** marca/desmarca a página à vista → **Apagar N**
+  (pergunta antes). **Cancelar** ou Esc saem sem apagar.
+- Como antes, as sessões já feitas guardam a sua cópia do treino: o histórico não perde nada. No
+  ginásio, um treino com sessões fica escondido; um sem sessões sai de vez.
+
+**Base de dados:** nada a fazer. Não há tabelas nem colunas novas: as etiquetas vão para a tabela
+`session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
+(etiquetas com os Treinos/Sessões, opções com as «Definições»).
+
 ### Definições → Avançado (as opções afináveis)
 
 Tudo o que antes estava «escrito no código» e faz sentido mudares está agora em **Definições →
@@ -2623,6 +2685,7 @@ de omissão. Não estão disponíveis durante uma sessão.
 | Forma: constante da CTL (`pmc_ctl_days`) | 7 a 90 d | 42 d | CTL hoje = CTL ontem + (TSS − CTL ontem) / 42, como o TrainingPeaks |
 | Forma: constante da ATL (`pmc_atl_days`) | 2 a 28 d | 7 d | o mesmo para a fadiga |
 | Notas do treinador: tamanho máximo (`workout_notes_max`) | 200 a 20000 car. | 2000 | quantos caracteres cabem nas notas do treinador de cada treino |
+| Histórico: vista ao abrir (`history_default_view`) | Calendário / Lista | Calendário | o Histórico de cada desporto abre no calendário (só desse desporto) ou na lista (ronda 39) |
 | Importadas: a mesma atividade se a duração difere até (`import_same_activity_pct`) | 5 a 60 % | 25 % | não contar duas vezes uma sessão da Perennia e a mesma importada |
 | Histórico: atividades importadas a mostrar (`history_imported_max`) | 20 a 5000 | 200 | no fim do Histórico de cada desporto |
 | Análise das importadas: impacto nas mais recentes (`analysis_impact_recent`) | 0 a 1000 | 30 | com muitas de uma vez, o impacto na longevidade só se escreve nas N mais recentes |
@@ -2766,6 +2829,12 @@ de omissão. Não estão disponíveis durante uma sessão.
 | Perfil de velocidade até (`profile_speed_keep_pct`) | 50 a 95 % | 82 % |  |
 
 | **Aspeto, barra de bloco e gráfico ao vivo** | | | |
+| Calendário: cor de ciclismo (`calendar_color_cycling`) | 12 cores | preto | o traço dos treinos de ciclismo no calendário e na legenda (ronda 39) |
+| Calendário: cor de corrida (`calendar_color_running`) | 12 cores | vermelho | idem, corrida |
+| Calendário: cor de natação (`calendar_color_swimming`) | 12 cores | azul | idem, natação |
+| Calendário: cor de remo (`calendar_color_rowing`) | 12 cores | verde | idem, remo |
+| Calendário: cor de ginásio (`calendar_color_gym`) | 12 cores | roxo | idem, ginásio |
+| Calendário: cor de outros desportos (`calendar_color_other`) | 12 cores | cinzento | idem, os restantes |
 | Tamanho da letra (`ui_font_pct`) | 80 a 150 % | 100 % | o tamanho de todo o texto (100 % = o de origem); vê-se logo em Definições → Aspeto e nas sessões |
 | Barra do bloco: avisar com cores (`block_bar_colors`) | ligado / desligado | ligado | a barra do bloco passa a amarelo, vermelho e preto quando o bloco está a acabar |
 | Barra do bloco: amarelo quando falta (`block_bar_yellow_pct`) | 2 a 90 % | 25 % | percentagem do bloco que falta para a barra ficar amarela |
@@ -4856,7 +4925,13 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37)
+### Segurança (revisão da ronda 37, revista na 39)
+
+Ronda 39: revisto o código novo (calendário, apagar treinos, etiquetas, leitura do .fit dos
+importados). Os apagamentos usam consultas com parâmetros (`?`), pedem sempre confirmação e não
+tocam nas sessões feitas. O .fit de uma importada só se lê se o caminho guardado existir (o
+GarminDB escreve-o dentro de `data/garmin`). Nenhuma palavra-passe nova; `.claude/` e `data/`
+continuam no `.gitignore`; as variáveis de ambiente continuam as mesmas. Nada a mudar do teu lado.
 
 O que está bem:
 - **Palavras-passe:** a do Garmin Connect é pedida a cada sincronização e nunca é guardada. Vai
@@ -4930,7 +5005,13 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1592 testes a passar).
+**Verificado com testes automáticos nesta versão** (1606 testes a passar).
+
+*Novidades da ronda 39 (14 testes novos em `tests/test_round39.py`):* a mudança de página
+(◀ ▶, Ctrl+↓/↑, sempre no mesmo sítio, o rodapé desvia-se), o «Só importar» que diz porquê, as
+cores do calendário vindas das opções e a legenda, a coluna da semana (forma, CTL, ATL, tempo por
+desporto) e o filtro, as etiquetas da origem nos importados e a mesma vista de análise, o
+Histórico em Calendário/Lista, o ginásio por modalidade e o apagar um a um e em bulk.
 
 *Novidades da ronda 32 (16 testes novos em `tests/test_round32.py`):* as versões do GarminDB (o erro
 relatado com o Python 3.11, o Python 3.12 com o GarminDB 3 a reparar, o login antigo, as versões

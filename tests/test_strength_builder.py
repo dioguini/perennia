@@ -336,6 +336,7 @@ class TestBuilderGui(tg.GuiCase):
         self.press(key.ESCAPE)
         self.pick("Ginásio")
         self.pick("Histórico")
+        self.screen().set_view("list")          # ronda 39: abre no calendário
         self.pick("agachamento")
         tabs = self.screen()                             # a análise em separadores
         tabs.tab_named("Análise do treino")

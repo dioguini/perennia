@@ -245,6 +245,21 @@ def workout_items(db: Database, workout_id: str) -> list[PlanItem]:
             for r in rows]
 
 
+def plan_seconds_all(db: Database) -> dict[str, int]:
+    """A duração estimada de todos os treinos de uma vez (uma consulta, em vez de uma por
+    treino — a Lista de treinos do ginásio com muitos treinos abria devagar)."""
+    _ensure_measure_column(db)
+    out: dict[str, int] = {}
+    for r in db.conn.execute(
+            "SELECT i.workout_id, i.sets, i.reps, i.rest_s, e.measure"
+            " FROM strength_workout_items i JOIN exercises e ON e.id = i.exercise_id"):
+        work = (r["reps"] or 0) if (r["measure"] or "reps") == "time" else \
+            (r["reps"] or 0) * 3 + 10
+        out[r["workout_id"]] = out.get(r["workout_id"], 0) + (r["sets"] or 0) * (
+            work + (r["rest_s"] or 0))
+    return out
+
+
 def save_workout(db: Database, workout_id: str | None, name: str, description: str | None,
                  items: Sequence[dict]) -> str:
     """Cria (sem id) ou grava por cima. Os itens vão todos de novo."""

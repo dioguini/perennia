@@ -295,6 +295,11 @@ def analyse_imported(db, only_new: bool = True, progress=None) -> int:
     muitas de uma vez (um histórico inteiro), o impacto na longevidade só se escreve nas 30 mais
     recentes — o índice conta-as todas na mesma."""
     ensure(db)
+    try:                              # as etiquetas da origem (Garmin, TrainingPeaks…)
+        from . import tags as tg
+        tg.tag_imported(db)
+    except Exception:
+        pass
     try:
         rows = db.conn.execute(
             "SELECT a.id FROM synced_activities a LEFT JOIN session_feedback f"

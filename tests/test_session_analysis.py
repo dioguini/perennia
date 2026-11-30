@@ -77,6 +77,7 @@ class TestTabsAndGeneral(Base):
         rid = self._ride(self._workout())
         self.press(key.ESCAPE)                         # do resumo para o menu
         self.pick("Histórico")
+        self.screen().set_view("list")          # ronda 39: abre no calendário
         self.pick("Dois blocos" if any("Dois blocos" in i.label
                                        for i in self.screen().list.items) else "20")
         self.assertIsInstance(self.screen(), sa.SessionAnalysis)

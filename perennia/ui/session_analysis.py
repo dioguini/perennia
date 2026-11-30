@@ -50,9 +50,32 @@ def workout_state(db, kind: str, sid: str, sess) -> str:
         return ""
 
 
+def imported_general(app, sid: str, sess) -> list[Item]:
+    """O separador Geral de um treino importado (ronda 39): o mesmo de uma sessão da Perennia
+    — etiquetas (com a origem: Garmin, TrainingPeaks…), tempos, FC, potência, TSS — mais o
+    que a fonte escreveu (descrição, comentários)."""
+    from perennia.ui.imported_screens import get, rows_for
+    db = app.db
+    rows = [Item(tr("Tipo de sessão", "Session kind"),
+                 value=tr("Importada", "Imported"), enabled=False)]
+    try:
+        from perennia.core import tags as tg
+        text = " · ".join(tg.labels(tg.load(db, sess.sport, sid)))
+    except Exception:
+        text = ""
+    if text:
+        rows.append(Item(tr("Etiquetas", "Tags"), value=text, enabled=False))
+    r = get(db, sid)
+    if r is not None:
+        rows += rows_for(db, r, app, analysis=False)
+    return rows
+
+
 def general_items(app, kind: str, sid: str, sess) -> list[Item]:
     a = app
     db = a.db
+    if kind == "imported":
+        return imported_general(app, sid, sess)
     rows = [Item(tr("Tipo de sessão", "Session kind"), value=rv.session_type(db, sess),
                  enabled=False)]
     try:                                     # as etiquetas do .fit (ver perennia.core.tags)
@@ -268,7 +291,8 @@ class SessionAnalysis(RadarSide, Screen):
             self.list.set_items([Item(tr("Esta sessão já não existe.",
                                          "This session no longer exists."), enabled=False)])
             return
-        title = s.title or t("home.cycling")
+        title = s.title or (self._imported_title() if self.kind == "imported"
+                            else t("home.cycling"))
         sub = f"{str(s.started_at)[:16].replace('T', ' ')} · {rv.session_type(a.db, s)}"
         foot = tr("Tab separador · ↑↓ mover · Esc voltar", "Tab next tab · ↑↓ move · Esc back")
         w, h = a.window.width, a.window.height
@@ -319,6 +343,13 @@ class SessionAnalysis(RadarSide, Screen):
                 self.ride.show(self.sub)
         self.chrome.set(title, sub, foot)
         self.list.set_items(items, keep_index=True)
+
+    def _imported_title(self) -> str:
+        from perennia.core import calendar_view as cv
+        from perennia.ui.imported_screens import get
+        r = get(self.app.db, self.sid) or {}
+        return tr("Atividade importada ({s})", "Imported activity ({s})",
+                  s=cv.imported_source(r))
 
     # ---- análise do treino
     def _fill_analysis(self, w: int, h: int) -> None:

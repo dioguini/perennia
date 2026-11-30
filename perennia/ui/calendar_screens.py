@@ -18,7 +18,7 @@ from perennia.core.units import hms
 from perennia.gfx import theme as _theme
 from perennia.gfx.compat import label as make_label
 from perennia.ui.app import Screen
-from perennia.ui.widgets import Item
+from perennia.ui.widgets import Item, fit_text
 
 MAX_WEEKS = 6
 MAX_CARDS = 4
@@ -68,9 +68,32 @@ class CalendarScreen(Screen):
     KEY_SCOPE = "calendar"
     AGENT = True
 
-    def __init__(self, app, when: date | None = None):
+    WEEK_LINES = 9          # as linhas da coluna «Semana» (as que couberem)
+    WEEK_LINE_H = 13
+
+    @staticmethod
+    def fit_week_lines(lines: list, rows: int) -> list:
+        """Se não cabem todas, os desportos que sobram juntam-se na última linha que cabe
+        («+2: Natação 1:10 · Remo 50 min»), em vez de desaparecerem."""
+        if len(lines) <= rows:
+            return lines
+        keep = lines[:max(1, rows - 1)]
+        rest = [x for x in lines[len(keep):] if x[2]]
+        if rest:
+            keep.append(("+{n}: ".format(n=len(rest)) + " · ".join(t for t, _c, _s in rest),
+                         None, None))
+        else:
+            keep = lines[:rows]
+        return keep
+
+    def __init__(self, app, when: date | None = None, sport: str | None = None,
+                 fixed_sport: bool = False):
         super().__init__(app)
         today = date.today()
+        # ronda 39: o filtro por desporto (None = todos). No Histórico de um desporto vem
+        # fixo (`fixed_sport`): o calendário só mostra os treinos desse desporto.
+        self.sport = sport
+        self.fixed_sport = fixed_sport
         self.sel = when or today
         self.year, self.month = self.sel.year, self.sel.month
         self.data: dict = {}
@@ -87,7 +110,7 @@ class CalendarScreen(Screen):
         self.month_l = make_label("", font_size=18, bold=True, color=txt, anchor_y="center",
                                   batch=b)
         self.nav = []
-        for _ in range(3):
+        for _ in range(4):           # ‹ mês · Hoje · mês › · Desporto ▾
             self.nav.append((pyglet.shapes.Rectangle(0, 0, 1, 1, color=P.border, batch=b),
                              pyglet.shapes.Rectangle(0, 0, 1, 1, color=P.panel, batch=b),
                              make_label("", font_size=10, bold=True, color=txt,
@@ -120,15 +143,45 @@ class CalendarScreen(Screen):
         for _ in range(MAX_WEEKS):
             self.weeks.append({
                 "bg": pyglet.shapes.Rectangle(0, 0, 1, 1, color=P.panel2, batch=b),
+                "dots": [pyglet.shapes.Rectangle(0, 0, 0, 0, color=P.dim, batch=b)
+                         for _ in range(self.WEEK_LINES)],
                 "lines": [make_label("", font_size=8 if k else 10, bold=(k == 0),
                                      color=txt if k == 0 else dim, anchor_y="top", batch=b)
-                          for k in range(4)]})
+                          for k in range(self.WEEK_LINES)]})
+        # a legenda das cores (ronda 39): ■ Ciclismo ■ Corrida … ao lado do mês
+        self.legend = [(pyglet.shapes.Rectangle(0, 0, 0, 0, color=P.dim, batch=b),
+                        make_label("", font_size=9, color=dim, anchor_y="center", batch=b))
+                       for _ in cv.COLOR_SPORTS]
 
     # --------------------------------------------------------------- dados
 
     def _load(self) -> None:
-        self.data = cv.month_data(self.app.db, self.year, self.month)
+        self.data = cv.month_data(self.app.db, self.year, self.month, self.sport)
         self._layout()
+
+    def sport_text(self) -> str:
+        return (tr("Desporto: {s}", "Sport: {s}", s=sport_label(self.sport)) if self.sport
+                else tr("Desporto: todos", "Sport: all"))
+
+    def filter_sports(self) -> list[str | None]:
+        return [None, *cv.COLOR_SPORTS]
+
+    def pick_sport(self) -> None:
+        """O filtro por desporto: uma lista pendente (não se anda às setas)."""
+        if self.fixed_sport:
+            return
+        from perennia.ui.pickers import ChoicePopup
+        opts = self.filter_sports()
+        labels = [tr("Todos os desportos", "All sports") if s is None else sport_label(s)
+                  for s in opts]
+
+        def pick(k: int) -> None:
+            self.sport = opts[k]
+            self._load()
+            self.enter()
+        cur = opts.index(self.sport) if self.sport in opts else 0
+        self.app.push(ChoicePopup(self.app, tr("Mostrar no calendário", "Show in the calendar"),
+                                  labels, cur, pick))
 
     def go_month(self, step: int) -> None:
         self.year, self.month = cv.shift_month(self.year, self.month, step)
@@ -160,10 +213,18 @@ class CalendarScreen(Screen):
         self.month_l.x, self.month_l.y = x0, top
         prev_y, prev_m = cv.shift_month(self.year, self.month, -1)
         next_y, next_m = cv.shift_month(self.year, self.month, 1)
-        texts = [f"‹ {cv.month_name(prev_m)}", tr("Hoje", "Today"), f"{cv.month_name(next_m)} ›"]
+        texts = [f"‹ {cv.month_name(prev_m)}", tr("Hoje", "Today"), f"{cv.month_name(next_m)} ›",
+                 "" if self.fixed_sport else self.sport_text() + " ▾"]
         bx = x1
         self.nav_geo = []
         for (o, r, lab), text in reversed(list(zip(self.nav, texts))):
+            if not text:                          # o filtro fixo (Histórico de um desporto)
+                o.width = r.width = 0
+                o.opacity = r.opacity = 0
+                lab.text = ""
+                self.nav_geo.insert(0, (0, 0, 0, 0))
+                continue
+            o.opacity = r.opacity = 255
             bw = len(text) * 7 + 24
             bx -= bw
             o.x, o.y, o.width, o.height = bx - 1, top - 14, bw + 2, 30
@@ -172,10 +233,11 @@ class CalendarScreen(Screen):
             lab.x, lab.y = bx + bw / 2, top + 1
             self.nav_geo.insert(0, (bx, top - 13, bw, 28))
             bx -= 8
+        self._place_legend(x0 + self.month_w() + 24, bx, top)
         # grelha
         weeks = self.data.get("weeks", [])
         n = len(weeks)
-        sum_w = max(130, int((x1 - x0) * 0.15))
+        sum_w = max(170, int((x1 - x0) * 0.17))
         day_w = (x1 - x0 - sum_w) / 7
         head_y = top - 34
         for i, lab in enumerate(self.heads):
@@ -267,32 +329,90 @@ class CalendarScreen(Screen):
                 ws["bg"].opacity = 0
                 for lab in ws["lines"]:
                     lab.text = ""
+                for dot in ws["dots"]:
+                    dot.width = dot.height = 0
+                    dot.opacity = 0
                 continue
             s = self.data["summaries"][wi]
             sx, sy = x0 + 7 * day_w, grid_top - (wi + 1) * cell_h
             ws["bg"].x, ws["bg"].y = sx + 1, sy + 1
             ws["bg"].width, ws["bg"].height = sum_w - 1, cell_h - 1
             ws["bg"].opacity = 255
-            lines = [hms(s.seconds) if s.seconds else "—",
-                     " · ".join(x for x in (
-                         f"{s.distance_m / 1000:.0f} km" if s.distance_m >= 1000 else "",
-                         (tr("{n} sessões", "{n} sessions", n=s.sessions) if s.sessions != 1
-                          else tr("1 sessão", "1 session")) if s.sessions else "") if x),
-                     " · ".join(x for x in (
-                         tr("Carga {l}", "Load {l}", l=f"{s.load:.0f}") if s.load else "",
-                         tr("plano {p}", "plan {p}", p=_short_time(s.planned_s))
-                         if s.planned_s else "") if x),
-                     tr("Forma {f} (F {c} · C {a})", "Form {f} (F {c} · A {a})",
-                        f=f"{s.tsb:+.0f}", c=f"{s.ctl:.0f}", a=f"{s.atl:.0f}")
-                     if s.ctl is not None and (s.ctl >= 0.5 or s.atl >= 0.5) else ""]
-            rows_fit = max(1, int((cell_h - 8) // 14))
-            for k, lab in enumerate(ws["lines"]):
-                lab.text = lines[k] if k < rows_fit else ""
-                if k == 3 and s.tsb is not None:
-                    lab.color = _theme.rgba(P.good if s.tsb > -10 else
-                                            (P.warn if s.tsb > -30 else P.bad))
-                lab.x, lab.y = sx + 9, sy + cell_h - 6 - k * 15
+            rows_fit = max(1, int((cell_h - 8) // self.WEEK_LINE_H))
+            lines = self.fit_week_lines(self.week_lines(s), rows_fit)
+            for k, (lab, dot) in enumerate(zip(ws["lines"], ws["dots"])):
+                text, color, sport = lines[k] if k < len(lines) and k < rows_fit else ("", None, None)
+                lab.text = text
+                lab.color = _theme.rgba(color) if color is not None else \
+                    _theme.rgba(P.text if k == 0 else P.dim)
+                indent = 12 if sport else 0
+                lab.x, lab.y = sx + 9 + indent, sy + cell_h - 6 - k * self.WEEK_LINE_H
+                lab.text = fit_text(lab.text, sum_w - 20 - indent, lab.font_size,
+                                    bold=(k == 0))
+                if sport and lab.text:
+                    dot.color = cv.sport_color(sport)
+                    dot.x, dot.y, dot.width, dot.height = sx + 9, lab.y - 10, 8, 8
+                    dot.opacity = 255
+                else:
+                    dot.width = dot.height = 0
+                    dot.opacity = 0
         self._place_selection()
+
+    def month_w(self) -> float:
+        """A largura do «Novembro 2026» (a legenda começa a seguir, sem o tapar)."""
+        from perennia.ui.widgets import text_px
+        return text_px(self.month_l.text, 18, bold=True)
+
+    def week_lines(self, s) -> list[tuple[str, object, str | None]]:
+        """A coluna da semana (ronda 39): duração total, forma (TSB), CTL e ATL, a divisão do
+        tempo por desporto e, se couber, distância, sessões, carga e o planeado."""
+        P = _theme.P
+        out: list[tuple[str, object, str | None]] = [
+            (hms(s.seconds) if s.seconds else "—", None, None)]
+        if s.ctl is not None and (s.ctl >= 0.5 or s.atl >= 0.5):
+            out.append((tr("Forma {f} · CTL {c} · ATL {a}", "Form {f} · CTL {c} · ATL {a}",
+                           f=f"{s.tsb:+.0f}", c=f"{s.ctl:.0f}", a=f"{s.atl:.0f}"),
+                        P.good if s.tsb > -10 else (P.warn if s.tsb > -30 else P.bad), None))
+        for sport, secs in s.split():
+            out.append((f"{sport_label(sport)} {_short_time(secs)}", None, sport))
+        extra = " · ".join(x for x in (
+            f"{s.distance_m / 1000:.0f} km" if s.distance_m >= 1000 else "",
+            (tr("{n} sessões", "{n} sessions", n=s.sessions) if s.sessions != 1
+             else tr("1 sessão", "1 session")) if s.sessions else "") if x)
+        if extra:
+            out.append((extra, None, None))
+        load = " · ".join(x for x in (
+            tr("Carga {l}", "Load {l}", l=f"{s.load:.0f}") if s.load else "",
+            tr("plano {p}", "plan {p}", p=_short_time(s.planned_s)) if s.planned_s else "")
+            if x)
+        if load:
+            out.append((load, None, None))
+        return out[:self.WEEK_LINES]
+
+    def _place_legend(self, x: float, right: float, y: float) -> None:
+        """■ Ciclismo ■ Corrida…: as cores das opções. Só as que cabem entre o mês e os
+        botões (com um filtro, só a do desporto escolhido)."""
+        items = [(sp_, col) for sp_, col, _n in cv.legend()
+                 if not self.sport or sp_ == self.sport or
+                 (self.sport not in cv.COLOR_SPORTS and sp_ == "other")]
+        for k, (rect, lab) in enumerate(self.legend):
+            if k < len(items):
+                sp_, col = items[k]
+                text = sport_label(sp_) if sp_ != "other" else tr("Outros", "Other")
+                w = 14 + len(text) * 6.2 + 14
+                if x + w > right - 8:
+                    items = items[:k]
+                else:
+                    rect.color = col
+                    rect.x, rect.y, rect.width, rect.height = x, y - 5, 10, 10
+                    rect.opacity = 255
+                    lab.text = text
+                    lab.x, lab.y = x + 14, y
+                    x += w
+                    continue
+            rect.width = rect.height = 0
+            rect.opacity = 0
+            lab.text = ""
 
     @staticmethod
     def _hide_cell(c: dict) -> None:
@@ -337,13 +457,20 @@ class CalendarScreen(Screen):
         if plan:
             bits.append(tr("{n} planeada", "{n} planned", n=1) if len(plan) == 1 else
                         tr("{n} planeadas", "{n} planned", n=len(plan)))
-        self.chrome.set(tr("Calendário", "Calendar"), " · ".join(bits),
+        title = tr("Calendário", "Calendar")
+        if self.sport:
+            title += " · " + sport_label(self.sport)
+        self.chrome.set(title, " · ".join(bits),
+                        tr("←/→ dia · ↑↓ semana · PgUp/PgDn mês · T hoje · Enter abrir"
+                           " · D desporto",
+                           "←/→ day · ↑↓ week · PgUp/PgDn month · T today · Enter open"
+                           " · D sport") if not self.fixed_sport else
                         tr("←/→ dia · ↑↓ semana · PgUp/PgDn mês · T hoje · Enter abrir",
                            "←/→ day · ↑↓ week · PgUp/PgDn month · T today · Enter open"))
         self.list.set_items([Item(tr("Abrir o dia", "Open the day"), action=self.open_day)])
 
     def open_day(self) -> None:
-        self.app.push(DayScreen(self.app, self.sel))
+        self.app.push(DayScreen(self.app, self.sel, self.sport))
 
     def on_key(self, symbol: int, modifiers: int) -> bool:
         moves = {key.LEFT: -1, key.RIGHT: 1, key.UP: -7, key.DOWN: 7}
@@ -359,6 +486,9 @@ class CalendarScreen(Screen):
         if symbol == key.T:
             self.go_day(date.today())
             return True
+        if symbol == key.D and not self.fixed_sport:
+            self.pick_sport()
+            return True
         if symbol in (key.ENTER, key.RETURN, key.SPACE):
             self.open_day()
             return True
@@ -369,9 +499,11 @@ class CalendarScreen(Screen):
             self.app.pop()
             return True
         for i, (bx, by, bw, bh) in enumerate(getattr(self, "nav_geo", [])):
-            if bx <= x <= bx + bw and by <= y <= by + bh:
+            if bw and bx <= x <= bx + bw and by <= y <= by + bh:
                 if i == 1:
                     self.go_day(date.today())
+                elif i == 3:
+                    self.pick_sport()
                 else:
                     self.go_month(-1 if i == 0 else 1)
                 return True
@@ -405,14 +537,17 @@ class CalendarScreen(Screen):
 class DayScreen(Screen):
     """Um dia: o que foi feito (com o feedback) e o que está planeado."""
 
-    def __init__(self, app, day: date):
+    def __init__(self, app, day: date, sport: str | None = None):
         super().__init__(app)
         self.day = day
+        self.sport = sport                    # o filtro do calendário de onde se veio
 
     def enter(self) -> None:
         a = self.app
-        done = cv.sessions_between(a.db, self.day, self.day)
-        plan = cv.planned_between(a.db, self.day, self.day, done)
+        done = [e for e in cv.sessions_between(a.db, self.day, self.day)
+                if cv.matches(e, self.sport)]
+        plan = [e for e in cv.planned_between(a.db, self.day, self.day, done)
+                if cv.matches(e, self.sport)]
         items: list[Item] = []
         for e in done:
             bits = [x for x in (f"{e.distance_m / 1000:.1f} km" if e.distance_m else "",
@@ -492,8 +627,8 @@ class DayScreen(Screen):
             from perennia.ui.endurance_screens import EnduranceDetail
             a.push(EnduranceDetail(a, e.id))
         elif e.kind == "imported":
-            from perennia.ui.imported_screens import ImportedActivityScreen
-            a.push(ImportedActivityScreen(a, e.id))
+            from perennia.ui.session_analysis import SessionAnalysis
+            a.push(SessionAnalysis(a, "imported", e.id))      # a mesma vista (ronda 39)
         else:
             from perennia.ui.session_analysis import SessionAnalysis
             a.push(SessionAnalysis(a, "strength", e.id))
@@ -768,3 +903,101 @@ class MiniCalendar:
             if x <= mx <= x + w and y <= my <= y + h:
                 return d
         return None
+
+
+# ================================================================ histórico
+
+
+class HistoryScreen(CalendarScreen):
+    """O Histórico de um desporto (ronda 39): duas vistas, «Calendário» (por omissão, o mês só
+    com os treinos deste desporto) e «Lista» (com a mudança de página sempre no mesmo sítio).
+    A vista por omissão é uma opção (`history_default_view`). L ou C trocam de vista."""
+
+    def __init__(self, app, sport: str, items_fn, view: str | None = None):
+        self.items_fn = items_fn
+        from perennia.core import options as opt_mod
+        self.view = view or opt_mod.get(app.db, "history_default_view")
+        super().__init__(app, sport=cv.sport_key(sport), fixed_sport=True)
+        self.list_y = self.content_top(app.window.height)
+        self.sport_name = sport_label(sport)
+
+    def set_view(self, view: str) -> None:
+        self.view = view
+        self.list.index = 0
+        self.list.scroll = 0
+        self.enter()
+
+    def _layout(self) -> None:
+        super()._layout()
+        # o botão que troca para a lista ocupa o lugar do filtro (que aqui é fixo)
+        o, r, lab = self.nav[3]
+        text = "☰ " + tr("Lista", "List")
+        bw = len(text) * 7 + 24
+        x = self.nav_geo[0][0] - 8 - bw if self.nav_geo and self.nav_geo[0][2] else 0
+        top = self.month_l.y
+        o.x, o.y, o.width, o.height = x - 1, top - 14, bw + 2, 30
+        r.x, r.y, r.width, r.height = x, top - 13, bw, 28
+        o.opacity = r.opacity = 255
+        lab.text = text
+        lab.x, lab.y = x + bw / 2, top + 1
+        self.nav_geo[3] = (x, top - 13, bw, 28)
+        self._place_legend(self.month_l.x + self.month_w() + 24, x - 8, top)
+
+    def enter(self) -> None:
+        title = tr("Histórico · {s}", "History · {s}", s=sport_label(self.sport or ""))
+        if self.view == "list":
+            self.list.y = self.list_y
+            items = list(self.items_fn() or [])
+            if not items:
+                items = [Item(tr("Ainda não há treinos deste desporto.",
+                                 "No workouts of this sport yet."), enabled=False)]
+            items.append(Item(tr("Calendário", "Calendar"), top=True,
+                                 action=lambda: self.set_view("calendar"), data="view"))
+            self.chrome.set(title, tr("Vista em lista · {n} treinos", "List view · {n} workouts",
+                                      n=sum(1 for i in items if i.enabled and not i.button)),
+                            tr("↑↓ mover · Ctrl+↓/↑ página · Enter abrir · C calendário · "
+                               "Esc voltar", "↑↓ move · Ctrl+↓/↑ page · Enter open · "
+                               "C calendar · Esc back"))
+            self.list.set_items(items, keep_index=True)
+            return
+        self.list.y = -2000
+        super().enter()
+        self.chrome.title.text = title
+        self.chrome.footer_full = tr(
+            "←/→ dia · ↑↓ semana · PgUp/PgDn mês · T hoje · Enter abrir · L lista",
+            "←/→ day · ↑↓ week · PgUp/PgDn month · T today · Enter open · L list")
+        self.chrome._fit_footer()
+
+    def on_key(self, symbol: int, modifiers: int) -> bool:
+        if self.view == "list":
+            if symbol == key.C:
+                self.set_view("calendar")
+                return True
+            return Screen.on_key(self, symbol, modifiers)
+        if symbol == key.L:
+            self.set_view("list")
+            return True
+        return super().on_key(symbol, modifiers)
+
+    def on_mouse(self, x: int, y: int) -> bool:
+        if self.view == "list":
+            return Screen.on_mouse(self, x, y)
+        if len(self.nav_geo) > 3:
+            bx, by, bw, bh = self.nav_geo[3]
+            if bw and bx <= x <= bx + bw and by <= y <= by + bh:
+                self.set_view("list")
+                return True
+        return super().on_mouse(x, y)
+
+    def on_resize(self, w: int, h: int) -> None:
+        super().on_resize(w, h)
+        self.list_y = self.content_top(h)
+        if self.view == "list":
+            self.list.y = self.list_y
+            self.enter()
+
+    def draw(self) -> None:
+        if self.view == "list":
+            Screen.draw(self)
+            return
+        super().draw()
