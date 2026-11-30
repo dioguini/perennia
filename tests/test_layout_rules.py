@@ -70,10 +70,11 @@ class TestListViewHasNoScroll(unittest.TestCase):
         view = wd.ListView(48, 600, 700, visible_rows=5)      # cabem 2 colunas de 5
         view.set_items([wd.Item(str(i)) for i in range(14)])
         self.assertEqual(view.columns, 2)
-        self.assertIn("1/2", view.page_label.text)
+        # ronda 39: «◀ Página 1 de 2 ▶», sempre no mesmo sítio (à direita do Voltar)
+        self.assertEqual(view.pg_text.text, "Página 1 de 2")
         view.index = 12
         view._sync()
-        self.assertIn("2/2", view.page_label.text)
+        self.assertEqual(view.pg_text.text, "Página 2 de 2")
 
 
 class TestTopBarClock(unittest.TestCase):
@@ -499,6 +500,7 @@ class TestSyncTabGui(tg.GuiCase):
         self.assertEqual(scr.sync.last_report["activities"], 3)
         self.press(key.ESCAPE)
         self.pick("Histórico")
+        self.screen().set_view("list")          # ronda 39: abre no calendário
         labels = [i.label for i in self.screen().list.items]
         self.assertTrue(any("Volta à serra" in x for x in labels))
 

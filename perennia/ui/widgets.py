@@ -256,6 +256,22 @@ class ListView:
         self._button_rects: list[tuple[int, float, float, float]] = []
         self.page_label = make_label("", font_size=10, color=DIM, anchor_x="right",
                                      anchor_y="center", batch=self.batch)
+        # a mudança de página (ronda 39): ◀ Página 1 de 3 ▶, sempre no mesmo sítio — na faixa
+        # de baixo, logo à direita do «Voltar» (`page_x`). Clique, ou Ctrl+↓/↑ (Ctrl+PgDn/PgUp).
+        self.page_x: float = 180
+        self.last_row: Item | None = None
+        self.pages = 1
+        self._page_rects: list[tuple[int, float, float]] = []      # (passo, x, largura)
+        self.pg_bg = [pyglet.shapes.Rectangle(0, 0, 0, BUTTON_H, color=PANEL, batch=self.batch)
+                      for _ in range(2)]
+        self.pg_edge = [pyglet.shapes.Rectangle(0, 0, 0, BUTTON_H + 2, color=BORDER,
+                                                batch=self.batch) for _ in range(2)]
+        for e, b in zip(self.pg_edge, self.pg_bg):      # a borda por baixo do fundo
+            e.opacity = b.opacity = 0
+        self.pg_arrow = [make_label("", font_size=13, bold=True, color=TEXT, anchor_x="center",
+                                    anchor_y="center", batch=self.batch) for _ in range(2)]
+        self.pg_text = make_label("", font_size=12, bold=True, color=TEXT, anchor_x="center",
+                                  anchor_y="center", batch=self.batch)
         self._add_rows(visible_rows)
 
     COL_W = 112                       # a largura de cada coluna extra (`Item.cols`)
@@ -420,6 +436,8 @@ class ListView:
 
     def _sync(self) -> None:
         rows = self.row_indices()
+        if 0 <= self.index < len(self.items) and not self.items[self.index].button:
+            self.last_row = self.items[self.index]   # a última linha escolhida (não um botão)
         per = max(1, self.visible_rows)
         cols = self._columns_for(len(rows))
         self.columns = cols
@@ -541,11 +559,58 @@ class ListView:
                 detail.x, detail.y = dx, row_y
             self._place_cols(label, item, x, col_w, row_y)
         pages = -(-len(rows) // page) if rows else 1
-        self.page_label.text = (f"{self.scroll // page + 1}/{pages}  ↑↓"
-                                if pages > 1 else "")
-        self.page_label.x = self.x + self.width
-        self.page_label.y = self.y - per * self.row_h + self.row_h // 2 - 4
+        self.pages = pages
+        self.page_label.text = ""
+        self._place_pager(self.scroll // page + 1, pages)
         self._sync_buttons()
+
+    PAGER_W = 220                     # a largura do «◀ Página 1 de 3 ▶»
+
+    @property
+    def page_w(self) -> float:
+        """Quanto ocupa a mudança de página na faixa de baixo (0 sem páginas)."""
+        return self.PAGER_W + 16 if self.pages > 1 else 0.0
+
+    def _place_pager(self, cur: int, pages: int) -> None:
+        from perennia.core.i18n import tr
+        on = pages > 1
+        self._page_rects = []
+        x0, y = self.page_x, self.bar_y
+        bw = 44
+        for k, (step, x) in enumerate(((-1, x0), (1, x0 + self.PAGER_W - bw))):
+            enabled = on and ((step < 0 and cur > 1) or (step > 0 and cur < pages))
+            self.pg_bg[k].x, self.pg_bg[k].y, self.pg_bg[k].width = x, y, bw
+            self.pg_edge[k].x, self.pg_edge[k].y, self.pg_edge[k].width = x - 1, y - 1, bw + 2
+            self.pg_bg[k].opacity = 255 if on else 0
+            self.pg_edge[k].opacity = 255 if on else 0
+            self.pg_arrow[k].text = ("◀" if step < 0 else "▶") if on else ""
+            self.pg_arrow[k].color = TEXT if enabled else DIM
+            self.pg_arrow[k].x, self.pg_arrow[k].y = x + bw / 2, y + BUTTON_H / 2
+            if on:
+                self._page_rects.append((step, x, bw))
+        self.pg_text.text = tr("Página {a} de {b}", "Page {a} of {b}", a=cur, b=pages) \
+            if on else ""
+        self.pg_text.x, self.pg_text.y = x0 + self.PAGER_W / 2, y + BUTTON_H / 2
+
+    def page(self, step: int) -> bool:
+        """Passa à página seguinte (+1) ou anterior (−1); False se não houver."""
+        rows = self.row_indices()
+        per = max(1, self.visible_rows) * max(1, self.columns)
+        if len(rows) <= per:
+            return False
+        target = self.scroll + step * per
+        if target < 0 or target >= len(rows):
+            return False
+        for idx in rows[target:target + per]:
+            it = self.items[idx]
+            if it.enabled and not it.header:
+                self.index = idx
+                break
+        else:
+            self.index = rows[target]
+        self.scroll = target
+        self._sync()
+        return True
 
     def _sync_buttons(self) -> None:
         # todos os botões em baixo, à direita; os que eram «do topo» (Adicionar,
@@ -559,7 +624,15 @@ class ListView:
         right = self.bar_right if self.bar_right is not None else self.x + self.width
         places = []
         widths = [button_width(self.items[i].label) for i in bottom]
-        x = right - (sum(widths) + 10 * max(0, len(bottom) - 1))
+        # (ronda 39) não passam por cima do «Voltar» nem da mudança de página: se não cabem,
+        # encolhem todos por igual e a etiqueta fica com «…»
+        left = self.page_x + (self.page_w if self.pages > 1 else 0)
+        gaps = 10 * max(0, len(bottom) - 1)
+        room = right - left - gaps
+        if widths and sum(widths) > room > 0:
+            k = room / sum(widths)
+            widths = [max(56.0, w * k) for w in widths]
+        x = right - (sum(widths) + gaps)
         for i, bw in zip(bottom, widths):
             places.append((i, x, bw, self.bar_y, BUTTON_H))
             x += bw + 10
@@ -591,8 +664,11 @@ class ListView:
             outline.opacity = bg.opacity = 255
             from perennia.gfx import icons
             text = icons.button_text(item.label)
-            lab.text = text
             lab.font_size = 13 if bh >= BUTTON_H else 11
+            if text and button_width(item.label) > bw + 0.5:       # encolhido: cabe com «…»
+                text = fit_text(text, max(20.0, bw - 36 - ICON_W - 8), lab.font_size,
+                                bold=True)
+            lab.text = text
             if (item.primary or item.danger) and item.enabled:
                 lab.color = ACCENT_TEXT
             else:
@@ -697,6 +773,10 @@ class ListView:
         return self.items[idx].tip or ""
 
     def on_mouse_press(self, mx: int, my: int) -> bool:
+        for step, x, bw in self._page_rects:              # ◀ ▶ da mudança de página
+            if x <= mx <= x + bw and self.bar_y <= my <= self.bar_y + BUTTON_H:
+                self.page(step)
+                return True
         for idx, x, bw, y, bh in self._button_rects:
             if x <= mx <= x + bw and y <= my <= y + bh:
                 self.index = idx

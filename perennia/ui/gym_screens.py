@@ -43,28 +43,74 @@ class GymHub(SportHub):
         nxt = next_item(a)                    # a próxima sessão do plano de X semanas em curso
         return ([nxt] if nxt is not None else []) + items
 
+    modality_filter: str | None = None       # a Lista de treinos só de uma modalidade
+
+    def library_groups(self) -> list[tuple]:
+        """[(modalidade, [treinos], [planos de voltas])] — uma consulta só (ronda 39)."""
+        a = self.app
+        all_w = gym.workouts(a.db)
+        by_mod: dict[str, list] = {}
+        for w in all_w:
+            by_mod.setdefault(w.get("modality") or "strength", []).append(w)
+        out = []
+        for m in gym.modalities():
+            ws = [] if m.laps else by_mod.get(m.key, [])
+            ps = ls.plans(a.db, "conditioning") if m.laps else []
+            if ws or ps:
+                out.append((m, ws, ps))
+        return out
+
+    def pick_modality(self) -> None:
+        """«Modalidade ▾»: a lista só com os treinos de uma modalidade (Força, HIIT…)."""
+        from perennia.ui.pickers import ChoicePopup
+        groups = self.library_groups()
+        keys = [None] + [m.key for m, _w, _p in groups]
+        labels = [tr("Todas as modalidades", "All modalities")] + [
+            f"{m.name} ({len(ws) + len(ps)})" for m, ws, ps in groups]
+
+        def pick(k: int) -> None:
+            self.modality_filter = keys[k]
+            self.list.index = self.list.scroll = 0
+            self.enter()
+        cur = keys.index(self.modality_filter) if self.modality_filter in keys else 0
+        self.app.push(ChoicePopup(self.app, tr("Modalidade", "Modality"), labels, cur, pick))
+
     def items_library(self) -> list[Item]:
+        """Os treinos criados, separados por modalidade (Força, HIIT, Isométrico, Mobilidade,
+        Kettlebell…), cada uma com o seu título e quantos tem; a lista passa de página com
+        ◀ ▶ em baixo. «Modalidade ▾» mostra só uma."""
         a = self.app
         from perennia.ui.workout_import import import_item
         # «+ Carregar do computador»: um treino de força criado noutro sítio (TrainingPeaks…)
         from perennia.ui.program_screens import plans_item
-        items = [plans_item(a), import_item(a, "gym", on_done=lambda wid: self.enter())]
-        for m in gym.modalities():
-            ws = gym.workouts(a.db, m.key) if not m.laps else []
-            ps = ls.plans(a.db, "conditioning") if m.laps else []
-            if not ws and not ps:
+        groups = self.library_groups()
+        if self.modality_filter and not any(m.key == self.modality_filter
+                                            for m, _w, _p in groups):
+            self.modality_filter = None
+        name = next((m.name for m, _w, _p in groups if m.key == self.modality_filter),
+                    tr("todas", "all"))
+        items = [plans_item(a), import_item(a, "gym", on_done=lambda wid: self.enter()),
+                 Item(tr("Modalidade: {m}", "Modality: {m}", m=name) + " ▾", top=True,
+                      action=self.pick_modality, data="modality")]
+        secs = st.plan_seconds_all(a.db)
+        for m, ws, ps in groups:
+            if self.modality_filter and m.key != self.modality_filter:
                 continue
-            items.append(Item(f"— {m.name} —", enabled=False))
+            n = len(ws) + len(ps)
+            items.append(Item(m.name, header=True,
+                              value=tr("{n} treinos", "{n} workouts", n=n) if n != 1 else
+                              tr("1 treino", "1 workout")))
             for w in ws:
-                plan = st.workout_items(a.db, w["id"])
-                items.append(Item(w["name"], value=f"≈ {hms(st.plan_seconds(plan))}",
-                                  detail=tr("{n} exercícios", "{n} exercises", n=len(plan)),
-                                  action=lambda wid=w["id"]: a.push(StrengthPreview(a, wid))))
+                items.append(Item(w["name"], value=f"≈ {hms(secs.get(w['id'], 0))}",
+                                  detail=tr("{n} exercícios", "{n} exercises",
+                                            n=w.get("n_items") or 0),
+                                  action=lambda wid=w["id"]: a.push(StrengthPreview(a, wid)),
+                                  data=("gym_workout", w["id"])))
             for p in ps:
                 items.append(Item(p["name"], value=f"≈ {hms(ls.plan_seconds(p['items']))}",
                                   action=lambda pid=p["id"]: start_laps(
                                       a, "conditioning", ls.plan(a.db, pid)["items"],
-                                      plan_id=pid)))
+                                      plan_id=pid), data=("lap_plan", p["id"])))
         return items
 
     def items_history(self) -> list[Item]:

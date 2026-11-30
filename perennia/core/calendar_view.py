@@ -18,8 +18,63 @@ from . import stats
 from .db import new_id, now_iso
 from .i18n import tr
 
-SPORT_COLORS = {"cycling": (34, 120, 204), "rowing": (28, 150, 110), "running": (226, 118, 36),
-                "swimming": (24, 160, 192), "gym": (196, 66, 120)}
+# As cores por desporto (ronda 39): o traço de cada treino no calendário. Escolhem-se em
+# Definições → Avançado → «Calendário» (uma lista de cores com nome); por omissão, a do
+# pedido — ciclismo preto, corrida vermelho… As opções põem o nome em COLOR_<DESPORTO>.
+PALETTE: dict[str, tuple[tuple[int, int, int], str, str]] = {
+    "black": ((30, 30, 34), "preto", "black"),
+    "red": ((214, 40, 40), "vermelho", "red"),
+    "blue": ((30, 110, 220), "azul", "blue"),
+    "cyan": ((0, 160, 200), "azul-claro", "light blue"),
+    "green": ((40, 160, 70), "verde", "green"),
+    "teal": ((0, 140, 130), "verde-água", "teal"),
+    "orange": ((240, 130, 20), "laranja", "orange"),
+    "yellow": ((222, 186, 0), "amarelo", "yellow"),
+    "purple": ((130, 70, 190), "roxo", "purple"),
+    "pink": ((222, 80, 150), "rosa", "pink"),
+    "brown": ((140, 90, 50), "castanho", "brown"),
+    "grey": ((128, 134, 144), "cinzento", "grey"),
+}
+COLOR_SPORTS = ("cycling", "running", "swimming", "rowing", "gym", "other")
+COLOR_CYCLING = "black"
+COLOR_RUNNING = "red"
+COLOR_SWIMMING = "blue"
+COLOR_ROWING = "green"
+COLOR_GYM = "purple"
+COLOR_OTHER = "grey"
+
+
+def color_name(sport: str) -> str:
+    key = sport if sport in COLOR_SPORTS else "other"
+    return globals().get("COLOR_" + key.upper(), "grey")
+
+
+def sport_color(sport: str) -> tuple[int, int, int]:
+    """A cor do traço de um desporto (a das opções)."""
+    return PALETTE.get(color_name(sport), PALETTE["grey"])[0]
+
+
+def palette_label(name: str) -> str:
+    c = PALETTE.get(name)
+    return tr(c[1], c[2]) if c else name
+
+
+class _Colors(dict):
+    """Compatível com o antigo `SPORT_COLORS[desporto]`: lê sempre as opções atuais."""
+
+    def get(self, k, default=None):
+        return sport_color(k)
+
+    def __getitem__(self, k):
+        return sport_color(k)
+
+
+SPORT_COLORS = _Colors()
+
+
+def legend() -> list[tuple[str, tuple[int, int, int], str]]:
+    """(desporto, cor, nome da cor) para a legenda do calendário."""
+    return [(s, sport_color(s), palette_label(color_name(s))) for s in COLOR_SPORTS]
 
 MONTHS = (("janeiro", "January"), ("fevereiro", "February"), ("março", "March"),
           ("abril", "April"), ("maio", "May"), ("junho", "June"), ("julho", "July"),
@@ -247,14 +302,35 @@ class WeekSummary:
     ctl: float | None = None
     atl: float | None = None
     tsb: float | None = None
+    by_sport: dict | None = None        # desporto → segundos (ronda 39: a divisão do tempo)
+
+    def split(self) -> list[tuple[str, float]]:
+        """[(desporto, segundos)] do que mais tempo levou para o que menos."""
+        return sorted(((k, v) for k, v in (self.by_sport or {}).items() if v > 0),
+                      key=lambda kv: -kv[1])
 
 
-def month_data(db, year: int, month: int) -> dict:
-    """Tudo o que o ecrã do mês precisa, de uma vez."""
+def sport_key(sport: str | None) -> str | None:
+    """O desporto do calendário: o ginásio grava-se como «gym» (as sessões de força)."""
+    return "gym" if sport in ("strength", "gym") else sport
+
+
+def matches(e: Entry, sport: str | None) -> bool:
+    """O filtro do calendário: None = todos; «other» = os que não têm cor própria."""
+    if not sport:
+        return True
+    if sport == "other":
+        return e.sport not in COLOR_SPORTS or e.sport == "other"
+    return e.sport == sport
+
+
+def month_data(db, year: int, month: int, sport: str | None = None) -> dict:
+    """Tudo o que o ecrã do mês precisa, de uma vez. `sport`: só os treinos desse desporto
+    (a forma — CTL/ATL — é a de todos os treinos: é o corpo que a sente)."""
     weeks = weeks_of(year, month)
     d0, d1 = weeks[0][0], weeks[-1][-1]
-    done = sessions_between(db, d0, d1)
-    plan = planned_between(db, d0, d1, done)
+    done = [e for e in sessions_between(db, d0, d1) if matches(e, sport)]
+    plan = [e for e in planned_between(db, d0, d1, done) if matches(e, sport)]
     by_day: dict[date, list[Entry]] = {}
     for e in done + [p for p in plan if not p.done]:
         by_day.setdefault(e.day, []).append(e)
@@ -268,13 +344,14 @@ def month_data(db, year: int, month: int) -> dict:
                                                 today=min(d1, today))} if d0 <= today else {}
     summaries = []
     for wk in weeks:
-        s = WeekSummary()
+        s = WeekSummary(by_sport={})
         for d in wk:
             for e in by_day.get(d, []):
                 if e.planned:
                     s.planned_s += e.seconds
                     continue
                 s.seconds += e.seconds
+                s.by_sport[e.sport] = s.by_sport.get(e.sport, 0.0) + e.seconds
                 s.distance_m += e.distance_m or 0.0
                 s.load += e.load or 0.0
                 s.sessions += 1

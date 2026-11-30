@@ -673,8 +673,9 @@ class SyncPanel:
                  detail=wait or tr("se o GarminDB pedir (mudança de versão)",
                                    "if GarminDB asks for it (version change)")),
             self.reevaluate_item(),
-            Item(tr("Só importar", "Import only"), action=self.import_only, button=True,
-                 enabled=(st["garmin_db"] or st["activities_db"]) and ready),
+            # sempre clicável (ronda 39): desligado, o clique não fazia nada e não se percebia
+            # porquê — agora diz o que falta (as bases, ou esperar pela sincronização)
+            Item(tr("Só importar", "Import only"), action=self.import_only, button=True),
             Item(tr("A sincronizar…", "Syncing…") if self.busy else
                  tr("Sincronizar agora", "Sync now"), action=self.sync_now, button=True,
                  primary=True, enabled=ready),
@@ -901,7 +902,26 @@ class SyncPanel:
     def import_only(self) -> None:
         """«Só importar»: o que já está nas bases do GarminDB entra na Perennia, em segundo
         plano como as outras sincronizações."""
-        if self.refuse_if_busy() or self.pending:
+        if self.refuse_if_busy():
+            return
+        if self.pending:
+            self.app.message(tr("Espera um momento: a Perennia ainda está a verificar o "
+                                "GarminDB.", "Wait a moment: Perennia is still checking "
+                                "GarminDB."))
+            return
+        st = gs.status(self.app.db)
+        if not (st["garmin_db"] or st["activities_db"]):
+            if not st["cli"]:                  # sem GarminDB: primeiro o porquê (r32)
+                self.app.message(self.missing_cli_hint() + " " + tr(
+                    "Ainda não há bases para importar.", "There are no databases to import "
+                    "yet."))
+                return
+            self.app.message(tr(
+                "Não há nada para importar: ainda não existem bases do GarminDB em {d}. "
+                "«Só importar» lê o que o GarminDB já descarregou — usa primeiro "
+                "«Sincronizar agora».",
+                "Nothing to import: there are no GarminDB databases in {d} yet. 'Import only' "
+                "reads what GarminDB already downloaded — use 'Sync now' first.", d=st["dir"]))
             return
         path, o = self.app.db.path, self.opts
         self.log = gs.SyncLog(self.log_lines(), self.log_chars())
@@ -1008,6 +1028,10 @@ def report(app, ok: bool, msg: str, rep: dict | None) -> None:
 
 
 def summary_of(rep: dict) -> str:
+    if not rep.get("values") and not rep.get("activities"):
+        return tr("Nada de novo para importar: as bases do GarminDB não têm dias nem "
+                  "atividades no período escolhido.", "Nothing new to import: the GarminDB "
+                  "databases have no days or activities in the chosen period.")
     return (tr("Sincronizado: {v} valores em {d} dias · {n} atividades ({k} novas)",
                "Synced: {v} values over {d} days · {n} activities ({k} new)",
                v=rep["values"], d=rep["days"], n=rep["activities"],
@@ -1067,8 +1091,8 @@ def _is_tp(path) -> bool:
 
 
 def _open_imported(app, aid: str) -> None:
-    from perennia.ui.imported_screens import ImportedActivityScreen
-    app.push(ImportedActivityScreen(app, aid))
+    from perennia.ui.session_analysis import SessionAnalysis
+    app.push(SessionAnalysis(app, "imported", aid))          # a mesma vista (ronda 39)
 
 
 def history_items(app, sport: str) -> list[Item]:

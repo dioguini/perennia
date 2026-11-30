@@ -321,6 +321,8 @@ def save(db, info: dict, sport: str | None = None, name: str | None = None) -> s
     try:                           # analisada logo (ronda 37)
         from . import feedback as fbm
         fbm.auto_analyse(db, "imported", uid)
+        from . import tags as tg
+        tg.tag_imported(db)
     except Exception:
         pass
     return uid

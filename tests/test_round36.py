@@ -89,7 +89,7 @@ class TestCalendarShowsEverything(tg.GuiCase):
 
     def test_day_popup_opens_the_imported_details(self):
         from perennia.ui.calendar_screens import DayScreen
-        from perennia.ui.imported_screens import ImportedActivityScreen
+        from perennia.ui.session_analysis import SessionAnalysis
         day = self.add_imported(tss=55.0)
         scr = DayScreen(self.app, day)
         self.app.push(scr)
@@ -97,20 +97,22 @@ class TestCalendarShowsEverything(tg.GuiCase):
         self.assertIn("importada de Garmin", item.detail)
         item.action()
         det = self.screen()
-        self.assertIsInstance(det, ImportedActivityScreen)
+        # ronda 39: a mesma vista das sessões da Perennia (Geral · Feedback · Análise…)
+        self.assertIsInstance(det, SessionAnalysis)
+        self.assertEqual(det.kind, "imported")
         labels = {i.label: i.value for i in det.list.items}
         self.assertEqual(labels["Origem"], "Garmin")
         self.assertEqual(labels["TSS"], "55")
         self.assertEqual(labels["Distância"], "8.00 km")
 
     def test_history_rows_open_the_details_too(self):
-        from perennia.ui.imported_screens import ImportedActivityScreen
+        from perennia.ui.session_analysis import SessionAnalysis
         from perennia.ui.sync_screens import history_items
         self.add_imported()
         rows = [i for i in history_items(self.app, "running") if i.data]
         self.assertTrue(rows and rows[0].enabled)
         rows[0].action()
-        self.assertIsInstance(self.screen(), ImportedActivityScreen)
+        self.assertIsInstance(self.screen(), SessionAnalysis)
 
 
 class TestGarminFitDetails(tg.GuiCase):

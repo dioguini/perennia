@@ -77,6 +77,15 @@ def _o(key, group, pt, en, kind, default, **kw) -> Opt:
     return Opt(key, group, pt, en, kind, default, **kw)
 
 
+# as cores com nome que o calendário oferece (ver calendar_view.PALETTE)
+_COLOR_CHOICES = (("black", "preto", "black"), ("red", "vermelho", "red"),
+                  ("blue", "azul", "blue"), ("cyan", "azul-claro", "light blue"),
+                  ("green", "verde", "green"), ("teal", "verde-água", "teal"),
+                  ("orange", "laranja", "orange"), ("yellow", "amarelo", "yellow"),
+                  ("purple", "roxo", "purple"), ("pink", "rosa", "pink"),
+                  ("brown", "castanho", "brown"), ("grey", "cinzento", "grey"))
+
+
 OPTIONS: tuple[Opt, ...] = (
     # ------------------------------------------------------------ sessões e aparelhos
     _o("session_countdown_s", "sessions", "Contagem antes de começar", "Countdown before start",
@@ -144,6 +153,41 @@ OPTIONS: tuple[Opt, ...] = (
        hint_pt="quantos caracteres cabem nas notas do treinador (pré-treino) de cada treino",
        hint_en="how many characters the coach notes (pre-workout) of each workout can hold",
        binds=(("perennia.core.objectives", "NOTES_LIMIT"),)),
+    _o("calendar_color_cycling", "display", "Calendário: cor de ciclismo",
+       "Calendar: cycling colour", CHOICE, "black", choices=_COLOR_CHOICES,
+       hint_pt="o traço dos treinos de ciclismo no calendário (e na legenda)",
+       hint_en="the stroke of cycling workouts in the calendar (and in the legend)",
+       binds=(("perennia.core.calendar_view", "COLOR_CYCLING"),)),
+    _o("calendar_color_running", "display", "Calendário: cor de corrida",
+       "Calendar: running colour", CHOICE, "red", choices=_COLOR_CHOICES,
+       hint_pt="o traço dos treinos de corrida no calendário (e na legenda)",
+       hint_en="the stroke of running workouts in the calendar (and in the legend)",
+       binds=(("perennia.core.calendar_view", "COLOR_RUNNING"),)),
+    _o("calendar_color_swimming", "display", "Calendário: cor de natação",
+       "Calendar: swimming colour", CHOICE, "blue", choices=_COLOR_CHOICES,
+       hint_pt="o traço dos treinos de natação no calendário (e na legenda)",
+       hint_en="the stroke of swimming workouts in the calendar (and in the legend)",
+       binds=(("perennia.core.calendar_view", "COLOR_SWIMMING"),)),
+    _o("calendar_color_rowing", "display", "Calendário: cor de remo",
+       "Calendar: rowing colour", CHOICE, "green", choices=_COLOR_CHOICES,
+       hint_pt="o traço dos treinos de remo no calendário (e na legenda)",
+       hint_en="the stroke of rowing workouts in the calendar (and in the legend)",
+       binds=(("perennia.core.calendar_view", "COLOR_ROWING"),)),
+    _o("calendar_color_gym", "display", "Calendário: cor de ginásio",
+       "Calendar: gym colour", CHOICE, "purple", choices=_COLOR_CHOICES,
+       hint_pt="o traço dos treinos de ginásio no calendário (e na legenda)",
+       hint_en="the stroke of gym workouts in the calendar (and in the legend)",
+       binds=(("perennia.core.calendar_view", "COLOR_GYM"),)),
+    _o("calendar_color_other", "display", "Calendário: cor de outros desportos",
+       "Calendar: other sports colour", CHOICE, "grey", choices=_COLOR_CHOICES,
+       hint_pt="o traço dos treinos de outros desportos no calendário (e na legenda)",
+       hint_en="the stroke of other sports workouts in the calendar (and in the legend)",
+       binds=(("perennia.core.calendar_view", "COLOR_OTHER"),)),
+    _o("history_default_view", "workouts", "Histórico: vista ao abrir",
+       "History: view when opening", CHOICE, "calendar",
+       choices=(("calendar", "Calendário", "Calendar"), ("list", "Lista", "List")),
+       hint_pt="o Histórico de cada desporto abre no calendário (só desse desporto) ou na lista",
+       hint_en="each sport's History opens in the calendar (that sport only) or in the list"),
     _o("import_same_activity_pct", "workouts", "Importadas: a mesma atividade se a duração "
        "difere até", "Imported: the same activity if the duration differs by up to", INT, 25,
        lo=5, hi=60, step=5, unit="%",

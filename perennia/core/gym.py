@@ -596,6 +596,15 @@ def keep_plan(db: Database, wid: str, name: str) -> None:
     db.conn.commit()
 
 
+def delete_workout(db: Database, wid: str) -> None:
+    """Tira um treino da lista (ronda 39). Se já houver sessões feitas com ele, fica escondido
+    (as sessões continuam a saber o que foi planeado); senão, sai de vez."""
+    ensure(db)
+    db.conn.execute("UPDATE strength_workouts SET hidden = 1 WHERE id = ?", (wid,))
+    db.conn.commit()
+    purge_drafts(db)
+
+
 def purge_drafts(db: Database) -> None:
     """Rascunhos que nunca chegaram a ser usados."""
     ensure(db)

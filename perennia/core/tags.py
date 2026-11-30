@@ -57,6 +57,41 @@ APP_TAG = "Perennia"
 SPORT_TAGS = {"cycling": "Cycling", "rowing": "Rowing", "running": "Running",
               "swimming": "Swimming", "strength": "Gym", "gym": "Gym"}
 CONDITIONING = "Conditioning"
+# a origem de um treino importado (ronda 39), como a `Perennia` dos feitos cá: fica como
+# etiqueta de «tipo de sessão» — e filtra-se como as outras (Análise AdHoc, Histórico)
+SOURCE_TAGS = {"garmindb": "Garmin", "garmin": "Garmin Connect", "strava": "Strava",
+               "trainingpeaks": "TrainingPeaks", "upload": "Upload"}
+IMPORTED_TAG = "Imported"
+
+
+def source_tag(source: str | None) -> str:
+    return SOURCE_TAGS.get(str(source or ""), "History" if source else IMPORTED_TAG)
+
+
+def tag_imported(db) -> int:
+    """Põe nas atividades importadas que ainda não as têm as etiquetas `Imported`, a da
+    origem (`Garmin`, `TrainingPeaks`…) e a do desporto. Corre depois de cada importação e no
+    arranque. Devolve quantas linhas acrescentou."""
+    ensure(db)
+    try:
+        acts = db.conn.execute(
+            "SELECT id, sport, source FROM synced_activities a WHERE NOT EXISTS (SELECT 1"
+            " FROM session_tags t WHERE t.session_id = a.id AND t.tag = ?)",
+            (IMPORTED_TAG,)).fetchall()
+    except Exception:                         # ainda não há atividades importadas
+        return 0
+    n = 0
+    for r in acts:
+        sport = r["sport"] or "other"
+        for tag, kind in ((IMPORTED_TAG, "session"), (source_tag(r["source"]), "session"),
+                          (SPORT_TAGS.get(sport, ""), "sport")):
+            if tag:
+                n += db.conn.execute(
+                    "INSERT OR IGNORE INTO session_tags (sport, session_id, tag, kind)"
+                    " VALUES (?, ?, ?, ?)", (sport, str(r["id"]), tag, kind)).rowcount
+    if acts:
+        db.conn.commit()
+    return n
 
 # os valores do FIT (sub_sport)
 SUB_INDOOR_CYCLING, SUB_TREADMILL, SUB_VIRTUAL = 6, 1, 58
@@ -613,6 +648,8 @@ def backfill(db) -> int:
             db.conn.execute("INSERT OR IGNORE INTO session_tags (sport, session_id, tag, kind)"
                             " VALUES (?, ?, ?, 'activity')", (sport, str(sid), tag))
     n = len(rows) + _backfill_sports(db, have, q, cond_ids)
+    if "synced_activities" in have:
+        n += tag_imported(db)            # a origem dos importados (ronda 39)
     if n:
         db.conn.commit()
     return n

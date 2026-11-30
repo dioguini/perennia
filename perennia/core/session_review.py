@@ -229,11 +229,61 @@ def series(db, sess: fbm.Session) -> dict:
         if any(r[3] for r in rows):             # a inclinação escolhida na passadeira
             out["lines"].append((tr("Inclinação (%)", "Incline (%)"),
                                  [r[3] or 0 for r in rows], (120, 200, 150)))
+    elif sess.kind == "imported":
+        # ronda 39: uma importada mostra o mesmo gráfico, se o .fit estiver cá (o GarminDB
+        # descarrega-o; o upload manual guarda-o)
+        recs = imported_records(db, sess.id)
+        if recs:
+            out["t"] = list(range(len(recs["hr"])))
+            lines = []
+            if any(recs["power"]):
+                lines.append((tr("Potência (W)", "Power (W)"), [v or 0 for v in recs["power"]],
+                              (108, 170, 220)))
+            elif any(recs["speed"]):
+                lines.append((tr("Velocidade (km/h)", "Speed (km/h)"),
+                              [(v or 0) * 3.6 for v in recs["speed"]], (108, 170, 220)))
+            if any(recs["hr"]):
+                lines.append((tr("FC (bpm)", "HR (bpm)"), [v or 0 for v in recs["hr"]],
+                              (214, 54, 128)))
+            if any(recs["alt"]):
+                lines.append((tr("Altitude (m)", "Altitude (m)"), [v or 0 for v in recs["alt"]],
+                              (120, 200, 150)))
+            out["lines"] = lines
     elif sess.kind == "strength":
         out["t"] = [t for t, *_x in sess.samples]
         out["lines"] = [(tr("FC (bpm)", "HR (bpm)"), [h or 0 for *_x, h in sess.samples],
                          (214, 54, 128))]
     return out
+
+
+_RECORDS_CACHE: dict[str, dict] = {}
+
+
+def imported_records(db, aid: str) -> dict | None:
+    """As séries do .fit de uma atividade importada ({"hr", "power", "speed", "alt"}), ou None
+    sem ficheiro. Guardam-se em memória: ler um .fit grande leva o seu tempo."""
+    from pathlib import Path
+    try:
+        r = db.conn.execute("SELECT fit_file FROM synced_activities WHERE id = ?",
+                            (aid,)).fetchone()
+    except Exception:
+        return None
+    f = r["fit_file"] if r is not None else None
+    if not f or str(f).startswith("!") or not Path(f).is_file():
+        return None
+    if f in _RECORDS_CACHE:
+        return _RECORDS_CACHE[f]
+    from . import activity_upload as au
+    try:
+        info = au.parse_fit(Path(f))
+    except Exception:
+        return None
+    rec = {"hr": info.get("_hr") or [], "power": info.get("_power") or [],
+           "speed": info.get("_speed") or [], "alt": info.get("_alt") or []}
+    if len(_RECORDS_CACHE) > 8:
+        _RECORDS_CACHE.clear()
+    _RECORDS_CACHE[f] = rec
+    return rec
 
 
 def target_line(db, sess: fbm.Session, t: list[float]) -> list[float] | None:
