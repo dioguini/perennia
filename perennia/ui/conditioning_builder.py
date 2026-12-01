@@ -224,6 +224,16 @@ class ConditioningBuilder(EditScreen):
                          detail=tr("ciclismo, passadeira, remo, ginásio ou descanso",
                                    "cycling, treadmill, rowing, gym or rest")))
         if 0 <= self.sel < len(self.blocks):
+            # ronda 40: editar o bloco escolhido também tem a sua linha (antes só o Enter na
+            # linha do bloco, que não se via)
+            rest = self.blocks[self.sel]["sport"] == "rest"
+            rows.append(Item(tr("Editar o bloco {i} (E)", "Edit block {i} (E)", i=self.sel + 1),
+                             detail=tr("o descanso muda com ←/→ na linha dele",
+                                       "the rest changes with ←/→ on its row") if rest else
+                             tr("abre o construtor do bloco (séries, alvos, tempos)",
+                                "opens the block's builder (sets, targets, times)"),
+                             action=lambda i=self.sel: self._edit(i), enabled=not rest,
+                             data="edit_block"))
             rows += [Item(tr("Duplicar o bloco {i} (D)", "Duplicate block {i} (D)",
                              i=self.sel + 1), action=self._duplicate),
                      Item(tr("Tirar o bloco {i} (Del)", "Remove block {i} (Del)",
@@ -243,9 +253,9 @@ class ConditioningBuilder(EditScreen):
                         fit_text(sub or tr("Junta blocos de vários desportos",
                                            "Put blocks of several sports together"),
                                  self.app.window.width - 96, 13),
-                        tr("Arrasta os blocos na faixa · Enter edita · D duplica · Alt+↑↓ muda "
+                        tr("Arrasta os blocos na faixa · Enter ou E edita · D duplica · Alt+↑↓ muda "
                            "de lugar · Del tira · Ctrl+S guarda",
-                           "Drag blocks on the strip · Enter edits · D duplicates · Alt+↑↓ "
+                           "Drag blocks on the strip · Enter or E edits · D duplicates · Alt+↑↓ "
                            "moves · Del removes · Ctrl+S saves"))
         self.list.set_items(rows, keep_index=True)
         self._sync_sel()
@@ -467,6 +477,9 @@ class ConditioningBuilder(EditScreen):
             if symbol == key.D and self._field("text:") is None:
                 self._duplicate()
                 return True
+            if symbol == key.E and self._field("text:") is None:
+                self._edit(i)
+                return True
             if symbol == key.DELETE:
                 self._remove()
                 return True
@@ -496,7 +509,8 @@ class ConditioningBuilder(EditScreen):
     def on_mouse(self, x: int, y: int) -> bool:
         i = self._block_at(x, y)
         if i is not None:
-            self.drag = {"i": i, "x0": x, "moved": False}
+            # um clique escolhe o bloco; outro clique no mesmo (sem arrastar) abre-o (r40)
+            self.drag = {"i": i, "x0": x, "moved": False, "again": i == self.sel}
             self._select(i)
             return True
         return super().on_mouse(x, y)
@@ -527,4 +541,6 @@ class ConditioningBuilder(EditScreen):
                 j -= 1
             if j != i:
                 self.changed(cnd.move(self.blocks, i, j))
+        elif d.get("again") and self.blocks[d["i"]]["sport"] != "rest":
+            self._edit(d["i"])
         return True

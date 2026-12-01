@@ -30,9 +30,11 @@ import pyglet.shapes
 from pyglet.window import key
 
 from perennia.core import gym
+from perennia.core import strength as st_mod
 from perennia.core import strength_builder as sb
 from perennia.core.i18n import tr
 from perennia.core.units import hms
+from perennia.ui.widgets import fit_text
 from perennia.gfx import theme as _theme
 from perennia.gfx.compat import label as make_label
 from perennia.ui.app import ConfirmScreen, Screen
@@ -87,6 +89,7 @@ class StrengthBuilder(Screen):
             self.mod = blk.get("modality") or mod
             self.name = blk.get("name") or f"{cnd.sport_name('gym')} · " \
                 f"{gym.modality(self.mod).name}"
+        self._complexify_all()           # complexos de antes da ronda 40: as reps de cada um
         from perennia.core import tags as tags_mod
         self.wtags = tags_mod.workout_tags(db, "strength", wid)     # as tags livres do treino
         self.plan_day = plan_day
@@ -100,6 +103,29 @@ class StrengthBuilder(Screen):
         self.list.y = -3000
         self._build()
         self.refresh()
+
+    # --------------------------------------------------------- complexos (r40)
+
+    def _complexify(self, e: dict) -> dict:
+        """Um complexo (kettlebell…) ganha uma coluna de repetições por exercício, já com as
+        da definição; as «Reps» passam a «Rondas». Um exercício que não é complexo perde-as."""
+        from perennia.core import complexes
+        try:
+            parts = complexes.parts(self.app.db, int(e["exercise_id"])) \
+                if complexes.is_complex(self.app.db, int(e["exercise_id"])) else []
+        except Exception:
+            parts = []
+        have = [x["exercise_id"] for x in e.get("parts") or []]
+        if parts and have == [x["exercise_id"] for x in parts]:
+            return e                                   # já está (com as reps escolhidas)
+        if parts or have:
+            sb.with_parts(e, parts)
+        return e
+
+    def _complexify_all(self) -> None:
+        for b in self.struct["blocks"]:
+            for e in b["exercises"]:
+                self._complexify(e)
 
     # ------------------------------------------------------------ construção
 
@@ -265,7 +291,8 @@ class StrengthBuilder(Screen):
         sub = [tr("Bloco de Conditioning", "Conditioning block") if self.cond_cb is not None
                else tr("Treino de força", "Strength workout"),
                gym.modality(self.mod).name,
-               "≈ " + hms(sb.estimate_seconds(self.struct)) if self.struct["blocks"] else "",
+               st_mod.duration_text(sb.estimate_seconds(self.struct))
+               if self.struct["blocks"] else "",
                ]
         self._label(" · ".join(x for x in sub if x), 48, bt - 58, 10, hd_dim)
         # botões à direita: hora de início · planear · guardar · começar
@@ -310,8 +337,9 @@ class StrengthBuilder(Screen):
         vol = sb.planned_volume(self.struct, e1)
         nsets = sum(len(e["sets"]) * sb.rounds_of(b) for b in self.struct["blocks"]
                     for e in b["exercises"])
-        stat = tr("{n} séries · ≈ {t}", "{n} sets · ≈ {t}", n=nsets,
-                  t=hms(sb.estimate_seconds(self.struct)))
+        secs = sb.estimate_seconds(self.struct)
+        stat = tr("{n} séries", "{n} sets", n=nsets) + (
+            " · " + st_mod.duration_text(secs) if secs else "")
         if vol:
             stat += f" · {vol:,.0f} kg".replace(",", " ")
         self._label(stat, lx + 12, ltop - 34, 9, dim)
@@ -455,8 +483,9 @@ class StrengthBuilder(Screen):
             col_x, col_w = self._cols(x, w, len(e["params"]))
             self._label(tr("Série", "Set"), x + 54, cy, 8, dim, True)
             for k, p in enumerate(e["params"]):
-                self._label(wrap(sb.param_name(p), col_w - 20, 8, 1) + " ▾", col_x + k * col_w + 4,
-                            cy, 8, dim, True)
+                # medido a sério (bold): o nome de um exercício do complexo é comprido (r40)
+                self._label(fit_text(sb.param_label(e, p), col_w - 26, 8, bold=True) + " ▾",
+                            col_x + k * col_w + 4, cy, 8, dim, True)
         elif t_ == "set":
             bi, ei, si = row["bi"], row["ei"], row["si"]
             e = self.struct["blocks"][bi]["exercises"][ei]
@@ -770,7 +799,7 @@ class StrengthBuilder(Screen):
 
     def _pick_exercise_for_new(self, kind: str) -> None:
         def cb(ex: dict) -> None:
-            e = sb.new_exercise(ex, ex.get("measure") or "reps")
+            e = self._complexify(sb.new_exercise(ex, ex.get("measure") or "reps"))
             bi = sb.add_block(self.struct, kind, [e])
             self.focus = ("cell", bi, 0, 0, 0)
             self.dirty = True
@@ -836,15 +865,21 @@ class StrengthBuilder(Screen):
         a = self.app
         e = self.struct["blocks"][bi]["exercises"][ei]
         p = e["params"][k]
-        opts = [(tr("Mudar para {p}", "Change to {p}", p=sb.param_name(q)),
-                 lambda q=q: self._replace_param(bi, ei, p, q))
-                for q in sb.PARAMS if q not in e["params"]]
+        opts = [] if sb.is_part(p) else [
+            (tr("Mudar para {p}", "Change to {p}", p=sb.param_name(q)),
+             lambda q=q: self._replace_param(bi, ei, p, q))
+            for q in sb.PARAMS if q not in e["params"]]
         opts.append((tr("Copiar o valor da 1.ª série para todas", "Copy set 1 to all sets"),
                      lambda: self._fill(bi, ei, p)))
-        if len(e["params"]) > 1:
+        if len(e["params"]) > 1 and not sb.is_part(p):
             opts.append((tr("Remover o parâmetro", "Remove parameter"),
                          lambda: self._remove_param(bi, ei, p)))
-        a.push(MenuPopup(a, sb.param_name(p), opts, sb.param_help(p)))
+        help_ = tr("Repetições deste exercício em cada ronda do complexo",
+                   "Reps of this exercise in each round of the complex") if sb.is_part(p) else (
+            tr("Num complexo, as rondas: cada ronda faz todos os exercícios seguidos",
+               "In a complex, the rounds: each round does every exercise in a row")
+            if p == "reps" and e.get("parts") else sb.param_help(p))
+        a.push(MenuPopup(a, sb.param_label(e, p), opts, help_))
 
     def _param_add_menu(self, bi, ei, missing):
         a = self.app
@@ -888,7 +923,7 @@ class StrengthBuilder(Screen):
     def _add_to_block(self, bi):
         def cb(ex):
             self.struct["blocks"][bi]["exercises"].append(
-                sb.new_exercise(ex, ex.get("measure") or "reps"))
+                self._complexify(sb.new_exercise(ex, ex.get("measure") or "reps")))
             b = self.struct["blocks"][bi]
             if b["kind"] == "single":
                 b["kind"] = "superset"
@@ -922,6 +957,7 @@ class StrengthBuilder(Screen):
         def cb(ex):
             e = self.struct["blocks"][bi]["exercises"][ei]
             e["exercise_id"], e["name"] = int(ex["id"]), ex["name"]
+            self._complexify(e)
             self.dirty = True
         self._exercise_picker(cb)
 

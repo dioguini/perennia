@@ -102,7 +102,7 @@ def seconds(db, b: dict, cache: dict | None = None) -> float:
     if sport == "gym" and b.get("struct") and (b["struct"].get("blocks") or []):
         from . import strength_builder as sb
         try:
-            return float(sb.estimate_seconds(b["struct"]))
+            return float(sb.estimate_seconds(b["struct"], reps_time=True))
         except Exception:
             pass
     if sport == "gym" and b.get("legacy"):          # uma volta de força de um plano antigo

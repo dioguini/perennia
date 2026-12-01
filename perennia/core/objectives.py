@@ -53,6 +53,14 @@ class Brief:
     note: str = ""
     goal_written: bool = False    # escrito por alguém (ou da biblioteca)
     notes: str = ""               # as notas do treinador (pré-treino), à parte do objetivo
+    # ronda 40: a duração que se mostra. No ginásio só conta o que é medido em tempo (os
+    # exercícios de repetições não têm duração); `seconds` continua a ser a estimativa que
+    # pesa a intensidade e a carga. None = mostrar `seconds`.
+    shown_seconds: float | None = None
+
+    @property
+    def display_seconds(self) -> float:
+        return self.seconds if self.shown_seconds is None else self.shown_seconds
 
     def as_dict(self) -> dict:
         return {"desporto": self.sport, "treino": self.title, "objetivo": self.goal,
@@ -602,7 +610,8 @@ def _gym_brief(db, wid: str, title: str, items: list[dict], modality: str = "str
     saved = stored(db, "gym", wid)
     sb = saved.get("blocks") or []
     raw: list[BriefBlock] = []
-    secs = rpe_t = 0.0
+    secs = rpe_t = timed = 0.0
+
     def g(x, k):
         return x.get(k) if isinstance(x, dict) else getattr(x, k, None)
 
@@ -615,6 +624,8 @@ def _gym_brief(db, wid: str, title: str, items: list[dict], modality: str = "str
         rpe = g(x, "rpe")
         work = sets * (float(tsec) if tsec else (reps or 10) * 3.5)
         s = work + max(0, sets - 1) * rest
+        if tsec:
+            timed += s
         bits = [f"{sets} × " + (f"{int(tsec)} s" if tsec else f"{reps or '—'}")]
         if kg:
             bits.append(f"{kg:g} kg")
@@ -629,7 +640,7 @@ def _gym_brief(db, wid: str, title: str, items: list[dict], modality: str = "str
             "Técnica limpa em todas as repetições; parar se a forma cair.",
             "Clean technique on every rep; stop if form breaks.")
         raw.append(BriefBlock(name, goal, " · ".join(bits), s, None, pct, None, "active",
-                              dur_text=dur_text(s, None), indices=[i]))
+                              dur_text=dur_text(s, None) if tsec else "", indices=[i]))
         secs += s
         rpe_t += s * (float(rpe) if rpe else 7.0)
     rpe = round(rpe_t / secs) if secs else None
@@ -643,7 +654,7 @@ def _gym_brief(db, wid: str, title: str, items: list[dict], modality: str = "str
                    "Strength and technique: controlled sets, short of failure."))
     if_ = {None: 0.75}.get(rpe, 0.55 + 0.05 * (rpe or 7))
     return Brief("gym", title, goal, intensity_text(if_, rpe), rpe, secs, 0.0, 0.0,
-                 raw, raw, "", "", written)
+                 raw, raw, "", "", written, shown_seconds=timed)
 
 
 def workout_brief(db, sport: str, wid: str | None) -> Brief | None:

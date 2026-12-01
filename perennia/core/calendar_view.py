@@ -278,7 +278,7 @@ def planned_between(db, d0: date, d1: date, done_sessions: list[Entry] | None = 
             from . import objectives as ob
             b = ob.workout_brief(db, r["sport"], r["workout_id"])
             if b is not None:
-                e.seconds, e.load = b.seconds, b.tss or None
+                e.seconds, e.load = b.display_seconds, b.tss or None
         except Exception:
             pass
         out.append(e)

@@ -418,10 +418,10 @@ class StrengthWorkoutPicker(Screen):
     def enter(self) -> None:
         a = self.app
         items = []
+        secs = st.plan_seconds_all(a.db)                # uma consulta para todos (ronda 40)
         for w in st.workouts(a.db):
-            plan = st.workout_items(a.db, w["id"])
             last = f" · {t('str.last')} {w['last_done'][:10]}" if w.get("last_done") else ""
-            items.append(Item(w["name"], value=f"≈ {hms(st.plan_seconds(plan))}",
+            items.append(Item(w["name"], value=st.duration_text(secs.get(w["id"], 0)),
                               detail=f"{w['n_items']} {t('str.exercises')} · "
                                      f"{w['n_sets']} {t('str.sets').lower()}{last}",
                               action=lambda wid=w["id"]: a.push(StrengthPreview(a, wid))))
@@ -704,7 +704,7 @@ class StrengthSessionScreen(FinishFlow, ArrangedPanels, EditScreen):
                 mark = "✓ "
             else:
                 mark = "   "
-            comps = s.complex_text.get(ex.exercise_id)
+            comps = s.complex_now(i) if ex.exercise_id in s.complex_text else None
             base = "" if s.free else self._target_text(ex)
             rows.append(Item(f"{mark}{lab}{ex.name}", value=value,
                              detail=(base + " · " if base and comps else base) + (comps or ""),
@@ -1137,7 +1137,7 @@ class StrengthSessionScreen(FinishFlow, ArrangedPanels, EditScreen):
         nxt = s.item_idx if shown != s.item_idx else s.next_item()
         goal = self._exercise_goal(s.item_idx)
         lines = [tr("Objetivo: ", "Goal: ") + goal] if goal else []
-        comps = s.complex_text.get(s.items[s.item_idx].exercise_id)
+        comps = s.complex_now(s.item_idx)
         if comps:                                    # um complexo: os exercícios que o compõem
             lines.insert(0, tr("Complexo: ", "Complex: ") + comps)
         if nxt is not None and nxt != shown and s.remaining(nxt) > 0:
@@ -1382,9 +1382,9 @@ class StrengthBuilder(Screen):
         # (ronda 26) criar e editar é no construtor por blocos (tem tags); o editor simples
         # deixou de se abrir daqui
         items = [Item(t("str.new_workout"), action=lambda: a.push(_block_builder(a, None)))]
+        secs = st.plan_seconds_all(a.db)                # uma consulta para todos (ronda 40)
         for w in st.workouts(a.db):
-            plan = st.workout_items(a.db, w["id"])
-            items.append(Item(w["name"], value=f"≈ {hms(st.plan_seconds(plan))}",
+            items.append(Item(w["name"], value=st.duration_text(secs.get(w["id"], 0)),
                               detail=f"{w['n_items']} {t('str.exercises')} · "
                                      f"{w['n_sets']} {t('str.sets').lower()}"
                                      + (f" · {w['description']}" if w.get("description")
@@ -1457,8 +1457,11 @@ class StrengthWorkoutEditor(EditScreen):
                             measure=it.get("measure", "reps")) for it in self.items]
         sets = sum(it["sets"] for it in self.items)
         self.chrome.set(t("menu.builder") + (" *" if self.dirty else ""),
-                        f"{len(self.items)} {t('str.exercises')} · {sets} {t('str.sets').lower()} · "
-                        f"≈ {hms(st.plan_seconds(plan))}", t("str.editor_footer"))
+                        " · ".join(x for x in (
+                            f"{len(self.items)} {t('str.exercises')}",
+                            f"{sets} {t('str.sets').lower()}",
+                            st.duration_text(st.plan_seconds(plan))) if x),
+                        t("str.editor_footer"))
         self.list.set_items(rows, keep_index=True)
 
     @staticmethod

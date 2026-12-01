@@ -141,8 +141,11 @@ class BriefPanel:
         self.title.text = wrap(brief.title, text_w, 24, 1)
         self.title.x, self.title.y = ix, y
         y -= 38
-        bits = [sport_kind(brief.sport), hms(brief.seconds) if brief.seconds < 3600
-                else f"{brief.seconds / 3600:.1f} h".replace(".", ",")]
+        shown = brief.display_seconds          # ginásio: só o que é medido em tempo (r40)
+        bits = [sport_kind(brief.sport)]
+        if shown:
+            bits.append(hms(shown) if shown < 3600
+                        else f"{shown / 3600:.1f} h".replace(".", ","))
         if brief.meters:
             bits.append(f"{brief.meters / 1000:.1f} km".replace(".", ","))
         if brief.tss:

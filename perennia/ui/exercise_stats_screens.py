@@ -28,6 +28,8 @@ def _fmt(metric: str, v: float | None) -> str:
         return "—"
     if metric == "time_s":
         return f"{v:.1f} min"
+    if metric in ("set_s", "best_set_s", "s_per_rep"):
+        return f"{v:.1f} s"
     if metric == "avg_rpe":
         return f"{v:.1f}"
     if metric == "reps":
@@ -116,8 +118,8 @@ class ExerciseStatsScreen(Screen):
                  value=str(len(self.hist)), enabled=False)], keep_index=True)
         self.list.set_visible_rows(2)
         self.chrome.set(tr("Estatísticas por exercício", "Exercise statistics"),
-                        tr("Ginásio · evolução da carga, do RPE e do tempo",
-                           "Gym · progress of load, RPE and time"),
+                        tr("Ginásio · evolução da carga, do RPE e do tempo (por série, também)",
+                           "Gym · progress of load, RPE and time (per set too)"),
                         tr("Tab métrica · ←/→ exercício · clica num ponto · Esc voltar",
                            "Tab metric · ←/→ exercise · click a point · Esc back"))
         self._refresh()
@@ -129,7 +131,7 @@ class ExerciseStatsScreen(Screen):
         vals = [v for _, v in data]
         title = f"{sa.metric_name(m)}" + (f" ({sa.metric_unit(m)})" if sa.metric_unit(m) else "")
         empty = tr("Sem dados desta métrica ainda", "No data for this metric yet")
-        fmt = (lambda v: f"{v:.0f}") if m != "avg_rpe" else (lambda v: f"{v:.1f}")
+        fmt = (lambda v: f"{v:.1f}") if m in ("avg_rpe", "s_per_rep") else (lambda v: f"{v:.0f}")
         if m in ("volume", "time_s", "reps") or len(vals) < 2:
             self.chart.show_bars(title, vals, labels, empty_text=empty, fmt=fmt)
         else:
@@ -138,7 +140,7 @@ class ExerciseStatsScreen(Screen):
             self.chart.select(self.point, f"{data[self.point][0]}: {_fmt(m, data[self.point][1])}")
         # números do topo
         last = vals[-1] if vals else None
-        best = (max(vals) if m != "time_s" else min(vals)) if vals else None
+        best = (min(vals) if m in sa.LOWER_IS_BETTER else max(vals)) if vals else None
         tr_ = sa.trend(vals)
         k = [tr("Última: {v}", "Last: {v}", v=_fmt(m, last)),
              tr("Melhor: {v}", "Best: {v}", v=_fmt(m, best)),
@@ -179,6 +181,8 @@ class ExerciseStatsScreen(Screen):
                          _fmt("max_load", h["max_load"]), _fmt("best_e1rm", h["best_e1rm"]),
                          _fmt("avg_rpe", h["avg_rpe"]),
                          hms(h["time_s"]) if h["time_s"] is not None else "—"]
+                if h.get("best_set_s") is not None:      # e a série mais rápida (r40)
+                    vals_[5] += f" · {h['best_set_s']:.0f} s"
                 if h["session_id"] == sel_session:
                     self.sel_bg.x, self.sel_bg.y = tx + 2, y - 10
                     self.sel_bg.width, self.sel_bg.height = tw - 4, 20
