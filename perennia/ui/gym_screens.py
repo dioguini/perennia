@@ -101,16 +101,19 @@ class GymHub(SportHub):
                               value=tr("{n} treinos", "{n} workouts", n=n) if n != 1 else
                               tr("1 treino", "1 workout")))
             for w in ws:
-                items.append(Item(w["name"], value=f"≈ {hms(secs.get(w['id'], 0))}",
+                items.append(Item(w["name"], value=st.duration_text(secs.get(w['id'], 0)),
                                   detail=tr("{n} exercícios", "{n} exercises",
                                             n=w.get("n_items") or 0),
                                   action=lambda wid=w["id"]: a.push(StrengthPreview(a, wid)),
                                   data=("gym_workout", w["id"])))
             for p in ps:
+                # ronda 40: abre o treino (ver, editar, começar), em vez de começar logo
                 items.append(Item(p["name"], value=f"≈ {hms(ls.plan_seconds(p['items']))}",
-                                  action=lambda pid=p["id"]: start_laps(
-                                      a, "conditioning", ls.plan(a.db, pid)["items"],
-                                      plan_id=pid), data=("lap_plan", p["id"])))
+                                  detail=tr("{n} blocos · Enter abre (editar ou começar)",
+                                            "{n} blocks · Enter opens (edit or start)",
+                                            n=len(p["items"])),
+                                  action=lambda pid=p["id"]: a.push(LapPlanEditor(a, pid)),
+                                  data=("lap_plan", p["id"])))
         return items
 
     def items_history(self) -> list[Item]:
@@ -255,11 +258,10 @@ class ModalityScreen(Screen):
                           action=lambda: a.push(LapPlanEditor(a, None)))]
             for p in ls.plans(a.db, "conditioning"):
                 items.append(Item(p["name"], value=f"≈ {hms(ls.plan_seconds(p['items']))}",
-                                  detail=tr("{n} voltas · E editar", "{n} laps · E edit",
+                                  detail=tr("{n} blocos · Enter abre (editar ou começar)",
+                                            "{n} blocks · Enter opens (edit or start)",
                                             n=len(p["items"])),
-                                  action=lambda pid=p["id"]: start_laps(
-                                      a, "conditioning", ls.plan(a.db, pid)["items"],
-                                      plan_id=pid),
+                                  action=lambda pid=p["id"]: a.push(LapPlanEditor(a, pid)),
                                   data=("plan", p["id"])))
         else:
             items = [Item(tr("Treino livre", "Free workout"),
@@ -282,11 +284,12 @@ class ModalityScreen(Screen):
                                     "Build it in the builder and start; saving is optional"),
                           action=lambda: a.push(_builder(a, self.mod, draft=True)))]
             # (ronda 26) o «editor simples» saiu daqui: não tem tags; cria-se no construtor
+            secs = st.plan_seconds_all(a.db)        # uma consulta para todos (ronda 40)
             for w in gym.workouts(a.db, self.mod):
-                plan = st.workout_items(a.db, w["id"])
                 last = f" · {t('str.last')} {w['last_done'][:10]}" if w.get("last_done") else ""
-                items.append(Item(w["name"], value=f"≈ {hms(st.plan_seconds(plan))}",
-                                  detail=tr("{n} exercícios", "{n} exercises", n=len(plan))
+                items.append(Item(w["name"], value=st.duration_text(secs.get(w["id"], 0)),
+                                  detail=tr("{n} exercícios", "{n} exercises",
+                                            n=w.get("n_items") or 0)
                                   + last + tr(" · E editar", " · E edit"),
                                   action=lambda wid=w["id"]: a.push(StrengthPreview(a, wid)),
                                   data=("workout", w["id"])))
@@ -540,7 +543,8 @@ class SurpriseScreen(Screen):
         rows.append(Item(tr("Começar treino", "Start workout"), button=True, primary=True,
                          action=self._start, enabled=bool(self.items)))
         self.chrome.set(tr("Treino surpresa", "Surprise workout") + f" · {m.name}",
-                        f"≈ {hms(st.plan_seconds(plan))} · {note}", self.footer())
+                        " · ".join(x for x in (st.duration_text(st.plan_seconds(plan)), note)
+                                   if x), self.footer())
         self.list.set_items(rows, keep_index=True)
 
     def _adjust(self) -> None:

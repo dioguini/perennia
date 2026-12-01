@@ -179,7 +179,7 @@ def history(db, exercise_id: int) -> list[dict]:
                         "date": str(r["started_at"])[:10], "name": r["sname"] or "",
                         "sets": [], "volume": 0.0, "reps": 0, "max_load": None,
                         "best_e1rm": None, "_rpe": [], "_first": None, "_last": None,
-                        "work_s": 0}
+                        "work_s": 0, "_dur": [], "_dur_reps": 0}
             order.append(sid)
         o = out[sid]
         o["sets"].append((r["reps"], r["load_kg"], r["rpe"]))
@@ -193,6 +193,10 @@ def history(db, exercise_id: int) -> list[dict]:
             est = st.e1rm((r["load_kg"] or 0.0) + bw * (r["body"] or 0.0), r["reps"], r["rpe"])
             if est and (o["best_e1rm"] is None or est > o["best_e1rm"]):
                 o["best_e1rm"] = est
+        d = st.set_seconds(r)                # quanto durou a série (ronda 40)
+        if d is not None:
+            o["_dur"].append(d)
+            o["_dur_reps"] += r["reps"] or 0
         if r["start_t_s"] is not None:
             o["_first"] = r["start_t_s"] if o["_first"] is None else min(o["_first"],
                                                                         r["start_t_s"])
@@ -209,13 +213,21 @@ def history(db, exercise_id: int) -> list[dict]:
         o["time_s"] = (o["_last"] - o["_first"]) if o["_first"] is not None and \
             o["_last"] is not None else None
         o["n_sets"] = len(o["sets"])
-        for k in ("_rpe", "_first", "_last"):
+        dur = o["_dur"]
+        o["set_s"] = sum(dur) / len(dur) if dur else None          # média por série
+        o["best_set_s"] = min(dur) if dur else None                # a série mais rápida
+        o["s_per_rep"] = (sum(dur) / o["_dur_reps"]) if dur and o["_dur_reps"] and \
+            measure == "reps" else None
+        for k in ("_rpe", "_first", "_last", "_dur", "_dur_reps"):
             o.pop(k)
         res.append(o)
     return res
 
 
-METRICS = ("max_load", "avg_load", "best_e1rm", "volume", "avg_rpe", "time_s", "reps")
+METRICS = ("max_load", "avg_load", "best_e1rm", "volume", "avg_rpe", "set_s", "best_set_s",
+           "s_per_rep", "time_s", "reps")
+# as métricas em que menos é melhor (o tempo): «Melhor» é o mínimo
+LOWER_IS_BETTER = ("time_s", "set_s", "best_set_s", "s_per_rep")
 
 
 def metric_name(m: str) -> str:
@@ -223,12 +235,16 @@ def metric_name(m: str) -> str:
             "best_e1rm": tr("1RM estimada", "Estimated 1RM"), "volume": tr("Volume", "Volume"),
             "avg_rpe": tr("RPE médio", "Avg RPE"),
             "time_s": tr("Tempo no exercício", "Time on exercise"),
+            "set_s": tr("Tempo por série", "Time per set"),
+            "best_set_s": tr("Série mais rápida", "Fastest set"),
+            "s_per_rep": tr("Segundos por repetição", "Seconds per rep"),
             "reps": tr("Repetições", "Reps")}[m]
 
 
 def metric_unit(m: str) -> str:
     return {"max_load": "kg", "avg_load": "kg", "best_e1rm": "kg", "volume": "kg",
-            "avg_rpe": "", "time_s": "min", "reps": ""}[m]
+            "avg_rpe": "", "time_s": "min", "reps": "", "set_s": "s", "best_set_s": "s",
+            "s_per_rep": "s"}[m]
 
 
 def series(hist: list[dict], metric: str) -> list[tuple[str, float]]:

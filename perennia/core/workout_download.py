@@ -45,8 +45,8 @@ def default_name(name: str | None) -> str:
 def brief_text(brief: ob.Brief) -> str:
     lines = [brief.title, "=" * max(3, len(brief.title)), ""]
     meta = [brief.sport]
-    if brief.seconds:
-        s = int(round(brief.seconds))
+    if brief.display_seconds:            # ginásio: só o que é medido em tempo (ronda 40)
+        s = int(round(brief.display_seconds))
         meta.append(f"{s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600
                     else f"{s // 60}:{s % 60:02d}")
     if brief.meters:

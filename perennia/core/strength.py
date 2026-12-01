@@ -253,10 +253,10 @@ def plan_seconds_all(db: Database) -> dict[str, int]:
     for r in db.conn.execute(
             "SELECT i.workout_id, i.sets, i.reps, i.rest_s, e.measure"
             " FROM strength_workout_items i JOIN exercises e ON e.id = i.exercise_id"):
-        work = (r["reps"] or 0) if (r["measure"] or "reps") == "time" else \
-            (r["reps"] or 0) * 3 + 10
+        if (r["measure"] or "reps") != "time":
+            continue                       # repetições: sem duração (ronda 40)
         out[r["workout_id"]] = out.get(r["workout_id"], 0) + (r["sets"] or 0) * (
-            work + (r["rest_s"] or 0))
+            (r["reps"] or 0) + (r["rest_s"] or 0))
     return out
 
 
@@ -296,13 +296,23 @@ def delete_workout(db: Database, workout_id: str) -> None:
     db.conn.commit()
 
 
-def plan_seconds(items: Sequence[PlanItem]) -> int:
-    """Duração estimada: ~3 s por repetição (ou o tempo pedido) mais descansos."""
+def plan_seconds(items: Sequence[PlanItem], reps_time: bool = False) -> int:
+    """A duração do treino (ronda 40): só os exercícios medidos em tempo (séries × (tempo +
+    descanso)). Os de repetições não contam — 0 quer dizer «sem duração» (não se mostra).
+    `reps_time=True`: a estimativa antiga (~3 s por repetição + 10 s), só para tamanhos."""
     total = 0
     for it in items:
-        work = it.reps if it.measure == "time" else it.reps * 3 + 10
-        total += it.sets * (work + it.rest_s)
+        if it.measure == "time":
+            total += it.sets * ((it.reps or 0) + (it.rest_s or 0))
+        elif reps_time:
+            total += it.sets * ((it.reps or 0) * 3 + 10 + (it.rest_s or 0))
     return total
+
+
+def duration_text(seconds: float | None) -> str:
+    """«≈ 12:30» — ou nada, quando o treino não tem duração (só repetições)."""
+    from .units import hms
+    return f"≈ {hms(seconds)}" if seconds else ""
 
 
 # ----------------------------------------------------------- cálculos
@@ -398,8 +408,11 @@ def _ensure_set_columns(db: Database) -> None:
     if getattr(db, "_strength_set_cols", False):
         return
     cols = {r["name"] for r in db.conn.execute("PRAGMA table_info(strength_sets)")}
+    # ronda 40: `part_reps` — num complexo, as repetições de cada exercício por ronda (JSON,
+    # «[5, 3, 8]») pedidas nesta série; `set_s` — quanto durou a série, corrigido à mão (sem
+    # ele conta o relógio: end_t_s − start_t_s)
     for name, decl in (("logged_reps", "INTEGER"), ("logged_load_kg", "REAL"),
-                       ("edited_at", "TEXT")):
+                       ("edited_at", "TEXT"), ("part_reps", "TEXT"), ("set_s", "REAL")):
         if name not in cols:
             db.conn.execute(f"ALTER TABLE strength_sets ADD COLUMN {name} {decl}")
     db.conn.commit()
@@ -456,7 +469,35 @@ def set_original(db: Database, set_id: int) -> dict | None:
             "planned_reps": r["planned_reps"], "planned_load_kg": r["planned_load_kg"],
             "logged_reps": r["logged_reps"] if r["logged_reps"] is not None else r["reps"],
             "logged_load_kg": (r["logged_load_kg"] if edited else r["load_kg"]),
-            "reps": r["reps"], "load_kg": r["load_kg"], "rpe": r["rpe"], "edited": edited}
+            "reps": r["reps"], "load_kg": r["load_kg"], "rpe": r["rpe"], "edited": edited,
+            "set_s": set_seconds(r)}
+
+
+def set_seconds(r) -> float | None:
+    """Quanto durou uma série (ronda 40): o valor corrigido à mão (`set_s`) ou o do relógio
+    (do «começar série» ao «terminar série»). None se não se sabe."""
+    try:
+        v = r["set_s"]
+    except (IndexError, KeyError):
+        v = None
+    if v is not None:
+        return float(v)
+    a, b = r["start_t_s"], r["end_t_s"]
+    if a is None or b is None or b <= a:
+        return None
+    return float(b - a)
+
+
+def set_duration(db: Database, set_id: int, seconds: float | None) -> bool:
+    """Corrige quanto durou uma série (None volta ao do relógio). Para saber a evolução: «10
+    flexões seguidas em 20 s, agora em 7 s»."""
+    _ensure_set_columns(db)
+    if db.conn.execute("SELECT 1 FROM strength_sets WHERE id = ?", (set_id,)).fetchone() is None:
+        return False
+    val = None if seconds is None or seconds <= 0 else round(float(seconds), 1)
+    db.conn.execute("UPDATE strength_sets SET set_s = ? WHERE id = ?", (val, set_id))
+    db.conn.commit()
+    return True
 
 
 def _refresh_totals(db: Database, session_id: str) -> None:
@@ -608,6 +649,24 @@ class StrengthSession:
     def set_no(self) -> int:
         """Número da série que vem (ou que está a decorrer)."""
         return self.done_sets(self.item_idx) + 1
+
+    def complex_parts(self, idx: int, set_index: int | None = None) -> list[int] | None:
+        """As repetições de cada exercício do complexo pedidas nesta série (ronda 40)."""
+        if set_index is None:
+            set_index = self.done_sets(idx)
+        tg = self.target(idx, set_index) or self.target(idx, 0)
+        return (tg or {}).get("parts") or None
+
+    def complex_now(self, idx: int, set_index: int | None = None) -> str:
+        """«Clean 5 → Press 3 → Front squat 8» com as reps do plano (ou as do complexo)."""
+        eid = self.items[idx].exercise_id
+        if eid not in self.complex_text:
+            return ""
+        reps = self.complex_parts(idx, set_index)
+        if not reps:
+            return self.complex_text[eid]
+        from . import complexes
+        return complexes.components_text(self.db, eid, reps=reps)
 
     def target(self, idx: int, set_index: int) -> dict | None:
         """O alvo da série `set_index` (0, 1, …) do exercício `idx`, se o plano
@@ -871,6 +930,12 @@ class StrengthSession:
         self.db.conn.commit()
         if it.exercise_id in self.complex_text:      # um complexo: guarda o que fez em cada exercício
             from . import complexes
+            parts = self.complex_parts(self.item_idx, set_no - 1)
+            if parts:                                # as reps de cada um pedidas no plano (r40)
+                import json
+                _ensure_set_columns(self.db)
+                self.db.conn.execute("UPDATE strength_sets SET part_reps = ? WHERE id = ?",
+                                     (json.dumps(parts), int(cur.lastrowid)))
             complexes.log_parts(self.db, int(cur.lastrowid))
         logged = LoggedSet(int(cur.lastrowid), self.item_idx, it.exercise_id, set_no, reps,
                            load, rpe, int(self.set_start_t), int(self.t), avg, mx)

@@ -203,11 +203,14 @@ class SessionModePopup(PopupMixin, Screen):
                          a, None, draft=True, items=ls.surprise_plan(
                              a.db, int(time.time()) % 100000)))))]
             for p in ls.plans(a.db, "conditioning"):
+                # ronda 40: abre o treino (ver, editar cada bloco e «▶ Começar»), em vez de
+                # começar logo sem dar para mudar nada
                 rows.append(Item(p["name"], value=f"≈ {hms(ls.plan_seconds(p['items']))}",
-                                 detail=tr("{n} voltas", "{n} laps", n=len(p["items"])),
-                                 action=self._after(lambda pid=p["id"]: gs.start_laps(
-                                     a, "conditioning", ls.plan(a.db, pid)["items"],
-                                     plan_id=pid))))
+                                 detail=tr("{n} blocos · abre para editar ou começar",
+                                           "{n} blocks · opens to edit or start",
+                                           n=len(p["items"])),
+                                 action=self._after(lambda pid=p["id"]: a.push(
+                                     gs.LapPlanEditor(a, pid)))))
             rows += self._gym_common_rows()
             return m.name, rows
         n = len(gym.workouts(a.db, mod))
@@ -249,10 +252,11 @@ class SessionModePopup(PopupMixin, Screen):
         from perennia.ui.gym_screens import GymSessionSetup
         a = self.app
         rows = []
+        secs = st.plan_seconds_all(a.db)            # uma consulta para todos (ronda 40)
         for w in gym.workouts(a.db, mod):
-            plan = st.workout_items(a.db, w["id"])
-            rows.append(Item(w["name"], value=f"≈ {hms(st.plan_seconds(plan))}",
-                             detail=tr("{n} exercícios", "{n} exercises", n=len(plan)),
+            rows.append(Item(w["name"], value=st.duration_text(secs.get(w["id"], 0)),
+                             detail=tr("{n} exercícios", "{n} exercises",
+                                       n=w.get("n_items") or 0),
                              action=self._after(lambda wid=w["id"]: a.push(
                                  GymSessionSetup(a, wid)))))
         if not rows:

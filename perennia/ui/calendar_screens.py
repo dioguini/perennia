@@ -303,7 +303,8 @@ class CalendarScreen(Screen):
                             lab.color = _theme.rgba(P.text)
                         strip.opacity = 255
                         room = int((day_w - 30) / 5.4)
-                        text = f"{mark}{_short_time(e.seconds)} {e.title or sport_label(e.sport)}"
+                        dur = _short_time(e.seconds) + " " if e.seconds else ""
+                        text = f"{mark}{dur}{e.title or sport_label(e.sport)}"
                         lab.text = text if len(text) <= room else text[:max(4, room - 1)] + "…"
                         lab.x, lab.y = cx + 11, ky + (per_card - 3) / 2
                         if e.tone:

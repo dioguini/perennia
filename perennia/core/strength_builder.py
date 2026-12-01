@@ -47,6 +47,66 @@ def param_name(p: str) -> str:
             "rest": tr("Descanso (s)", "Rest (s)")}.get(p, p)
 
 
+# (ronda 40) os complexos (kettlebell…): uma coluna de repetições por exercício do complexo,
+# «part:0», «part:1»… — e as «Reps» do complexo passam a ser as rondas
+PART = "part:"
+
+
+def is_part(p: str) -> bool:
+    return isinstance(p, str) and p.startswith(PART)
+
+
+def part_params(n: int) -> list[str]:
+    return [f"{PART}{i}" for i in range(n)]
+
+
+def param_label(e: dict, p: str) -> str:
+    """O nome da coluna, num exercício: num complexo, «Rondas» e o nome de cada exercício."""
+    parts = e.get("parts") or []
+    if is_part(p):
+        i = int(p[len(PART):])
+        return parts[i]["name"] if i < len(parts) else p
+    if p == "reps" and parts:
+        return tr("Rondas", "Rounds")
+    return param_name(p)
+
+
+def with_parts(e: dict, parts: list[dict]) -> dict:
+    """Torna `e` num complexo com estes exercícios (`{exercise_id, name, reps}`): uma coluna de
+    repetições por exercício, já com as da definição do complexo; as Reps passam a rondas (1).
+    Sem `parts`, tira as colunas (o exercício deixou de ser um complexo)."""
+    old = [p for p in e["params"] if is_part(p)]
+    for p in old:
+        e["params"].remove(p)
+        for st_ in e["sets"]:
+            st_.pop(p, None)
+    e["parts"] = [{"exercise_id": int(x["exercise_id"]), "name": str(x.get("name") or "")}
+                  for x in parts]
+    if not parts:
+        e.pop("parts", None)
+        return e
+    if "reps" not in e["params"]:
+        e["params"].insert(0, "reps")
+    at = e["params"].index("reps") + 1
+    for i, x in enumerate(parts):
+        p = f"{PART}{i}"
+        e["params"].insert(at + i, p)
+        for st_ in e["sets"]:
+            st_[p] = int(x.get("reps") or 5)
+    for st_ in e["sets"]:
+        if not st_.get("reps"):
+            st_["reps"] = 1
+    return e
+
+
+def set_parts(e: dict, st_: dict) -> list[int] | None:
+    """As repetições de cada exercício do complexo nesta série (por ronda)."""
+    parts = e.get("parts") or []
+    if not parts:
+        return None
+    return [int(st_.get(f"{PART}{i}") or 0) for i in range(len(parts))]
+
+
 def param_help(p: str) -> str:
     return {"rpe": tr("RPE: esforço de 1 a 10 (RPE 8 ≈ 2 repetições em reserva)",
                       "RPE: effort 1–10 (RPE 8 ≈ 2 reps in reserve)"),
@@ -115,13 +175,18 @@ def normalize(struct: dict) -> dict:
               "rest_s": max(0, int(b.get("rest_s") or 0)), "notes": str(b.get("notes") or ""),
               "exercises": []}
         for e in exs:
-            params = [p for p in (e.get("params") or DEFAULT_PARAMS) if p in PARAMS]
+            parts = [x for x in (e.get("parts") or []) if isinstance(x, dict)
+                     and x.get("exercise_id") is not None]
+            ok = set(PARAMS) | set(part_params(len(parts)))
+            params = [p for p in (e.get("params") or DEFAULT_PARAMS) if p in ok]
             params = list(dict.fromkeys(params)) or list(DEFAULT_PARAMS)
             sets = [new_set(params, s) for s in (e.get("sets") or [])] or [new_set(params)]
-            nb["exercises"].append({"exercise_id": int(e["exercise_id"]),
-                                    "name": str(e.get("name") or ""),
-                                    "notes": str(e.get("notes") or ""),
-                                    "params": params, "sets": sets})
+            ne = {"exercise_id": int(e["exercise_id"]), "name": str(e.get("name") or ""),
+                  "notes": str(e.get("notes") or ""), "params": params, "sets": sets}
+            if parts:
+                ne["parts"] = [{"exercise_id": int(x["exercise_id"]),
+                                "name": str(x.get("name") or "")} for x in parts]
+            nb["exercises"].append(ne)
         out["blocks"].append(nb)
     return out
 
@@ -201,6 +266,8 @@ def add_param(struct: dict, bi: int, ei: int, param: str) -> None:
 
 def remove_param(struct: dict, bi: int, ei: int, param: str) -> None:
     ex = struct["blocks"][bi]["exercises"][ei]
+    if is_part(param):
+        return                     # as colunas de um complexo vêm do complexo
     if param in ex["params"] and len(ex["params"]) > 1:
         ex["params"].remove(param)
         for s in ex["sets"]:
@@ -209,7 +276,7 @@ def remove_param(struct: dict, bi: int, ei: int, param: str) -> None:
 
 def replace_param(struct: dict, bi: int, ei: int, old: str, new: str) -> None:
     ex = struct["blocks"][bi]["exercises"][ei]
-    if old not in ex["params"] or new in ex["params"]:
+    if old not in ex["params"] or new in ex["params"] or is_part(old) or is_part(new):
         return
     ex["params"][ex["params"].index(old)] = new
     for s in ex["sets"]:
@@ -237,9 +304,9 @@ def set_value(struct: dict, bi: int, ei: int, si: int, param: str, value: Any) -
     if value is not None:
         lim = {"reps": (0, 500), "load": (0, 1000), "pct1rm": (1, 120), "rpe": (1, 10),
                "rir": (0, 10), "time": (0, 7200), "distance": (0, 100000),
-               "rest": (0, 3600)}[param]
+               "rest": (0, 3600)}.get(param, (0, 500))            # part:N — repetições
         value = max(lim[0], min(lim[1], value))
-        if param in ("reps", "time", "distance", "rest", "rir"):
+        if param in ("reps", "time", "distance", "rest", "rir") or is_part(param):
             value = int(round(value))
     ex["sets"][si][param] = value
 
@@ -312,6 +379,11 @@ def prescription(ex: dict) -> str:
         v = _range([s.get("rest") for s in sets])
         if v:
             bits.append(f"{v} s")
+    if ex.get("parts"):            # um complexo: «Clean 5 + Press 3 + Squat 8» por ronda
+        reps = set_parts(ex, sets[0]) if sets else None
+        if reps:                   # (as «reps» do complexo são as rondas)
+            bits.insert(1, tr("por ronda: {p}", "per round: {p}", p=" + ".join(
+                f"{x['name']} {r}" for x, r in zip(ex["parts"], reps))))
     return " · ".join(bits)
 
 
@@ -416,21 +488,39 @@ def set_targets(struct: dict, e1rms: dict[int, float] | None = None) -> list[lis
                         rpe = 10 - s["rir"]
                     reps = s.get("reps") if "reps" in e["params"] else s.get("time")
                     tg.append({"reps": reps, "load_kg": load, "rpe": rpe,
-                               "rest_s": s.get("rest"), "distance": s.get("distance")})
+                               "rest_s": s.get("rest"), "distance": s.get("distance"),
+                               "parts": set_parts(e, s)})
             out.append(tg)
     return out
 
 
-def estimate_seconds(struct: dict) -> int:
+def estimate_seconds(struct: dict, reps_time: bool = False) -> int:
+    """A duração do treino. Ronda 40: só conta o que tem tempo — as séries medidas em tempo
+    (prancha 45 s…) e os descansos a seguir a elas. Um exercício medido em repetições não tem
+    duração (0): não se inventa ~3 s por repetição. `reps_time=True` volta à estimativa antiga
+    (~3 s por repetição + 10 s), para quem precisa de um tamanho (a faixa da Conditioning)."""
+    flat = [e for b in struct["blocks"] for e in b["exercises"]]
     total = 0
+    timed_sets: set[tuple[int, int]] = set()
+    idx = 0
     for b in struct["blocks"]:
         for e in b["exercises"]:
+            r_sets = []
             for _r in range(rounds_of(b)):
-                for s in e["sets"]:
-                    total += int(s.get("time") or ((s.get("reps") or 10) * 3 + 10))
+                r_sets += e["sets"]
+            for k, st_ in enumerate(r_sets):
+                if st_.get("time"):
+                    total += int(st_["time"])
+                    timed_sets.add((idx, k))
+                elif reps_time:
+                    total += int((st_.get("reps") or 10) * 3 + 10)
+            idx += 1
     seq = sequence(struct)
     for it_idx, s_idx in seq[:-1]:                 # não há descanso depois da última
-        total += set_rest(struct, it_idx, s_idx)
+        if reps_time or (it_idx, s_idx) in timed_sets or (
+                it_idx < len(flat) and flat[it_idx]["sets"] and
+                flat[it_idx]["sets"][s_idx % len(flat[it_idx]["sets"])].get("time")):
+            total += set_rest(struct, it_idx, s_idx)
     return total
 
 

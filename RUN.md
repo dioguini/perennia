@@ -2639,6 +2639,41 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 40: Conditioning editável, duração só do que é tempo, tempo de cada série, complexos
+
+**Conditioning: abrir um treino para o editar.** Escolher um treino de Conditioning guardado (na
+Lista de treinos do Ginásio, na modalidade Conditioning ou em **Sessão de treino → Conditioning**)
+já não começa logo: abre o treino, onde se vê, se muda e se começa com **▶ Começar**.
+
+**Conditioning: editar um bloco.** No construtor, com um bloco escolhido, há a linha
+**Editar o bloco N (E)** — ou a tecla **E**, ou um segundo clique no bloco da faixa. Abre o
+construtor desse bloco (séries, alvos, tempos) e **Atualizar bloco** grava-o no treino. Os
+descansos continuam a mudar com ←/→ na linha deles.
+
+**Ginásio: a duração só aparece quando há tempo.** Um treino (ou bloco) de exercícios medidos em
+repetições **não mostra duração** — deixou de se inventar ~3 s por repetição. Se tiver exercícios
+medidos em tempo (prancha 45 s…), mostra só esse tempo (com os descansos a seguir). Vale para as
+listas, a ficha do treino, o construtor, o treino surpresa e o calendário. A intensidade e a
+carga do treino continuam a ser estimadas como antes (por dentro).
+
+**Ginásio: o tempo de cada série, para ver a evolução.** Num treino planeado, cada série já
+guardava quando começou e acabou; agora esse tempo **conta como métrica**:
+- em **Estatísticas por exercício** há **Tempo por série**, **Série mais rápida** e **Segundos
+  por repetição** (no gráfico, «Melhor» é o mais baixo) — «10 flexões em 20 s, agora em 7 s»;
+- em **Editar séries** (depois da sessão) cada série tem **Tempo da série**: escreve os segundos
+  para corrigir (por exemplo, se te esqueceste de terminar a série a tempo). Vazio volta ao do
+  relógio.
+
+**Complexos de kettlebell: repetições de cada exercício.** Num complexo com 3 exercícios, o
+construtor mostra **Rondas** e uma coluna por exercício (Swing, Clean, Press…), já com as
+repetições da definição do complexo; mudam-se série a série. Na sessão, o painel mostra o que se
+pede («Swing 5 → Clean 3 → Press 4») e fica registado o que se fez em cada exercício
+(rondas × repetições). Os treinos de antes ganham as colunas ao abrir no construtor.
+
+**Base de dados:** duas colunas novas em `strength_sets`, criadas sozinhas ao abrir (nada a fazer):
+`set_s` (o tempo da série corrigido à mão) e `part_reps` (as repetições de cada exercício do
+complexo, por ronda). Os backups levam-nas com as Sessões. A descrição está no DB.md.
+
 ### Definições → Avançado (as opções afináveis)
 
 Tudo o que antes estava «escrito no código» e faz sentido mudares está agora em **Definições →
@@ -4925,7 +4960,11 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37, revista na 39)
+### Segurança (revisão da ronda 37, revista na 39 e na 40)
+
+Ronda 40: revisto o código novo (tempo das séries, complexos, Conditioning). As escritas na base
+usam consultas com parâmetros; os valores escritos à mão são limitados (segundos > 0, repetições
+0–500). Nada de palavras-passe nem de comandos externos novos.
 
 Ronda 39: revisto o código novo (calendário, apagar treinos, etiquetas, leitura do .fit dos
 importados). Os apagamentos usam consultas com parâmetros (`?`), pedem sempre confirmação e não
@@ -5005,7 +5044,12 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1606 testes a passar).
+**Verificado com testes automáticos nesta versão** (1615 testes a passar).
+
+*Novidades da ronda 40 (9 testes novos em `tests/test_round40.py`):* a duração do ginásio só com
+o que é tempo, as repetições de cada exercício de um complexo (no construtor, na sessão e no
+registo), o tempo de cada série (a evolução e a correção à mão), a Conditioning que abre para
+editar (o treino e cada bloco) e as listas do ginásio com uma consulta só.
 
 *Novidades da ronda 39 (14 testes novos em `tests/test_round39.py`):* a mudança de página
 (◀ ▶, Ctrl+↓/↑, sempre no mesmo sítio, o rodapé desvia-se), o «Só importar» que diz porquê, as

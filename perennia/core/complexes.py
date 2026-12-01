@@ -85,11 +85,16 @@ def parts(db: Database, complex_id: int) -> list[dict]:
         (complex_id,))]
 
 
-def components_text(db: Database, complex_id: int, rounds: int | None = None) -> str:
-    """«Clean 5 → Press 5 → Front squat 5» (com `rounds`, diz também as rondas)."""
+def components_text(db: Database, complex_id: int, rounds: int | None = None,
+                    reps: Sequence[int] | None = None) -> str:
+    """«Clean 5 → Press 5 → Front squat 5» (com `rounds`, diz também as rondas). `reps`: as
+    repetições de cada exercício pedidas no treino (ronda 40), em vez das do complexo."""
     ps = parts(db, complex_id)
     if not ps:
         return ""
+    if reps:
+        ps = [dict(p, reps=int(reps[i])) if i < len(reps) and reps[i] else p
+              for i, p in enumerate(ps)]
     unit = lambda p: "s" if p["measure"] == "time" else ""          # noqa: E731
     text = " → ".join(f"{p['name']} {p['reps']}{unit(p)}" for p in ps)
     if rounds:
@@ -107,10 +112,16 @@ def components_map(db: Database, exercise_ids: Sequence[int]) -> dict[int, str]:
     return out
 
 
-def expand(db: Database, complex_id: int, rounds: int) -> list[dict]:
-    """O que fazer em `rounds` rondas, exercício a exercício: `{exercise_id, name, reps}`."""
-    return [{"exercise_id": p["exercise_id"], "name": p["name"], "reps": p["reps"] * max(0, rounds)}
-            for p in parts(db, complex_id)]
+def expand(db: Database, complex_id: int, rounds: int,
+           reps: Sequence[int] | None = None) -> list[dict]:
+    """O que fazer em `rounds` rondas, exercício a exercício: `{exercise_id, name, reps}`.
+    `reps`: as de cada exercício por ronda pedidas no treino (senão, as do complexo)."""
+    out = []
+    for i, p in enumerate(parts(db, complex_id)):
+        per = int(reps[i]) if reps and i < len(reps) and reps[i] is not None else p["reps"]
+        out.append({"exercise_id": p["exercise_id"], "name": p["name"],
+                    "reps": per * max(0, rounds)})
+    return out
 
 
 # --------------------------------------------------------------- escrita
@@ -162,14 +173,22 @@ def log_parts(db: Database, set_id: int) -> None:
     """Grava, para uma série de um complexo, as repetições de cada exercício (rondas × as da
     ronda). Chamar depois de gravar ou de corrigir a série."""
     ensure(db)
-    r = db.conn.execute("SELECT exercise_id, reps FROM strength_sets WHERE id = ?",
+    st._ensure_set_columns(db)
+    r = db.conn.execute("SELECT exercise_id, reps, part_reps FROM strength_sets WHERE id = ?",
                         (set_id,)).fetchone()
     db.conn.execute("DELETE FROM strength_set_parts WHERE set_id = ?", (set_id,))
     if r is not None and is_complex(db, r["exercise_id"]):
+        per = None
+        if r["part_reps"]:
+            import json
+            try:
+                per = [int(x) for x in json.loads(r["part_reps"])]
+            except (ValueError, TypeError):
+                per = None
         db.conn.executemany(
             "INSERT INTO strength_set_parts(set_id, idx, exercise_id, reps) VALUES (?,?,?,?)",
             [(set_id, i, p["exercise_id"], p["reps"]) for i, p in
-             enumerate(expand(db, r["exercise_id"], int(r["reps"] or 0)))])
+             enumerate(expand(db, r["exercise_id"], int(r["reps"] or 0), per))])
     db.conn.commit()
 
 

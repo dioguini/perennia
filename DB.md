@@ -1245,8 +1245,8 @@ Ginásio: cada série feita (exercício, reps, carga, RPE, tempos).
 | `reps` | INTEGER |  |
 | `load_kg` | REAL | quilogramas |
 | `rpe` | REAL |  |
-| `start_t_s` | INTEGER | segundos |
-| `end_t_s` | INTEGER | segundos |
+| `start_t_s` | INTEGER | quando começou e acabou a série (s desde o início da sessão) |
+| `end_t_s` | INTEGER | quando começou e acabou a série (s desde o início da sessão) |
 | `avg_hr` | REAL | frequência cardíaca |
 | `max_hr` | INTEGER | frequência cardíaca |
 | `planned_reps` | INTEGER |  |
@@ -1254,6 +1254,8 @@ Ginásio: cada série feita (exercício, reps, carga, RPE, tempos).
 | `logged_reps` | INTEGER |  |
 | `logged_load_kg` | REAL | quilogramas |
 | `edited_at` | TEXT | data e hora (ISO) |
+| `part_reps` | TEXT | num complexo, as repetições de cada exercício por ronda (JSON) — ronda 40 |
+| `set_s` | REAL | quanto durou a série, corrigido à mão (vazio: conta o relógio) — ronda 40 |
 
 ## `strength_structures`
 

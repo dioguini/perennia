@@ -128,6 +128,11 @@ COLUMNS = {
         "verdict / useful": "o veredito da análise",
         "analysis": "a análise completa (JSON: secções, execução, objetivo)",
     },
+    "strength_sets": {
+        "start_t_s / end_t_s": "quando começou e acabou a série (s desde o início da sessão)",
+        "set_s": "quanto durou a série, corrigido à mão (vazio: conta o relógio) — ronda 40",
+        "part_reps": "num complexo, as repetições de cada exercício por ronda (JSON) — ronda 40",
+    },
     "settings": {"key": "nome da opção", "value": "valor em JSON"},
     "workout_goals": {"sport": "cycling | rowing | running | swimming | gym | conditioning",
                       "goal": "o objetivo do treino (o que desenvolve)",

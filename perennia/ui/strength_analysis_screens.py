@@ -395,7 +395,7 @@ class FreeSetsScreen(Screen):
             (self.sid,)).fetchall()
         items = []
         for n, r in enumerate(rows, 1):
-            secs = max(0, (r["end_t_s"] or 0) - (r["start_t_s"] or 0))
+            secs = st.set_seconds(r) or 0
             unit = " s" if r["measure"] == "time" else ""
             reps = f"{r['reps']}{unit} " + (tr("rep.", "reps") if not unit else "") if r["reps"] \
                 else tr("sem repetições", "no reps")
@@ -448,6 +448,9 @@ class FreeSetEditor(EditPopup):
         self.reps = int(o.get("reps") or 0)
         self.load = o.get("load_kg")
         self.rpe = o.get("rpe")
+        # ronda 40: quanto durou a série (do relógio, ou corrigido) — a evolução do tempo
+        self.secs = o.get("set_s")
+        self.secs0 = self.secs
 
     def title(self) -> str:
         return tr("Editar série", "Edit set")
@@ -466,7 +469,7 @@ class FreeSetEditor(EditPopup):
         return " · ".join([self.name] + bits)
 
     def state(self):
-        return (self.reps, self.load, self.rpe)
+        return (self.reps, self.load, self.rpe, self.secs)
 
     def rows(self) -> list[Item]:
         return [Item(tr("Segundos", "Seconds") if self.timed else tr("Repetições", "Reps"),
@@ -474,7 +477,11 @@ class FreeSetEditor(EditPopup):
                      detail=tr("escreve o número · ←/→ ±1", "type the number · ←/→ ±1")),
                 Item(tr("Carga", "Load"), value=f"{self.load:g} kg" if self.load else "—",
                      data="num:load"),
-                Item("RPE", value=f"{self.rpe:g}" if self.rpe else "—", data="num:rpe")]
+                Item("RPE", value=f"{self.rpe:g}" if self.rpe else "—", data="num:rpe"),
+                Item(tr("Tempo da série", "Set time"),
+                     value=f"{self.secs:g} s" if self.secs else "—", data="num:secs",
+                     detail=tr("quanto demoraste (ex.: 10 flexões em 7 s) · escreve os segundos",
+                               "how long it took (e.g. 10 push-ups in 7 s) · type the seconds"))]
 
     def num_adjust(self, field: str, steps: int, big: bool) -> None:
         if field == "reps":
@@ -483,6 +490,8 @@ class FreeSetEditor(EditPopup):
             self.load = max(0.0, (self.load or 0.0) + steps * (5.0 if big else 2.5))
         elif field == "rpe":
             self.rpe = max(0.0, min(10.0, (self.rpe or 6.5) + steps * 0.5))
+        elif field == "secs":
+            self.secs = max(0.0, (self.secs or 0.0) + steps * (5 if big else 1)) or None
 
     def num_set(self, field: str, value: float | None) -> None:
         if field == "reps":
@@ -491,6 +500,8 @@ class FreeSetEditor(EditPopup):
             self.load = value
         elif field == "rpe":
             self.rpe = value
+        elif field == "secs":
+            self.secs = value if value and value > 0 else None
 
     def commit(self) -> bool:
         from perennia.core import strength as st
@@ -503,6 +514,8 @@ class FreeSetEditor(EditPopup):
         if not ok:
             self.app.message(tr("Esta série já não existe.", "This set no longer exists."))
             return False
+        if self.secs != self.secs0:
+            st.set_duration(self.app.db, self.set_id, self.secs)
         if self.then:
             self.then()
         return True
