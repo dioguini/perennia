@@ -36,6 +36,24 @@ def scale_factor() -> float:
 
 _CLASSES: dict = {}
 
+# (ronda 41) as etiquetas vivas, para a letra mudar já — também a meio de uma sessão — e não
+# só nos ecrãs que se abrirem depois
+import weakref  # noqa: E402
+
+_LIVE: "weakref.WeakSet" = weakref.WeakSet()
+
+
+def rescale_live() -> int:
+    """Aplica a escala atual (FONT_PCT) a todas as etiquetas que existem. Devolve quantas."""
+    n = 0
+    for lab in list(_LIVE):
+        try:
+            lab.font_size = lab.font_size          # o setter volta a aplicar a escala
+            n += 1
+        except Exception:
+            pass
+    return n
+
 
 def _scaled_class(base):
     """A classe da etiqueta, derivada da `pyglet.text.Label` que existir **agora** (os testes
@@ -88,6 +106,10 @@ def label(text: str = "", *, bold: bool = False, **kw) -> pyglet.text.Label:
             _label_style = "bold"
     if asked is not None:
         out.__dict__["_fs_req"] = asked      # o pedido, sem escala (ver _ScaledLabel)
+    try:
+        _LIVE.add(out)
+    except TypeError:                         # uma etiqueta que não aceita referências fracas
+        pass
     return out
 
 

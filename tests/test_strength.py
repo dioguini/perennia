@@ -643,8 +643,9 @@ class TestStrengthGui(tg.GuiCase):
         self.pick("Força e equilíbrio")
         self.pick("Começar")
         scr = self.screen()
-        b = scr.back_button.bg
-        self.app._on_mouse_press(int(b.x + 5), int(b.y + 5), 1, 0)
+        # ronda 41: numa sessão não há «Voltar» (sai-se com Terminar / F10, que pergunta)
+        self.assertIsNone(scr.back_button)
+        self.press(key.F10)
         self.assertIs(self.screen(), scr)
         self.assertTrue(scr.confirming)
         self.press(key.ESCAPE)                            # «Não»: volta à sessão

@@ -18,6 +18,7 @@ class GoalPopup(SnapshotUnsaved, PopupMixin, Screen):
 
     W, H = 820, 380
     SEARCH = False
+    TEXT_EDITOR = True          # é só para escrever: o Backspace carregado apaga seguido
 
     def __init__(self, app, title: str, subtitle: str, text: str, limit: int, on_save,
                  multiline: bool = False):

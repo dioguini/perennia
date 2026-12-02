@@ -75,6 +75,25 @@ SHORTCUTS = (
         ("M", "Menu ⋮ do bloco / exercício", "Block / exercise ⋮ menu"),
         ("Alt+↑ ↓", "Mudar o bloco de sítio", "Move the block"),
     )),
+    ("Construtores: atalhos com Shift (ronda 41)", "Builders: Shift shortcuts", (
+        ("Shift+A", "Adicionar bloco", "Add block"),
+        ("Shift+E", "Editar bloco (Conditioning) · juntar exercício (ginásio)",
+         "Edit block (Conditioning) · add exercise (gym)"),
+        ("Shift+D", "Duplicar bloco", "Duplicate block"),
+        ("Shift+X", "Eliminar bloco", "Delete block"),
+        ("Shift+1…6 · Shift+R", "Bloco Z1…Z6 · bloco de descanso (blocos)",
+         "Z1…Z6 block · rest block (blocks)"),
+        ("Shift+O · Shift+N · Shift+T", "Objetivo · notas do treinador · tags",
+         "Goal · coach notes · tags"),
+        ("Shift+P · Shift+C · Shift+W", "Planear · começar · Treinador", "Plan · start · Coach"),
+        ("Shift+G", "Guardar", "Save"),
+        ("Shift+H", "Ver os atalhos do construtor", "Show the builder shortcuts"),
+    )),
+    ("Tamanho da letra", "Font size", (
+        ("Ctrl + · Ctrl −", "Aumentar / diminuir a letra (também na sessão)",
+         "Bigger / smaller font (also in a session)"),
+        ("Ctrl 0", "Letra a 100 %", "Font at 100 %"),
+    )),
     ("Listas e calendário", "Lists and calendar", (
         ("E", "Treino de ciclismo: exportar · ginásio: editar", "Cycling workout: export · gym: "
          "edit"),

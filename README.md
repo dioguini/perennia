@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1615 testes
+python -m unittest discover -s tests -t .       # 1628 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -58,6 +58,13 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   segue um .gpx) e etiquetas livres: escolhe-se uma das que existem ou **cria-se uma nova**.
   Os botões de todas as sessões são os mesmos (− + Pausa Terminar) e **todo o botão tem um
   ícone ao lado da etiqueta — o mesmo para a mesma ação**.
+- **Ronda 41** — **Backspace carregado** apaga seguido. **Letra** fora da configuração da
+  sessão e dentro dela (botão **Aa** no topo, Ctrl +/−). **Legenda** das cores no calendário do
+  ecrã inicial. **Duplicar e Apagar** na Lista de treinos e na ficha. Ginásio: a modalidade só
+  com Livre, Surpresa e Carregar. **Conditioning**: ficha como os outros treinos, botões dos
+  blocos em baixo à esquerda, e a **sessão com o ecrã do desporto** de cada bloco (faixa com o
+  bloco atual em destaque; ginásio série a série). Sessão de ginásio com **«SÉRIE 1/4»** e sem
+  «Voltar». **Atalhos Shift+tecla** nos construtores.
 - **Ronda 40** — **Conditioning** abre para editar (o treino e cada bloco, tecla E) antes de
   começar. **Ginásio**: a duração só aparece com exercícios medidos em tempo; o **tempo de cada
   série** conta para a evolução (Série mais rápida, Segundos por repetição) e corrige-se à mão;
@@ -655,7 +662,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1615 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1628 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

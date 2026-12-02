@@ -60,6 +60,8 @@ def event_item(app, day: date, button: bool = False) -> Item:
 def sport_label(sport: str) -> str:
     if sport == "gym":
         return tr("Ginásio", "Gym")
+    if sport == "conditioning":
+        return "Conditioning"
     name = sp.name(sport)
     return tr("Outro", "Other") if name == sport and sport in ("other", "", None) else name
 
@@ -649,6 +651,9 @@ class DayScreen(Screen):
         elif e.sport in ("running", "swimming"):
             from perennia.ui.endurance_screens import EndurancePreview
             scr = EndurancePreview(a, e.sport, e.workout_id)
+        elif e.sport == "conditioning":                 # ronda 41: a ficha da Conditioning
+            from perennia.ui.brief import ConditioningBrief
+            scr = ConditioningBrief(a, e.workout_id)
         else:
             from perennia.ui.sport_screens import StrengthPreview
             scr = StrengthPreview(a, e.workout_id)
@@ -777,6 +782,10 @@ class MiniCalendar:
             self.cells.append((bg, num, dots))
         self.sel_box = [pyglet.shapes.Rectangle(0, 0, 0, 0, color=P.accent, batch=batch)
                         for _ in range(4)]
+        # (ronda 41) a legenda das cores por desporto, por baixo da grelha
+        self.legend = [(pyglet.shapes.Rectangle(0, 0, 0, 0, color=P.dim, batch=batch),
+                        make_label("", font_size=8, color=dim, anchor_y="center", batch=batch))
+                       for _ in cv.COLOR_SPORTS]
         self.geo = (0.0, 0.0, 10.0, 10.0)
         self._rects: list[tuple[float, float, float, float, date]] = []
 
@@ -802,7 +811,8 @@ class MiniCalendar:
         weeks = self.data.get("weeks") or cv.weeks_of(self.year, self.month)
         cw = w / 7
         gy = top - 26
-        ch = max(16.0, min(104.0, (h - 46) / max(1, len(weeks))))
+        leg_rows = self._legend_rows(w)
+        ch = max(16.0, min(104.0, (h - 46 - 14 * leg_rows) / max(1, len(weeks))))
         days = tr("S T Q Q S S D", "M T W T F S S").split()
         for i, lab in enumerate(self.heads):
             lab.text = days[i]
@@ -843,13 +853,48 @@ class MiniCalendar:
             num.text = ""
             for dot in dots:
                 dot.width = dot.height = 0
+        rows = (k + 6) // 7
+        self._place_legend(x, gy - 14 - rows * ch - 10, w)
         self._place_sel()
+
+    def _legend_items(self) -> list[tuple[tuple, str, float]]:
+        from perennia.ui.widgets import text_px
+        out = []
+        for sp_, col, _n in cv.legend():
+            text = sport_label(sp_) if sp_ != "other" else tr("Outros", "Other")
+            out.append((col, text, 12 + text_px(text, 8) + 10))
+        return out
+
+    def _legend_rows(self, w: float) -> int:
+        rows, x = 1, 0.0
+        for _c, _t, iw in self._legend_items():
+            if x and x + iw > w:
+                rows, x = rows + 1, 0.0
+            x += iw
+        return rows
+
+    def _place_legend(self, x0: float, y: float, w: float) -> None:
+        """■ Ciclismo ■ Corrida …: as cores das opções (Definições → Avançado → Aspeto); se
+        não couberem numa linha, passam à seguinte."""
+        x = x0
+        for (rect, lab), (col, text, iw) in zip(self.legend, self._legend_items()):
+            if x > x0 and x + iw > x0 + w:
+                x, y = x0, y - 14
+            rect.color = col
+            rect.x, rect.y, rect.width, rect.height = x, y - 4, 8, 8
+            rect.opacity = 255
+            lab.text = text
+            lab.x, lab.y = x + 12, y
+            x += iw
 
     def _place_nav(self, x: float, top: float, w: float) -> None:
         """Os botões de data, alinhados à direita, na linha do mês."""
         labels = {"prev": "‹", "next": "›", "today": tr("Hoje", "Today"),
                   "pick": tr("Escolher data", "Pick date")}
-        widths = {"prev": 30.0, "next": 30.0, "today": 58.0, "pick": 128.0}
+        from perennia.ui.widgets import text_px
+        widths = {"prev": 30.0, "next": 30.0,
+                  "today": max(58.0, text_px(labels["today"], 11, True) + 20),
+                  "pick": text_px(labels["pick"], 11, True) + 46}   # ícone + texto, sem tocar
         right = x + w
         self._nav_rects = []
         for kind, r, lab, ic in reversed(self.nav):
@@ -858,7 +903,7 @@ class MiniCalendar:
             r.opacity = 255
             lab.text = labels[kind]
             cx = right - bw / 2
-            lab.x, lab.y = cx + (10 if ic is not None else 0), top - 12
+            lab.x, lab.y = cx + (12 if ic is not None else 0), top - 12
             if ic is not None:
                 ic.x, ic.y = right - bw + 10, top - 20
             self._nav_rects.append((right - bw, top - 24, bw, 24, kind))

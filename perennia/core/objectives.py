@@ -35,6 +35,7 @@ class BriefBlock:
     repeat: int = 1               # blocos repetidos juntos: «6 × …»
     dur_text: str = ""
     indices: list = field(default_factory=list)   # que blocos reais representa
+    color: tuple | None = None    # (ronda 41) a cor do bloco no gráfico (Conditioning: o desporto)
 
 
 @dataclass
@@ -657,10 +658,48 @@ def _gym_brief(db, wid: str, title: str, items: list[dict], modality: str = "str
                  raw, raw, "", "", written, shown_seconds=timed)
 
 
+def conditioning_brief(db, pid: str) -> Brief | None:
+    """(Ronda 41) A ficha de um treino de Conditioning: um bloco por cada bloco do treino (com a
+    cor do desporto), o tempo de cada um e o resumo (séries, alvos…)."""
+    from . import conditioning as cnd
+    from . import laps_session as ls
+    p = ls.plan(db, pid)
+    if p is None:
+        return None
+    blocks = cnd.from_items(p["items"])
+    cache: dict = {}
+    raw: list[BriefBlock] = []
+    total = 0.0
+    for i, b in enumerate(blocks):
+        secs = float(cnd.seconds(db, b, cache) or 0.0)
+        name = cnd.sport_name(b["sport"])
+        if b.get("name") and b["name"] != name:
+            name += f" · {b['name']}"
+        rest = b["sport"] == "rest"
+        try:
+            summ = cnd.summary(db, b)
+        except Exception:
+            summ = ""
+        raw.append(BriefBlock(name, summ, summ, secs, None, 30.0 if rest else 70.0,
+                              30.0 if rest else 70.0, "rest" if rest else "active",
+                              dur_text=hms(secs), indices=[i],
+                              color=cnd.block_color(b["sport"])))
+        total += secs
+    by = cnd.total_by_sport(db, blocks, cache)
+    saved = stored(db, "conditioning", pid)
+    goal = (saved.get("goal") or "").strip() or " · ".join(
+        f"{cnd.sport_name(s)} {hms(v)}" for s, v in by.items())
+    out = Brief("conditioning", p["name"], goal, "", None, total, 0.0, 0.0, raw, raw,
+                goal_written=bool((saved.get("goal") or "").strip()))
+    return with_notes(out, db, "conditioning", pid)
+
+
 def workout_brief(db, sport: str, wid: str | None) -> Brief | None:
     """O resumo de um treino guardado, de qualquer desporto (None se não houver)."""
     if not wid:
         return None
+    if sport == "conditioning":
+        return conditioning_brief(db, wid)
     if sport in ("gym", "strength"):
         from . import strength as st
         wk = st.workout(db, wid)

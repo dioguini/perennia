@@ -45,6 +45,46 @@ PART_TAG = {"cycling": "Cycling", "running": "Running", "rowing": "Rowing", "gym
 PART_FIT = {"cycling": (2, 6), "running": (1, 1), "rowing": (15, 14), "gym": (10, 20)}
 
 
+def gym_queue(struct: dict | None) -> list[dict]:
+    """(Ronda 41) As séries de um bloco de ginásio da Conditioning, pela ordem em que se fazem
+    (supersets e circuitos incluídos): [{exercise_id, name, set, sets, reps, load_kg, measure,
+    rest_s}]. Cada série vira uma volta de força na sessão (com o exercício, as repetições e a
+    carga), e o descanso entre elas uma volta de descanso."""
+    if not struct or not (struct.get("blocks") or []):
+        return []
+    from . import strength_builder as sb
+    try:
+        struct = sb.normalize(struct)
+        flat = [e for b in struct["blocks"] for e in b["exercises"]]
+        targets = sb.set_targets(struct)
+        seq = sb.sequence(struct)
+    except Exception:
+        return []
+    total = {}
+    for i, _s in seq:
+        total[i] = total.get(i, 0) + 1
+    seen: dict[int, int] = {}
+    out = []
+    for k, (i, s) in enumerate(seq):
+        if i >= len(flat):
+            continue
+        e = flat[i]
+        seen[i] = seen.get(i, 0) + 1
+        tg_list = targets[i] if i < len(targets) else []
+        tg = tg_list[seen[i] - 1] if seen[i] - 1 < len(tg_list) else (tg_list[-1] if tg_list
+                                                                     else {})
+        timed = "time" in e["params"] and "reps" not in e["params"]
+        try:
+            rest = sb.set_rest(struct, i, s) if k < len(seq) - 1 else 0
+        except Exception:
+            rest = 60
+        out.append({"exercise_id": e["exercise_id"], "name": e.get("name") or "",
+                    "set": seen[i], "sets": total[i], "reps": tg.get("reps"),
+                    "load_kg": tg.get("load_kg"), "measure": "time" if timed else "reps",
+                    "rest_s": int(rest or 0)})
+    return out
+
+
 def ensure(db: Database) -> None:
     db.conn.execute(
         "CREATE TABLE IF NOT EXISTS strength_laps (id INTEGER PRIMARY KEY,"
@@ -403,6 +443,11 @@ class LapSession:
         self._lap_plan: dict | None = None
         self._block_t0 = 0.0              # quando começou o bloco do plano em curso
         self._erg_step: tuple | None = None  # o passo cuja potência já foi posta no rolo
+        # (ronda 41) um bloco de ginásio da Conditioning faz-se série a série: a fila das séries,
+        # a que está a decorrer e se está no descanso a seguir a ela
+        self.gym_q: list[dict] = []
+        self.gym_pos = 0
+        self.gym_rest = False
         from .sports import AutoLap
         self.autolap = AutoLap(autolap)
         self.started = True
@@ -472,7 +517,9 @@ class LapSession:
         self._drive_erg()
         cur = self.current
         lp = self._lap_plan
-        if cur is not None and lp is not None and lp.get("seconds") and \
+        if self.gym_q:
+            pass                 # o bloco de ginásio acaba quando acabam as séries (não o tempo)
+        elif cur is not None and lp is not None and lp.get("seconds") and \
                 self.t - self._block_t0 >= lp["seconds"]:
             nxt = self.next_planned
             if nxt is not None:
@@ -636,10 +683,70 @@ class LapSession:
             self.events.append(("started", {}))
             self.checkpoint()
 
+    # ---- (ronda 41) o bloco de ginásio, série a série
+
+    @property
+    def gym_set(self) -> dict | None:
+        """A série do bloco de ginásio em curso (ou a seguinte, durante o descanso)."""
+        if not self.gym_q:
+            return None
+        return self.gym_q[min(self.gym_pos, len(self.gym_q) - 1)]
+
+    def _start_gym_set(self) -> LapEntry:
+        g = self.gym_q[self.gym_pos]
+        ex = {"id": g["exercise_id"], "name": g["name"], "measure": g["measure"],
+              "bodyweight": 0.0, "fit_category": None}
+        full = st.exercise(self.db, g["exercise_id"])
+        if full:
+            ex.update(bodyweight=full.get("bodyweight") or 0.0,
+                      fit_category=full.get("fit_category"))
+        lap = self.start_lap("strength", ex)
+        lap.reps = g.get("reps")
+        lap.load_kg = g.get("load_kg")
+        self.gym_rest = False
+        self._save(lap)
+        return lap
+
+    def gym_next(self) -> LapEntry | None:
+        """Espaço num bloco de ginásio: acaba a série (e começa o descanso), ou acaba o
+        descanso (e começa a série seguinte). Depois da última série, o bloco seguinte."""
+        if not self.gym_q:
+            return None
+        if not self.gym_rest:
+            last = self.gym_pos >= len(self.gym_q) - 1
+            if last:
+                self.gym_q, self.gym_pos, self.gym_rest = [], 0, False
+                self.events.append(("gym_done", {}))
+                if self.next_planned is not None:
+                    return self.start_planned()
+                self.close_lap()
+                self._lap_plan = None
+                self.events.append(("plan_done", {}))
+                return self.last
+            rest = self.gym_q[self.gym_pos].get("rest_s") or 0
+            self.gym_pos += 1
+            if rest > 0:
+                lap = self.start_lap("rest")
+                self.gym_rest = True
+                return lap
+            return self._start_gym_set()
+        return self._start_gym_set()
+
     def start_planned(self) -> LapEntry | None:
         it = self.next_planned
         if it is None:
             return None
+        self.gym_q, self.gym_pos, self.gym_rest = [], 0, False
+        cond = it.get("cond") if isinstance(it.get("cond"), dict) else {}
+        queue = gym_queue(cond.get("struct")) if it.get("kind") == "strength" else []
+        if queue:                      # um bloco de ginásio com exercícios: série a série
+            self.plan_idx += 1
+            self.gym_q = queue
+            lap = self._start_gym_set()
+            self._lap_plan = it
+            self._block_t0 = lap.start_t
+            self.checkpoint()
+            return lap
         ex = None
         if it.get("exercise_id"):
             ex = {"id": it["exercise_id"], "name": it.get("name") or "",
@@ -665,6 +772,8 @@ class LapSession:
     def toggle(self) -> LapEntry:
         """Espaço: com plano, a volta seguinte do plano; sem plano, de trabalho
         para descanso e de volta ao último trabalho."""
+        if self.gym_q:                           # num bloco de ginásio: série ↔ descanso
+            return self.gym_next()
         if self.next_planned is not None:
             return self.start_planned()
         cur = self.current or self.last
@@ -811,6 +920,12 @@ class LapSession:
 
     def skip_block(self) -> dict | None:
         """Salta a próxima volta do plano (sem a começar). Devolve o que foi saltado."""
+        if self.gym_q:                 # a meio de um bloco de ginásio: salta o resto dele
+            self.gym_q, self.gym_pos, self.gym_rest = [], 0, False
+            self.close_lap()
+            self._lap_plan = None
+            self.checkpoint()
+            return {"kind": "strength", "name": "gym"}
         it = self.next_planned
         if it is None:
             return None
@@ -831,12 +946,16 @@ class LapSession:
                                      "autolap": self.autolap.as_dict()},
                                     {"t": self.t, "paused_s": self.paused_s,
                                      "hr_zone_s": self.hr_zone_s, "plan_idx": self.plan_idx,
-                                     "started": self.started})
+                                     "started": self.started, "gym_q": self.gym_q,
+                                     "gym_pos": self.gym_pos, "gym_rest": self.gym_rest})
         except Exception:
             pass
 
     def _restore(self, snap: dict) -> None:
         self.plan_idx = int(snap.get("plan_idx", 0))
+        self.gym_q = list(snap.get("gym_q") or [])
+        self.gym_pos = int(snap.get("gym_pos", 0))
+        self.gym_rest = bool(snap.get("gym_rest", False))
         self.t = float(snap.get("t", 0.0))
         self.paused_s = float(snap.get("paused_s", 0.0))
         z = snap.get("hr_zone_s")

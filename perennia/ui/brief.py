@@ -46,7 +46,9 @@ def sport_kind(sport: str) -> str:
             "rowing": tr("remo indoor", "indoor rowing"),
             "running": tr("corrida em passadeira", "treadmill run"),
             "swimming": tr("natação em piscina", "pool swim"),
-            "gym": tr("ginásio", "gym")}.get(sport, sport)
+            "gym": tr("ginásio", "gym"),
+            "conditioning": tr("Conditioning (vários desportos)", "Conditioning (several "
+                               "sports)")}.get(sport, sport)
 
 
 class BriefPanel:
@@ -191,7 +193,7 @@ class BriefPanel:
         y -= chart_h + 18
         # legenda
         lx = ix + 30
-        show_legend = brief.sport != "gym"
+        show_legend = brief.sport not in ("gym", "conditioning")
         for sq, lab in zip(self.legend_sq, self.legend_lab):
             sq.x, sq.y = lx, y - 12
             sq.opacity = 255 if show_legend else 0
@@ -201,7 +203,8 @@ class BriefPanel:
                 lab.text = f"Z{self.legend_lab.index(lab) + 1}"
             lx += 42
         self.legend_note.text = tr("Altura = intensidade; largura = tempo",
-                                   "Height = intensity; width = time")
+                                   "Height = intensity; width = time") if show_legend else \
+            tr("Cor = desporto; largura = tempo", "Colour = sport; width = time")
         self.legend_note.x, self.legend_note.y = ix + iw, y - 13
         y -= 26
         self._rows(ix, y, iw, bottom + 10, brief)
@@ -223,7 +226,7 @@ class BriefPanel:
                 p = ticks[k]
                 g.x, g.y, g.width, g.height = x, py(p), w, 1
                 g.opacity = 255
-                lab.text = f"{p}%" if brief.sport != "gym" else ""
+                lab.text = f"{p}%" if brief.sport not in ("gym", "conditioning") else ""
                 lab.x, lab.y = x - 4, py(p)
             else:
                 g.opacity = 0
@@ -245,6 +248,8 @@ class BriefPanel:
                 else:
                     pct = blk.lo + ((blk.hi if blk.hi is not None else blk.lo) - blk.lo) * frac
                     color = it.zone_color(pct)
+                if getattr(blk, "color", None) is not None:      # Conditioning: o desporto
+                    color = blk.color
                 r = self.bars[n]
                 n += 1
                 sw = bw / slices
@@ -257,7 +262,7 @@ class BriefPanel:
             r.width = r.height = 0
             r.opacity = 0
         # limiar tracejado (100 %)
-        show = brief.sport != "gym"
+        show = brief.sport not in ("gym", "conditioning")
         ty = py(100)
         dash, gap = 6, 4
         cx = x
@@ -291,6 +296,8 @@ class BriefPanel:
                 rx, ry = x + c * (cw + 20), top - r * row_h
                 color = it.zone_color(((blk.lo or 50) + (blk.hi or blk.lo or 50)) / 2) \
                     if blk.lo is not None else (186, 192, 202)
+                if getattr(blk, "color", None) is not None:      # Conditioning: o desporto
+                    color = blk.color
                 row["dot"].x, row["dot"].y = rx + 5, ry - 7
                 row["dot"].color = color[:3]
                 row["dot"].opacity = 255
@@ -301,7 +308,8 @@ class BriefPanel:
                 row["goal"].text = wrap(blk.goal, cw - 20, 13, 1)
                 row["goal"].x, row["goal"].y = rx + 16, ry - 22
                 row["goal"].width = int(cw - 20)
-                row["target"].text = tr("Alvo: {t}", "Target: {t}", t=blk.target)
+                row["target"].text = tr("Alvo: {t}", "Target: {t}", t=blk.target) \
+                    if blk.target and blk.target != blk.goal else ""
                 row["target"].x, row["target"].y = rx + 16, ry - 42
             else:
                 row["dot"].opacity = 0
@@ -417,6 +425,9 @@ class BriefScreen(Screen):
         # as ações do treino: Editar (abre o construtor), Exportar e Configurar sessão;
         # os objetivos vêm do próprio treino (escrevem-se no construtor)
         items = [Item(tr("Editar", "Edit"), button=True, action=self.edit),
+                 Item(tr("Duplicar", "Duplicate"), button=True, action=self.duplicate,
+                      data="duplicate"),
+                 Item(tr("Apagar", "Delete"), button=True, action=self.delete, data="delete"),
                  Item(tr("Planear", "Plan"), button=True, action=self.plan, data="plan")]
         if (getattr(b, "notes", "") or "").strip():
             # as notas do treinador inteiras (na ficha só cabem 4 linhas)
@@ -428,7 +439,7 @@ class BriefScreen(Screen):
         if can_start:
             items.append(Item(tr(*self.START_LABEL), action=self.start, button=True,
                               primary=True))
-        self.chrome.set(sp.name(self.SPORT) if self.SPORT != "gym" else tr("Ginásio", "Gym"),
+        self.chrome.set(self.sport_title(),
                         tr("Objetivo, blocos e alvos antes de começar · Enter configura a sessão",
                            "Goal, blocks and targets before you start · Enter sets up the "
                            "session") if can_start else
@@ -440,6 +451,51 @@ class BriefScreen(Screen):
         self.list.set_items(items, keep_index=True)
         self.list.index = len(items) - 1
         self.list._sync()
+
+    # (ronda 41) duplicar e apagar também na ficha (como na Lista de treinos)
+    LIST_KIND = {"cycling": "workout", "rowing": "row_workout", "running": "endurance_workout",
+                 "swimming": "endurance_workout", "gym": "gym_workout",
+                 "conditioning": "lap_plan"}
+
+    def list_key(self) -> tuple[str, str] | None:
+        kind = self.LIST_KIND.get(self.SPORT)
+        return (kind, str(self.wid)) if kind and self.wid else None
+
+    def duplicate(self) -> None:
+        from perennia.core import workout_copy
+        k = self.list_key()
+        new = workout_copy.duplicate(self.app.db, *k) if k else None
+        b = self.brief_data
+        if new is None:
+            self.app.message(tr("Este treino já não existe.", "This workout no longer exists."))
+            return
+        self.app.message(tr("Duplicado: «{n}» (está na Lista de treinos)",
+                            "Duplicated: «{n}» (it is in the workout list)",
+                            n=workout_copy.copy_name(b.title if b else "")))
+
+    def delete(self) -> None:
+        from perennia.ui.app import delete_workouts
+        from perennia.ui.builder_screens import DELETE_SUB
+        k = self.list_key()
+        if k is None:
+            return
+        b = self.brief_data
+        name = b.title if b else ""
+
+        def gone() -> None:
+            delete_workouts(self.app.db, [k])
+            self.app.message(tr("«{n}» saiu da lista de treinos", "«{n}» left the workout list",
+                                n=name))
+            self.app.pop()
+        self.app.confirm(tr("Apagar o treino «{n}»?", "Delete the workout «{n}»?", n=name),
+                         tr(*DELETE_SUB), gone, yes=tr("Apagar", "Delete"))
+
+    def sport_title(self) -> str:
+        if self.SPORT == "gym":
+            return tr("Ginásio", "Gym")
+        if self.SPORT == "conditioning":
+            return tr("Treino de Conditioning", "Conditioning workout")
+        return sp.name(self.SPORT)
 
     def plan(self) -> None:
         """«Planear»: escolhe-se o dia e o treino entra no calendário (como no ginásio)."""
@@ -515,3 +571,27 @@ class GoalLine:
             return ""
         blk = b.raw_blocks[idx]
         return f"{blk.name}: {blk.goal}"
+
+
+class ConditioningBrief(BriefScreen):
+    """(Ronda 41) A ficha de um treino de Conditioning, como a dos outros treinos: os blocos
+    (com a cor do desporto) e Editar · Duplicar · Apagar · Planear · Exportar · Configurar
+    sessão de treino. Antes, escolher um treino abria logo o construtor."""
+
+    SPORT = "conditioning"
+
+    def make_brief(self):
+        return ob.conditioning_brief(self.app.db, self.wid)
+
+    def edit(self) -> None:
+        from perennia.ui.conditioning_builder import ConditioningBuilder
+        self.app.push(ConditioningBuilder(self.app, self.wid))
+
+    def start(self) -> None:
+        from perennia.core import laps_session as ls
+        from perennia.ui.gym_screens import start_laps
+        p = ls.plan(self.app.db, self.wid)
+        if p is None:
+            self.app.message(tr("Este treino já não existe.", "This workout no longer exists."))
+            return
+        start_laps(self.app, "conditioning", p["items"], plan_id=self.wid)

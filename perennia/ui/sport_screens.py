@@ -485,9 +485,14 @@ class StrengthSessionScreen(FinishFlow, ArrangedPanels, EditScreen):
         self.panel = pyglet.shapes.Rectangle(0, 0, 10, 10, color=PANEL, batch=b)   # estado
         self.panel_m = pyglet.shapes.Rectangle(0, 0, 10, 10, color=PANEL, batch=b)  # métricas
         self.panel_s = pyglet.shapes.Rectangle(0, 0, 10, 10, color=PANEL, batch=b)  # séries
+        # (ronda 41) como na imagem «sessao_treino_gym»: o nome do exercício por cima e, na
+        # linha de baixo, «SÉRIE 1/3», as repetições e o tempo
+        self.name_label = make_label("", font_size=18, bold=True, color=GOOD, anchor_y="top",
+                                     batch=b)
         self.phase_label = make_label("", font_size=28, bold=True, color=ACCENT,
-                                      anchor_y="top", batch=b)
-        self.target_label = make_label("", font_size=14, color=TEXT, anchor_y="top", batch=b)
+                                      anchor_y="baseline", batch=b)
+        self.target_label = make_label("", font_size=18, bold=True, color=GOOD,
+                                       anchor_y="baseline", batch=b)
         self.hr_label = make_label("", font_size=34, bold=True, color=TEXT, anchor_y="top",
                                    batch=b)
         self.hr_zone_label = make_label("", font_size=13, color=DIM, anchor_y="top", batch=b)
@@ -509,9 +514,9 @@ class StrengthSessionScreen(FinishFlow, ArrangedPanels, EditScreen):
                           for _ in range(self.SET_LINES)]
         self.next_label = make_label("", font_size=13, color=DIM, anchor_y="top", batch=b,
                                      multiline=True, width=400)
-        # o tempo da série (ou do descanso) logo a seguir ao alvo
-        self.time_label = make_label("", font_size=15, bold=True, color=GOOD, anchor_y="top",
-                                     batch=b)
+        # o tempo da série (ou do descanso) logo a seguir às repetições
+        self.time_label = make_label("", font_size=28, bold=True, color=GOOD,
+                                     anchor_y="baseline", batch=b)
         from perennia.core import block_bar as _bb
         from perennia.ui.widgets import BlockBar
         self.block_bar = BlockBar(batch=b, height=7)       # só nas séries e descansos por tempo
@@ -560,11 +565,20 @@ class StrengthSessionScreen(FinishFlow, ArrangedPanels, EditScreen):
             x, y, w, h = st
             self.panel.x, self.panel.y, self.panel.width, self.panel.height = x, y, w, h
             top = y + h
-            self.phase_label.x, self.phase_label.y = x + 20, top - 10
-            self.target_label.x, self.target_label.y = x + 20, top - 10 - 44
+            # as letras pela altura do painel (a disposição é tua: pode ser baixo)
+            self._name_fs = max(11, min(20, int(h * 0.2)))
+            self._big_fs = max(16, min(30, int(h * 0.36)))
+            self._mid_fs = max(12, min(18, int(h * 0.22)))
+            self.name_label.font_size = self._name_fs
+            self.phase_label.font_size = self.time_label.font_size = self._big_fs
+            self.target_label.font_size = self._mid_fs
+            self.name_label.x, self.name_label.y = x + 20, top - 6
+            self.phase_label.x = x + 20
+            self.phase_label.y = y + 18                      # por cima da barra do bloco
+            self.target_label.y = self.time_label.y = self.phase_label.y
             self.block_bar.place(x + 20, y + 8, w - 40)
         else:
-            self.phase_label.x = self.target_label.x = OFFX
+            self.phase_label.x = self.target_label.x = self.name_label.x = OFFX
             self.block_bar.place(OFFX, OFFX, 10)
         # FC e zona passaram para os quadrados; as etiquetas antigas ficam fora do ecrã
         self.hr_label.x, self.hr_label.y = OFFX, OFFX
@@ -1035,54 +1049,57 @@ class StrengthSessionScreen(FinishFlow, ArrangedPanels, EditScreen):
         shown = self._shown()
         it = s.items[shown]
         secs = s.phase_seconds
+        lab = (s.labels[shown] + " · ") if getattr(s, "labels", None) else ""
+        self.name_label.text = _fit_text(f"{lab}{it.name}", max(200, self.panel.width - 40),
+                                         getattr(self, "_name_fs", 18))
+        total = max(int(it.sets or 0), s.done_sets(shown) + (1 if s.phase == st.WORK else 0), 1)
+        n_set = min(s.set_no, total) if s.phase != st.DONE else total
+        set_txt = tr("SÉRIE {n}/{t}", "SET {n}/{t}", n=n_set, t=total)
+        tg = s.target(shown, s.done_sets(shown)) if hasattr(s, "target") else None
+        unit = "s" if it.measure == "time" else ""
+        reps = (tg.get("reps") if tg else None) or it.reps
+        load = (tg.get("load_kg") if tg else None) or getattr(it, "load_kg", None)
+        amount = (tr("{n} s", "{n} s", n=reps) if unit else
+                  tr("{n} Repetições", "{n} Reps", n=reps)) if reps else ""
+        if load:
+            amount += f" · {load:g} kg"
         if s.paused:
             self.phase_label.text, self.phase_label.color = t("str.paused"), DIM
+            self.target_label.text, self.time_label.text = set_txt, ""
         elif s.phase == st.WORK:
-            self.phase_label.text = f"{t('str.in_set', n=s.set_no)} · {self._phase_text(secs)}"
-            self.phase_label.color = BAD if (s.counting_down and secs < 0) else GOOD
+            self.phase_label.text = set_txt
+            self.phase_label.color = GOOD
+            self.target_label.text = amount
+            self.time_label.text = self._phase_text(secs) if s.counting_down \
+                else hms(s.t - s.set_start_t)
+            self.time_label.color = BAD if (s.counting_down and secs < 0) else GOOD
         elif s.phase == st.REST and s.free:            # treino livre: o descanso conta para cima
             gone = max(0.0, s.t - s.sets[-1].end_t) if s.sets else 0.0
-            self.phase_label.text = f"{t('str.resting')} · {hms(gone)}"
-            self.phase_label.color = ACCENT
+            self.phase_label.text, self.phase_label.color = t("str.resting"), ACCENT
+            self.target_label.text = tr("a seguir: {s}", "next: {s}", s=set_txt.lower())
+            self.time_label.text, self.time_label.color = hms(gone), ACCENT
         elif s.phase == st.REST:
             over = secs < 0
-            self.phase_label.text = (f"{t('str.resting')} · "
-                                     + (f"+{hms(-secs)}" if over else hms(secs)))
-            self.phase_label.color = BAD if over else ACCENT
+            self.phase_label.text, self.phase_label.color = t("str.resting"), ACCENT
+            self.target_label.text = tr("a seguir: {s}", "next: {s}", s=set_txt.lower()) + (
+                f" · {amount}" if amount else "")
+            self.time_label.text = f"+{hms(-secs)}" if over else hms(secs)
+            self.time_label.color = BAD if over else ACCENT
         elif s.phase == st.DONE:
             self.phase_label.text, self.phase_label.color = t("str.complete"), GOOD
+            self.target_label.text = self.time_label.text = ""
         else:
             self.phase_label.text, self.phase_label.color = t("str.ready"), TEXT
-        lab = (s.labels[shown] + " · ") if getattr(s, "labels", None) else ""
-        tg = s.target(shown, s.done_sets(shown)) if hasattr(s, "target") else None
-        if tg is not None and s.phase != st.DONE:
-            unit = "s" if it.measure == "time" else ""
-            tgt = f"{tg.get('reps') or it.reps}{unit}" + (
-                f" @ {tg['load_kg']:g} kg" if tg.get("load_kg") else "")
-            self.target_label.text = (f"{lab}{it.name} · {t('str.target')} "
-                                      f"{tr('série', 'set')} {s.set_no}: {tgt}")
-        else:
-            self.target_label.text = f"{lab}{it.name} · {t('str.target')} {self._target_text(it)}"
+            self.target_label.text, self.time_label.text = amount, ""
+        self.target_label.color = self.phase_label.color if s.phase != st.WORK else GOOD
+        # na mesma linha: «SÉRIE 1/3   10 Repetições   2:37» (o que não couber encolhe)
+        room = max(200, self.panel.width - 40)
+        big, mid = getattr(self, "_big_fs", 28), getattr(self, "_mid_fs", 18)
+        px = self.phase_label.x + text_px(self.phase_label.text, big, True) + 30
         self.target_label.text = _fit_text(self.target_label.text,
-                                           max(200, self.panel.width - 320), 14)
-        # o tempo da série (ou do descanso), logo a seguir ao alvo
-        if s.paused or s.phase not in (st.WORK, st.REST):
-            self.time_label.text = ""
-        elif s.phase == st.WORK:
-            self.time_label.text = tr("série {t}", "set {t}", t=self._phase_text(secs)
-                                      if s.counting_down else hms(s.t - s.set_start_t))
-            self.time_label.color = BAD if (s.counting_down and secs < 0) else GOOD
-        elif s.free:
-            self.time_label.text = tr("descanso {t}", "rest {t}",
-                                      t=hms(max(0.0, s.t - s.sets[-1].end_t)) if s.sets else "")
-            self.time_label.color = ACCENT
-        else:
-            left = s.rest_until - s.t
-            self.time_label.text = tr("descanso {t}", "rest {t}",
-                                      t=(f"+{hms(-left)}" if left < 0 else hms(left)))
-            self.time_label.color = BAD if left < 0 else ACCENT
-        self.time_label.x = self.target_label.x + text_px(self.target_label.text, 14) + 28
-        self.time_label.y = self.target_label.y + 2
+                                           max(60, room * 0.55 - (px - self.phase_label.x)), mid)
+        self.target_label.x = px
+        self.time_label.x = px + text_px(self.target_label.text, mid, True) + 30
         prog = s.block_progress()            # a barra do tempo: só séries e descansos por tempo
         if prog is None:
             self.block_bar.hide()
@@ -2624,7 +2641,9 @@ class RecoveryScreen(Screen):
             else:
                 a.replace(rs.RowingSessionScreen(a, resume=cp))
         elif cp["sport"] == "strength_laps":
-            a.replace(LapSessionScreen(a, cp["config"].get("mode", "free"), resume=cp))
+            from perennia.ui import conditioning_session as cs_
+            a.replace(cs_.make(a, cp["config"].get("mode", "free"), resume=cp,
+                               plan=cp["config"].get("plan")))
         elif cp["sport"] == "strength":
             a.replace(StrengthSessionScreen(a, resume=cp))
         else:

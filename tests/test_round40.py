@@ -152,13 +152,18 @@ class TestConditioningEdit(tg.GuiCase):
         self.screen().tab_named("Lista de treinos")
         self.pick("Cond teste")
         scr = self.screen()
+        # ronda 41: abre a ficha (como os outros treinos); «Editar» abre o construtor
+        from perennia.ui.brief import ConditioningBrief
+        self.assertIsInstance(scr, ConditioningBrief)
+        self.pick("Editar")
+        scr = self.screen()
         self.assertIsInstance(scr, ConditioningBuilder)               # já não começa logo
         self.assertEqual(scr.pid, p["id"])
         labels = [i.label for i in scr.list.items]
         self.assertIn("▶ Começar", labels)
-        # editar um bloco: a linha própria e a tecla E
+        # editar um bloco: o botão em baixo à esquerda e a tecla E
         scr._select(0)
-        self.assertTrue(any(i.data == "edit_block" for i in scr.list.items))
+        self.assertIn("edit", [k for k, _t, _i, on in scr.actions._items if on])
         self.press(key.E)
         self.assertIsInstance(self.screen(), BlockBuilder)
         self.assertIn("Atualizar bloco no treino de Conditioning",
@@ -172,7 +177,7 @@ class TestConditioningFromSessionSetup(unittest.TestCase):
         import inspect
         from perennia.ui import session_setup
         src = inspect.getsource(session_setup)
-        self.assertIn("gs.LapPlanEditor(a, pid)", src)
+        self.assertIn("gs.open_conditioning(", src)
         self.assertNotIn("plan_id=pid))))", src)
 
 

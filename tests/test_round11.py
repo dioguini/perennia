@@ -406,10 +406,11 @@ class TestGymWithoutLongevity(tg.GuiCase):
         self.pick("Força")
         self.assertEqual(self.screen().level, "mod:strength")
         labels = [i.label for i in self.screen().list.items]
-        self.assertEqual(labels[:5], ["Treino livre", "Treino surpresa", "Carregar treino",
-                                      "Treino livre por blocos", "Do computador"])
-        self.assertIn("Challenge", labels)
-        self.assertIn("Testes", labels)
+        # ronda 41: só as três da modalidade; o resto está no menu de cima
+        self.assertEqual([x for x in labels if x != "Voltar"],
+                         ["Treino livre", "Treino surpresa", "Carregar treino"])
+        for top in ("Treino livre por blocos", "Do computador", "Challenge", "Testes"):
+            self.assertIn(top, mods)
         self.press(key.ESCAPE)                              # Esc volta às modalidades
         self.assertIsNone(self.screen().level)
         self.assertIsInstance(self.screen(), sessetup.SessionModePopup)
@@ -598,7 +599,8 @@ class TestPlanFromTheBrief(tg.GuiCase):
         self.app.push(scr)
         labels = [i.label for i in scr.list.items if i.button]
         self.assertIn("Planear", labels)
-        self.assertEqual(labels, ["Editar", "Planear", "Exportar", "Configurar sessão de treino"])
+        self.assertEqual(labels, ["Editar", "Duplicar", "Apagar", "Planear", "Exportar",
+                          "Configurar sessão de treino"])
 
     def test_plan_puts_the_workout_in_the_calendar(self):
         from perennia.ui import brief

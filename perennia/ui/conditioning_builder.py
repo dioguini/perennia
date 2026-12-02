@@ -28,7 +28,7 @@ from perennia.core.units import hms
 from perennia.gfx import theme as _theme
 from perennia.gfx.compat import label as make_label
 from perennia.ui.sport_screens import EditScreen
-from perennia.ui.widgets import ROW_H, Item, fit_text
+from perennia.ui.widgets import BUTTON_H, BUTTON_Y, ROW_H, ActionButtons, Item, fit_text
 
 STRIP_H = 64                 # a altura da faixa dos blocos
 MIN_BLOCK_W = 34             # um bloco muito curto continua a ver-se e a agarrar-se
@@ -36,9 +36,10 @@ MAX_SHAPES = 40              # blocos desenhados na faixa (o resto fica no fim, 
 
 
 def sport_color(sport: str):
-    P = _theme.P
-    return {"cycling": P.accent, "running": P.good, "rowing": P.warn, "gym": P.bad,
-            "rest": P.panel2}.get(sport, P.panel2)
+    """A cor do bloco: a do desporto no calendário (ronda 41: a mesma em todo o lado)."""
+    if sport == "rest":
+        return _theme.P.panel2
+    return cnd.block_color(sport)
 
 
 def open_new(app, draft: bool = False) -> None:
@@ -84,6 +85,8 @@ class ConditioningBuilder(EditScreen):
         self.empty = make_label("", font_size=11, color=_theme.rgba(P.dim), anchor_x="center",
                                 anchor_y="center", batch=b)
         self._geo: list[tuple[float, float]] = []      # (x0, x1) de cada bloco na faixa
+        # (ronda 41) as ações dos blocos em baixo, à esquerda, por cima do «Voltar»
+        self.actions = ActionButtons()
         self._layout()
 
     # ------------------------------------------------------------- estado
@@ -114,8 +117,10 @@ class ConditioningBuilder(EditScreen):
         lv.row_h = ROW_H
         list_top = self.sy0 - self.LIST_TOP_GAP
         lv.y = list_top - ROW_H / 2
-        rows = max(3, int((list_top - 70) // ROW_H))
+        bottom = BUTTON_Y + BUTTON_H + 10 + ActionButtons.H + 14   # os botões dos blocos
+        rows = max(3, int((list_top - bottom) // ROW_H))
         lv.set_visible_rows(rows)
+        self.actions.place(40, BUTTON_Y + BUTTON_H + 10)
         self.redraw()
 
     def on_resize(self, w: int, h: int) -> None:
@@ -175,6 +180,8 @@ class ConditioningBuilder(EditScreen):
             self.sel_box.opacity = 255
         else:
             self.sel_box.opacity = 0
+        if hasattr(self, "actions"):
+            self._sync_actions()                  # «Editar bloco N» segue o escolhido
         self.empty.x, self.empty.y = (self.sx0 + self.sx1) / 2, self.sy0 + STRIP_H / 2
         self.empty.text = "" if self.blocks else fit_text(
             tr("Ainda sem blocos · + Adicionar bloco (em baixo)",
@@ -183,6 +190,30 @@ class ConditioningBuilder(EditScreen):
     def draw(self) -> None:
         super().draw()
         self.batch.draw()
+        self.actions.draw()
+
+    def _sync_actions(self) -> None:
+        """Adicionar · Editar · Duplicar · Eliminar bloco (os três últimos: o bloco escolhido;
+        um descanso não se edita aqui — muda com ←/→ na linha dele)."""
+        has = 0 <= self.sel < len(self.blocks)
+        rest = has and self.blocks[self.sel]["sport"] == "rest"
+        n = self.sel + 1
+        self.actions.set([
+            ("add", tr("Adicionar bloco", "Add block"), "ui_plus", True),
+            ("edit", tr("Editar bloco {i}", "Edit block {i}", i=n) if has else
+             tr("Editar bloco", "Edit block"), "ui_edit", has and not rest),
+            ("dup", tr("Duplicar bloco", "Duplicate block"), "loops", has),
+            ("del", tr("Eliminar bloco", "Delete block"), "ui_trash", has)])
+
+    def block_action(self, which: str) -> None:
+        if which == "add":
+            self._add()
+        elif which == "edit" and 0 <= self.sel < len(self.blocks):
+            self._edit(self.sel)
+        elif which == "dup":
+            self._duplicate()
+        elif which == "del":
+            self._remove()
 
     # ---------------------------------------------------------------- lista
 
@@ -220,24 +251,12 @@ class ConditioningBuilder(EditScreen):
                                  detail=cnd.summary(db, b) + tr(" · Enter edita",
                                                                 " · Enter edits"),
                                  action=lambda i=i: self._edit(i)))
-        rows.append(Item(tr("+ Adicionar bloco", "+ Add block"), action=self._add,
-                         detail=tr("ciclismo, passadeira, remo, ginásio ou descanso",
-                                   "cycling, treadmill, rowing, gym or rest")))
-        if 0 <= self.sel < len(self.blocks):
-            # ronda 40: editar o bloco escolhido também tem a sua linha (antes só o Enter na
-            # linha do bloco, que não se via)
-            rest = self.blocks[self.sel]["sport"] == "rest"
-            rows.append(Item(tr("Editar o bloco {i} (E)", "Edit block {i} (E)", i=self.sel + 1),
-                             detail=tr("o descanso muda com ←/→ na linha dele",
-                                       "the rest changes with ←/→ on its row") if rest else
-                             tr("abre o construtor do bloco (séries, alvos, tempos)",
-                                "opens the block's builder (sets, targets, times)"),
-                             action=lambda i=self.sel: self._edit(i), enabled=not rest,
-                             data="edit_block"))
-            rows += [Item(tr("Duplicar o bloco {i} (D)", "Duplicate block {i} (D)",
-                             i=self.sel + 1), action=self._duplicate),
-                     Item(tr("Tirar o bloco {i} (Del)", "Remove block {i} (Del)",
-                             i=self.sel + 1), action=self._remove)]
+        if not self.blocks:                     # o caminho, enquanto não há blocos
+            rows.append(Item(tr("+ Adicionar bloco", "+ Add block"), action=self._add,
+                             detail=tr("ciclismo, passadeira, remo, ginásio ou descanso · o "
+                                       "botão «Adicionar bloco» está em baixo, à esquerda",
+                                       "cycling, treadmill, rowing, gym or rest · the 'Add "
+                                       "block' button is at the bottom left")))
         rows += [Item(tr("▶ Começar", "▶ Start"), button=True, action=self._start)]
         if not self.draft or self.pid:
             rows.append(Item(tr("Guardar", "Save") + (" •" if self.has_unsaved() else ""),
@@ -253,13 +272,17 @@ class ConditioningBuilder(EditScreen):
                         fit_text(sub or tr("Junta blocos de vários desportos",
                                            "Put blocks of several sports together"),
                                  self.app.window.width - 96, 13),
-                        tr("Arrasta os blocos na faixa · Enter ou E edita · D duplica · Alt+↑↓ muda "
-                           "de lugar · Del tira · Ctrl+S guarda",
-                           "Drag blocks on the strip · Enter or E edits · D duplicates · Alt+↑↓ "
-                           "moves · Del removes · Ctrl+S saves"))
+                        self._keys_footer())
         self.list.set_items(rows, keep_index=True)
         self._sync_sel()
+        self._sync_actions()
         self.redraw()
+
+    def _keys_footer(self) -> str:
+        from perennia.ui import builder_keys as bk
+        return bk.footer("conditioning") + tr(" · arrasta os blocos na faixa · Alt+↑↓ muda "
+                                              "de lugar", " · drag blocks on the strip · "
+                                              "Alt+↑↓ moves")
 
     def _row_block(self) -> int | None:
         it = self.list.selected
@@ -463,6 +486,12 @@ class ConditioningBuilder(EditScreen):
     # ---------------------------------------------------------------- teclado
 
     def on_key(self, symbol: int, modifiers: int) -> bool:
+        from perennia.ui import builder_keys as bk       # (ronda 41) Shift + tecla
+        if bk.handle(self, "conditioning", symbol, modifiers, {
+                "A": self._add, "E": lambda: self.block_action("edit"),
+                "D": self._duplicate, "X": self._remove, "N": self._edit_notes,
+                "T": self._edit_tags, "G": self._save, "C": self._start}):
+            return True
         i = self._row_block()
         if i is not None:
             self.sel = i
@@ -507,6 +536,11 @@ class ConditioningBuilder(EditScreen):
         return len(self._geo)
 
     def on_mouse(self, x: int, y: int) -> bool:
+        which = self.actions.hit(x, y)
+        if which is not None:
+            if which:
+                self.block_action(which)
+            return True
         i = self._block_at(x, y)
         if i is not None:
             # um clique escolhe o bloco; outro clique no mesmo (sem arrastar) abre-o (r40)

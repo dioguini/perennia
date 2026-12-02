@@ -2639,6 +2639,86 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 41: Backspace carregado, letra na sessão, Conditioning por desporto, atalhos Shift
+
+**Escrever: Backspace carregado apaga seguido.** Em qualquer campo de texto (nomes, notas,
+objetivos, pesquisa…), manter o Backspace carregado apaga carácter a carácter, como num editor
+(começa ao fim de 450 ms e apaga um a cada 35 ms — opções `key_repeat_delay_ms` e
+`key_repeat_rate_ms`). Fora de um campo de texto, o Backspace continua a ser um toque só (lá
+apaga linhas, e não pode apagar várias sem querer).
+
+**Configurar a sessão: sem tamanho de letra.** A linha «Tamanho da letra» saiu da configuração
+da sessão de todos os desportos — e a zona no canto de baixo à esquerda com potência, FC… era a
+pré-visualização dela: saiu também.
+
+**O tamanho da letra, na sessão.** O botão **Aa 100 %** no topo (ao lado do relógio) abre a
+lista dos tamanhos, em qualquer ecrã — também a meio de uma sessão (a sessão continua por baixo).
+No teclado: **Ctrl +** / **Ctrl −** (5 % de cada vez) e **Ctrl 0** (100 %). Muda **já**, no
+ecrã que está aberto, e fica gravado (é a mesma opção de Definições → Aspeto, `ui_font_pct`).
+
+**Calendário do ecrã inicial: a legenda.** Por baixo do mês, ■ Ciclismo ■ Corrida ■ Natação
+■ Remo ■ Ginásio ■ Outros, com as cores das opções. (E o botão «Escolher data» já não tem o
+ícone por cima do texto.)
+
+**Lista de treinos: Duplicar e Apagar logo na lista.** Em todos os desportos, com um treino
+escolhido: **Duplicar** (ou **D**) cria «<nome> (cópia)» com tudo — blocos, objetivo, notas do
+treinador, tipo e tags — e escolhe-a; **Apagar** (ou **Del**) pergunta antes; **Apagar em bulk**
+para vários. A ficha de cada treino também tem **Duplicar** e **Apagar**.
+
+**Ginásio → Treinar → Sessão de treino.** Ao escolher uma modalidade (Força, HIIT,
+Calisténicos…) ficam só **Treino livre**, **Treino surpresa** e **Carregar treino**. **Treino
+livre por blocos** (pergunta a modalidade), **Do computador**, **Challenge** e **Testes** estão
+no menu de iniciar a sessão (o de cima, com as modalidades).
+
+**Treino de Conditioning: a ficha.** Escolher um treino de Conditioning (na Lista de treinos,
+na modalidade ou na sessão de treino) abre a **ficha**, como os outros treinos: o objetivo, o
+gráfico dos blocos com a **cor de cada desporto**, cada bloco, e **Editar · Duplicar · Apagar ·
+Planear · Exportar (.json / .txt) · Configurar sessão de treino**. Planeado no calendário, abre
+a mesma ficha.
+
+**Construtor de Conditioning: os botões dos blocos.** **Adicionar bloco · Editar bloco N ·
+Duplicar bloco · Eliminar bloco** estão em baixo, à esquerda, por cima do «Voltar», com o mesmo
+estilo dele e um ligeiro fundo azul (desligados quando não há bloco escolhido). As cores da
+faixa são as do calendário.
+
+**A sessão de Conditioning é a do desporto do bloco.** Com um treino (imagens conditioning_1
+e conditioning_2):
+- em cima, a **faixa dos blocos**: o bloco em curso **destacado** (cor cheia, contorno e a
+  barra do que já passou), os outros **desvanecidos**, os feitos com «✓»;
+- **Tempo total de treino**, **Bloco N / M · <desporto>** e **Próximo bloco**;
+- **passadeira, ciclismo, remo**: tempo do bloco, o que falta, FC e zona, velocidade e
+  inclinação / potência e alvo / distância, ritmo e voga; o **PASSO** em curso com o alvo; e a
+  caixa do aparelho «8,2 km/h · 0 % → a seguir <passo seguinte>» ou, no último passo, o nome do
+  bloco seguinte. Os campos escrevem-se: o número + **Enter** (Tab muda de campo: velocidade,
+  inclinação, total no visor…); ←/→ e [ ] ajustam;
+- **ginásio**: como a sessão de ginásio — o **nome do exercício** por cima, **SÉRIE 1/3**, as
+  **repetições** e o tempo, os números e a lista dos exercícios do bloco. **Espaço** acaba a
+  série (começa o descanso), outra vez começa a série seguinte; depois da última, o bloco
+  seguinte. Cada série fica registada (exercício, repetições, carga) — conta para a evolução de
+  cada exercício. O bloco de ginásio acaba quando acabam as séries (não pelo tempo estimado).
+
+**Sessão de ginásio: «SÉRIE 1/4».** Em cima: o **nome do exercício** e, na linha de baixo,
+**SÉRIE 1/4** (a série e o total do exercício), as **repetições** (e a carga) e o tempo — como
+na imagem «sessao_treino_gym». No descanso: «DESCANSO · a seguir: série 2/4» e a contagem.
+
+**Sem «Voltar» nas sessões.** Em nenhuma sessão de treino (ciclismo, remo, corrida, natação,
+ginásio, voltas e Conditioning) há o botão «Voltar»: sai-se com **Terminar** (F10, pergunta) ou
+**Pausa** (Esc).
+
+**Atalhos dos construtores: Shift + tecla** (blocos, ginásio e Conditioning; os de cada um no
+rodapé e todos com **Shift+H**): **A** adicionar bloco · **E** editar bloco (Conditioning) /
+juntar exercício (ginásio) · **D** duplicar · **X** eliminar · **G** guardar · **N** notas do
+treinador · **O** objetivo · **T** tags · **P** planear · **C** começar · **W** Treinador ·
+**1…6** bloco Z1…Z6 · **R** descanso. Num campo de texto, Shift+letra escreve a maiúscula.
+
+**Listas e paginação.** A mudança de página (◀ Página X de Y ▶) também fica no sítio certo nos
+ecrãs que se desenham à sua maneira (a sessão de ginásio): à direita do «Voltar», ou no canto
+quando ele não existe.
+
+**Base de dados:** nada a fazer. Não há tabelas nem colunas novas: as séries do ginásio da
+Conditioning gravam-se como voltas de força (`strength_laps`, que já existia), as duas opções
+novas na tabela `settings` (os backups levam-nas com as «Definições»).
+
 ### Ronda 40: Conditioning editável, duração só do que é tempo, tempo de cada série, complexos
 
 **Conditioning: abrir um treino para o editar.** Escolher um treino de Conditioning guardado (na
@@ -2878,6 +2958,8 @@ de omissão. Não estão disponíveis durante uma sessão.
 | Gráfico ao vivo: máximo de métricas (`live_chart_max_series`) | 1 a 5 | 3 | quantas linhas o gráfico ao vivo mostra ao mesmo tempo |
 | Gráfico ao vivo: pontos (`live_chart_points`) | 30 a 240 | 90 | em quantos pontos se resume a sessão no gráfico (mais = mais pormenor) |
 | **Notas, glossário e rato** | | | |
+| Teclado: Backspace carregado começa a repetir ao fim de (`key_repeat_delay_ms`) | 150 a 1500 ms | 450 ms | ao escrever, manter o Backspace carregado apaga seguido (ronda 41) |
+| Teclado: Backspace carregado apaga um carácter a cada (`key_repeat_rate_ms`) | 10 a 200 ms | 35 ms | a velocidade com que se apaga (ronda 41) |
 | Notas: tamanho máximo (`note_max_chars`) | 200 a 20000 car. | 4000 | das notas dos exercícios, dos artigos e dos conceitos do glossário |
 | Glossário: tamanho máximo do termo (`glossary_term_chars`) | 20 a 200 car. | 80 | o nome de um termo do glossário não passa disto |
 | Botões laterais do rato voltam atrás (`mouse_back_button`) | ligado / desligado | ligado | o botão de «recuar» do rato faz o mesmo que Esc |
@@ -4960,7 +5042,12 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37, revista na 39 e na 40)
+### Segurança (revisão da ronda 37, revista na 39, 40 e 41)
+
+Ronda 41: revisto o código novo (duplicar e apagar treinos, a sessão de Conditioning, os atalhos,
+a letra). As cópias e os apagamentos usam consultas com parâmetros; os nomes das tabelas vêm de
+uma lista fixa no código (nunca do que se escreve). Nada de palavras-passe nem de comandos
+externos novos; `.claude/`, `data/` e `.env*` continuam no `.gitignore`.
 
 Ronda 40: revisto o código novo (tempo das séries, complexos, Conditioning). As escritas na base
 usam consultas com parâmetros; os valores escritos à mão são limitados (segundos > 0, repetições
@@ -5044,7 +5131,13 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1615 testes a passar).
+**Verificado com testes automáticos nesta versão** (1628 testes a passar).
+
+*Novidades da ronda 41 (13 testes novos em `tests/test_round41.py`):* o Backspace carregado, a
+letra fora da configuração e dentro da sessão, a legenda do ecrã inicial, duplicar (com os
+extras) e apagar na lista e na ficha, o menu de iniciar a sessão do ginásio, a ficha e os botões
+da Conditioning, a sessão de Conditioning (faixa, bloco N/M, séries do ginásio), o «SÉRIE 1/N»
+da sessão de ginásio sem «Voltar» e os atalhos Shift dos construtores.
 
 *Novidades da ronda 40 (9 testes novos em `tests/test_round40.py`):* a duração do ginásio só com
 o que é tempo, as repetições de cada exercício de um complexo (no construtor, na sessão e no

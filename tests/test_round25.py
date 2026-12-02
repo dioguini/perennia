@@ -304,7 +304,8 @@ class TestUI(tg.GuiCase):
         scr.enter()
         self.assertIn("Remo 5:00", scr.chrome.subtitle.text)
         self.assertIn("Ginásio 15:00", scr.chrome.subtitle.text)
-        self.assertIn("+ Adicionar bloco", [i.label for i in scr.list.items])
+        # ronda 41: «Adicionar bloco» é um botão em baixo, à esquerda
+        self.assertIn("add", [k for k, _t, _i, on in scr.actions._items if on])
 
     def test_conditioning_menu_has_a_free_session_without_plan(self):
         from perennia.ui import session_setup as ss
