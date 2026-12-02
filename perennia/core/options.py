@@ -800,6 +800,17 @@ OPTIONS: tuple[Opt, ...] = (
        "Glossary: maximum term length", INT, 80, lo=20, hi=200, step=10, unit="car.",
        hint_pt="o nome de um termo do glossário não passa disto",
        hint_en="a glossary term's name is cut at this length"),
+    _o("key_repeat_delay_ms", "notes", "Teclado: Backspace carregado começa a repetir ao fim de",
+       "Keyboard: held Backspace starts repeating after", INT, 450, lo=150, hi=1500, step=50,
+       unit="ms", hint_pt="ao escrever, manter o Backspace carregado apaga seguido (como num "
+       "editor de texto) depois deste tempo", hint_en="while typing, holding Backspace keeps "
+       "deleting (as in a text editor) after this time",
+       binds=(("perennia.ui.app", "KEY_REPEAT_DELAY_MS"),)),
+    _o("key_repeat_rate_ms", "notes", "Teclado: Backspace carregado apaga um carácter a cada",
+       "Keyboard: held Backspace deletes one character every", INT, 35, lo=10, hi=200, step=5,
+       unit="ms", hint_pt="a velocidade com que se apaga com o Backspace carregado",
+       hint_en="how fast a held Backspace deletes",
+       binds=(("perennia.ui.app", "KEY_REPEAT_RATE_MS"),)),
     _o("mouse_back_button", "notes", "Botões laterais do rato voltam atrás",
        "Mouse side buttons go back", BOOL, True,
        hint_pt="o botão de «recuar» do rato faz o mesmo que Esc (e o de «avançar» também, se "

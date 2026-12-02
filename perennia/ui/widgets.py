@@ -1540,6 +1540,83 @@ def _fit(text: str, width_px: float, font_size: int) -> str:
     return fit_text(text, max(20.0, width_px), font_size)
 
 
+class ActionButtons:
+    """(Ronda 41) Botões de ação em baixo, à esquerda, por cima do «Voltar» e com o estilo
+    dele (contorno, ícone e texto a negrito), mas com um ligeiro preenchimento azul: as ações
+    sobre o que está escolhido (no construtor de Conditioning: Adicionar, Editar, Duplicar e
+    Eliminar bloco). `set([(chave, texto, ícone, ligado)])`, `place(x, y)`, `hit` → chave."""
+
+    H = 36
+    GAP = 8
+
+    def __init__(self):
+        self.batch = pyglet.graphics.Batch()
+        self._items: list[tuple[str, str, str, bool]] = []
+        self._shapes: list[tuple] = []
+        self._rects: list[tuple[float, float, float, str, bool]] = []
+        self.x, self.y = 40.0, BUTTON_Y + BUTTON_H + 10
+
+    def set(self, items: list[tuple[str, str, str, bool]]) -> None:
+        if items == self._items:
+            return
+        self._items = list(items)
+        self._rebuild()
+
+    def _rebuild(self) -> None:
+        from perennia.gfx import icons
+        for shapes in self._shapes:
+            for o in shapes:
+                try:
+                    o.delete()
+                except Exception:
+                    pass
+        self._shapes = []
+        fill = _theme.mix(PANEL[:3], ACCENT[:3], 0.16)
+        for _k, text, icon, on in self._items:
+            outline = pyglet.shapes.Rectangle(0, 0, 10, self.H + 2, color=BORDER[:3],
+                                              batch=self.batch)
+            bg = pyglet.shapes.Rectangle(0, 0, 10, self.H, color=fill, batch=self.batch)
+            lab = make_label(text, font_size=13, bold=True, color=TEXT if on else DIM,
+                             anchor_y="center", batch=self.batch)
+            ic = icons.sprite(icon, 0, 0, 18, batch=self.batch, opacity=235 if on else 90)
+            if not on:
+                bg.opacity = 120
+            self._shapes.append((outline, bg, lab) + ((ic,) if ic is not None else ()))
+        self.place(self.x, self.y)
+
+    def width_of(self, text: str) -> float:
+        return text_px(text, 13, bold=True) + 40 + 14
+
+    def place(self, x: float, y: float) -> None:
+        self.x, self.y = x, y
+        self._rects = []
+        cx = x
+        for (k, text, _icon, on), shapes in zip(self._items, self._shapes):
+            outline, bg, lab = shapes[:3]
+            w = self.width_of(text)
+            bg.x, bg.y, bg.width = cx, y, w
+            outline.x, outline.y, outline.width = cx - 1, y - 1, w + 2
+            lab.x, lab.y = cx + 38, y + self.H / 2
+            if len(shapes) > 3:
+                shapes[3].x, shapes[3].y = cx + 12, y + (self.H - 18) / 2
+            self._rects.append((cx, y, w, k, on))
+            cx += w + self.GAP
+
+    @property
+    def right(self) -> float:
+        return (self._rects[-1][0] + self._rects[-1][2]) if self._rects else self.x
+
+    def hit(self, mx: float, my: float) -> str | None:
+        """A chave do botão tocado (só se estiver ligado)."""
+        for x, y, w, k, on in self._rects:
+            if x <= mx <= x + w and y <= my <= y + self.H:
+                return k if on else ""
+        return None
+
+    def draw(self) -> None:
+        self.batch.draw()
+
+
 class BackButton:
     """«← Voltar» no canto de baixo, para voltar atrás com o rato."""
 
@@ -1989,8 +2066,15 @@ class TopBar:
             ic = icons.sprite(icon, 0, 0, 18, batch=self.batch, opacity=235,
                               tint=HEADER_TEXT)
             self.buttons[key_] = (r, lab, ic)
+        # (ronda 41) o tamanho da letra, à mão também durante uma sessão: «Aa 100 %»
+        r = pyglet.shapes.Rectangle(0, 0, 10, self.H - 6,
+                                    color=_theme.mix(HEADER, (255, 255, 255), 0.13),
+                                    batch=self.batch)
+        lab = make_label("Aa", font_size=11, bold=True, color=HEADER_TEXT, anchor_y="center",
+                         batch=self.batch)
+        self.buttons["font"] = (r, lab, None)
         self.enabled = {"glossary": True, "devices": True, "backups": True, "settings": True,
-                        "quit": True}
+                        "quit": True, "font": True}
         self.devices: list[tuple[str, str]] = []
         self._chip_rects: list[tuple[float, float, float]] = []
         # data e hora, ao lado do botão Dispositivos
@@ -2022,9 +2106,9 @@ class TopBar:
         return True
 
     def set_texts(self, devices: str, settings: str, quit_: str, backups: str = "Backups",
-                  glossary: str = "Glossário") -> None:
+                  glossary: str = "Glossário", font: str = "Aa") -> None:
         self.full_labels = {"devices": devices, "settings": settings, "quit": quit_,
-                            "backups": backups, "glossary": glossary}
+                            "backups": backups, "glossary": glossary, "font": font}
         for k, txt in self.full_labels.items():
             self.buttons[k][1].text = txt
         self._clock_key = None
@@ -2038,14 +2122,15 @@ class TopBar:
     def _place_buttons(self, w: float, h: float) -> float:
         """Os botões da direita e a hora; devolve onde acaba a hora (à esquerda)."""
         x = w - 12
-        for k in ("quit", "settings", "backups", "devices", "glossary"):
+        for k in ("quit", "settings", "backups", "devices", "glossary", "font"):
             r, lab, ic = self.buttons[k]
-            bw = max(64, text_px(lab.text, 11, True) + 42)
+            pad = 42 if ic is not None else 20
+            bw = max(64 if ic is not None else 40, text_px(lab.text, 11, True) + pad)
             x -= bw
             r.x, r.y, r.width = x, h - self.H + 3, bw
             if ic is not None:
                 ic.x, ic.y = x + 7, h - self.H + 7
-            lab.x, lab.y = x + 29, h - self.H / 2
+            lab.x, lab.y = (x + 29 if ic is not None else x + 10), h - self.H / 2
             x -= 6
         self.clock.x, self.clock.y = x - 8, h - self.H / 2
         return x - (8 + text_px(self.clock.text, 11, True) + 14)

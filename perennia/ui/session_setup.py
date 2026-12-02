@@ -86,6 +86,8 @@ class SessionModePopup(PopupMixin, Screen):
         a = self.app
         if name.startswith(("mod:", "gymwk:")):
             return self._gym_sub(name)
+        if name == "blocks":
+            return self._gym_blocks()
         if name == "workouts":
             rows = self.hub.items_for("library") if self.hub is not None else []
             title = tr("Carregar treino", "Load a workout")
@@ -128,12 +130,28 @@ class SessionModePopup(PopupMixin, Screen):
             from perennia.core import laps_session as ls
             from perennia.ui import gym_screens as gs
             rows = []
+            count: dict[str, int] = {}                # uma leitura só (ronda 41)
+            for w in gym.workouts(a.db):
+                k_ = w.get("modality") or "strength"
+                count[k_] = count.get(k_, 0) + 1
             for m in gym.modalities():
-                n = len(gym.workouts(a.db, m.key)) if not m.laps else len(ls.plans(a.db, m.key))
+                n = count.get(m.key, 0) if not m.laps else len(ls.plans(a.db, m.key))
                 rows.append(Item(m.name, value=tr("{n} treinos", "{n} workouts", n=n) if n
                                  else "", detail=m.desc, data=("modality", m.key),
                                  action=lambda k=m.key: self.open_level(f"mod:{k}")))
-            rows += [Item("Challenge", detail=_challenge_help(sport),
+            # (ronda 41) o que não é de uma modalidade fica aqui, no menu de iniciar a sessão:
+            # livre por blocos, do computador, Challenge e Testes
+            rows += [Item(tr("Treino livre por blocos", "Free workout in the block builder"),
+                          detail=tr("escolhes a modalidade, montas no construtor por blocos e "
+                                    "começas; guardar é opcional", "pick the modality, build it "
+                                    "in the block builder and start; saving is optional"),
+                          action=lambda: self.open_level("blocks"), data="blocks"),
+                     Item(tr("Do computador", "From the computer"),
+                          detail=tr(".csv, .json, .txt ou .fit (de um treino criado, por "
+                                    "exemplo, no TrainingPeaks)", ".csv, .json, .txt or .fit (of "
+                                    "a workout made, for example, in TrainingPeaks)"),
+                          action=self._after(lambda: self._gym_from_computer(None)), data="pc"),
+                     Item("Challenge", detail=_challenge_help(sport),
                           action=lambda: self.open_level("challenge"), data="challenge"),
                      Item(tr("Testes", "Tests"), detail=tr("força, equilíbrio e mobilidade",
                                                           "strength, balance and mobility"),
@@ -203,15 +221,14 @@ class SessionModePopup(PopupMixin, Screen):
                          a, None, draft=True, items=ls.surprise_plan(
                              a.db, int(time.time()) % 100000)))))]
             for p in ls.plans(a.db, "conditioning"):
-                # ronda 40: abre o treino (ver, editar cada bloco e «▶ Começar»), em vez de
-                # começar logo sem dar para mudar nada
+                # ronda 40/41: abre a ficha do treino (editar, planear, exportar, configurar
+                # a sessão), em vez de começar logo sem dar para mudar nada
                 rows.append(Item(p["name"], value=f"≈ {hms(ls.plan_seconds(p['items']))}",
-                                 detail=tr("{n} blocos · abre para editar ou começar",
-                                           "{n} blocks · opens to edit or start",
+                                 detail=tr("{n} blocos · abre a ficha (editar ou começar)",
+                                           "{n} blocks · opens its page (edit or start)",
                                            n=len(p["items"])),
-                                 action=self._after(lambda pid=p["id"]: a.push(
-                                     gs.LapPlanEditor(a, pid)))))
-            rows += self._gym_common_rows()
+                                 action=self._after(lambda pid=p["id"]: gs.open_conditioning(
+                                     a, pid))))
             return m.name, rows
         n = len(gym.workouts(a.db, mod))
         rows = [
@@ -226,25 +243,20 @@ class SessionModePopup(PopupMixin, Screen):
             Item(tr("Carregar treino", "Load workout"),
                  value=tr("{n} treinos", "{n} workouts", n=n) if n else "",
                  detail=tr("a lista de treinos de {m}", "the {m} workout list", m=m.name),
-                 action=lambda: self.open_level(f"gymwk:{mod}")),
-            Item(tr("Treino livre por blocos", "Free workout in the block builder"),
-                 detail=tr("Monta no construtor por blocos e começa; guardar é opcional",
-                           "Build it in the block builder and start; saving is optional"),
-                 action=self._after(lambda: a.push(gs._builder(a, mod, draft=True)))),
-            Item(tr("Do computador", "From the computer"),
-                 detail=tr(".csv, .json, .txt ou .fit (de um treino criado, por exemplo, no "
-                           "TrainingPeaks)", ".csv, .json, .txt or .fit (of a workout made, for "
-                           "example, in TrainingPeaks)"),
-                 action=self._after(lambda: self._gym_from_computer(mod)))]
-        rows += self._gym_common_rows()
+                 action=lambda: self.open_level(f"gymwk:{mod}"))]
+        # (ronda 41) só estas três: livre por blocos, do computador, Challenge e Testes estão
+        # no menu de iniciar a sessão (o de cima)
         return m.name, rows
 
-    def _gym_common_rows(self) -> list[Item]:
-        return [Item("Challenge", detail=_challenge_help("gym"),
-                     action=lambda: self.open_level("challenge"), data="challenge"),
-                Item(tr("Testes", "Tests"),
-                     detail=tr("força, equilíbrio e mobilidade", "strength, balance and mobility"),
-                     action=lambda: self.open_level("tests"), data="tests")]
+    def _gym_blocks(self) -> tuple[str, list[Item]]:
+        """«Treino livre por blocos»: primeiro a modalidade, depois o construtor."""
+        from perennia.core import gym
+        from perennia.ui import gym_screens as gs
+        a = self.app
+        rows = [Item(m.name, detail=m.desc,
+                     action=self._after(lambda k=m.key: a.push(gs._builder(a, k, draft=True))))
+                for m in gym.modalities() if not m.laps]
+        return tr("Treino livre por blocos", "Free workout in the block builder"), rows
 
     def _gym_workouts(self, mod: str) -> tuple[str, list[Item]]:
         from perennia.core import gym
@@ -690,7 +702,7 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
 
     def enter(self) -> None:
         items = [self.device_item()] + self.route_items() + self.mode_items() \
-            + self.option_items() + self.autolap_items() + self.font_items()
+            + self.option_items() + self.autolap_items()
         foot = tr("←/→ muda · Enter abre · Esc cancela", "←/→ changes · Enter opens · Esc cancels")
         if not self.can_start:
             foot = tr("Falta a rota: carrega um .gpx", "Missing the route: load a .gpx")
@@ -699,16 +711,10 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
 
     # ---------------------------------------------------------------- teclas
 
-    def draw(self) -> None:
-        super().draw()
-        self.font_draw()
-
     def on_key(self, symbol: int, modifiers: int) -> bool:
         if self.autolap_key(symbol):
             return True
         item = self.list.selected
-        if self.font_key(symbol, item):
-            return True
         if item is not None and symbol in (key.LEFT, key.RIGHT) and isinstance(item.data, str):
             step = 1 if symbol == key.RIGHT else -1
             if self.adjust(item.data, step):

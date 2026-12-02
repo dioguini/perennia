@@ -87,7 +87,7 @@ class TestTopBarClock(unittest.TestCase):
         bar.update_clock()
         bar.layout()
         self.assertEqual(bar.clock.text, "sáb 31/10/2026 · 09:05")
-        first_x = bar.buttons["glossary"][0].x                # o botão mais à esquerda
+        first_x = bar.buttons["font"][0].x                    # «Aa» (ronda 41): o mais à esquerda
         self.assertLess(bar.buttons["glossary"][0].x, bar.buttons["devices"][0].x)
         self.assertLess(bar.clock.x, first_x)                # à esquerda dos botões
         self.assertGreater(bar.clock.x, first_x - 30)

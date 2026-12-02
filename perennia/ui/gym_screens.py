@@ -112,7 +112,7 @@ class GymHub(SportHub):
                                   detail=tr("{n} blocos · Enter abre (editar ou começar)",
                                             "{n} blocks · Enter opens (edit or start)",
                                             n=len(p["items"])),
-                                  action=lambda pid=p["id"]: a.push(LapPlanEditor(a, pid)),
+                                  action=lambda pid=p["id"]: open_conditioning(a, pid),
                                   data=("lap_plan", p["id"])))
         return items
 
@@ -199,21 +199,11 @@ class GymSessionSetup(PopupMixin, FontOptions, Screen):
                       detail=tr("o auto lap é feito a cada bloco do treino e não se pode mudar",
                                 "auto lap is made at every block of the workout and cannot be "
                                 "changed"), enabled=False)]
-        items += self.font_items()
         items += [Item(tr("Cancelar", "Cancel"), button=True, action=a.pop),
                   Item(tr("Começar", "Start"), button=True, primary=True, action=self._start)]
         self.chrome.set(tr("Configurar sessão de treino", "Set up the training session"),
                         wk.get("name") or "", "")
         self.list.set_items(items, keep_index=True)
-
-    def draw(self) -> None:
-        super().draw()
-        self.font_draw()
-
-    def on_key(self, symbol: int, modifiers: int) -> bool:
-        if self.font_key(symbol, self.list.selected):
-            return True
-        return super().on_key(symbol, modifiers)
 
     def _start(self) -> None:
         a = self.app
@@ -261,7 +251,7 @@ class ModalityScreen(Screen):
                                   detail=tr("{n} blocos · Enter abre (editar ou começar)",
                                             "{n} blocks · Enter opens (edit or start)",
                                             n=len(p["items"])),
-                                  action=lambda pid=p["id"]: a.push(LapPlanEditor(a, pid)),
+                                  action=lambda pid=p["id"]: open_conditioning(a, pid),
                                   data=("plan", p["id"])))
         else:
             items = [Item(tr("Treino livre", "Free workout"),
@@ -576,12 +566,20 @@ def start_laps(app, mode: str, items: list[dict] | None, replace: bool = False,
     title = t(f"laps.mode.{mode}")
 
     def go(autolap: dict, _o: dict) -> None:
-        app.replace(LapSessionScreen(app, mode, plan=items, autolap=autolap, plan_id=plan_id,
+        from perennia.ui import conditioning_session as cs_
+        app.replace(cs_.make(app, mode, plan=items, autolap=autolap, plan_id=plan_id,
                                      challenge=challenge))
     lines = [tr("{n} voltas no plano", "{n} laps in the plan", n=len(items or []))] if items \
         else []
     scr = StartOptions(app, "gym", title, go, lines=lines, structured=bool(items))
     app.replace(scr) if replace else app.push(scr)
+
+
+def open_conditioning(app, pid: str) -> None:
+    """(Ronda 41) Escolher um treino de Conditioning abre a ficha dele (Editar, Duplicar,
+    Apagar, Planear, Exportar, Configurar sessão de treino), como nos outros treinos."""
+    from perennia.ui.brief import ConditioningBrief
+    app.push(ConditioningBrief(app, pid))
 
 
 def LapPlanEditor(app, pid: str | None, draft: bool = False, items: list[dict] | None = None):

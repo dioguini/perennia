@@ -244,7 +244,8 @@ class TestBriefScreens(tg.GuiCase):
         self.pick("Tempo 3×15")
         brief = self.screen()
         self.assertEqual([i.label for i in brief.list.items],
-                         ["Editar", "Planear", "Exportar", "Configurar sessão de treino"])
+                         ["Editar", "Duplicar", "Apagar", "Planear", "Exportar",
+                          "Configurar sessão de treino"])
         self.pick("Editar")                      # abre o construtor, onde estão os objetivos
         b = self.screen()
         self.assertIsInstance(b, bs.BlockBuilder)

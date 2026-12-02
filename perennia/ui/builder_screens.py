@@ -865,10 +865,7 @@ class BlockBuilder(EditScreen):
                             + f" · {cnd.sport_name(self.sport)}"
                             + f" · {wm.control_name(self.control)}",
                             self.summary.text.replace("\n", "  ·  "),
-                            tr("Arrasta blocos da paleta · ←/→ bloco · ↑↓ linha · +/− duração · "
-                               "D duplicar · Del apagar · Ctrl+S junta o bloco ao treino",
-                               "Drag palette blocks · ←/→ block · ↑↓ row · +/− duration · "
-                               "D duplicate · Del delete · Ctrl+S adds the block to the workout"))
+                            self._keys_footer())
             self.list.set_items(rows, keep_index=True)
             if hasattr(self, "pal"):
                 self._layout()
@@ -904,12 +901,7 @@ class BlockBuilder(EditScreen):
                         + self.summary.text.replace("\n", "  ·  ")
                         + ("" if self._lon_in_panel() else self._longevity_text())
                         + self._coach_text(),
-                        tr("Arrasta blocos da paleta · ←/→ bloco · ↑↓ linha · +/− duração · "
-                           "D duplicar · Del apagar · Tab vista · o tipo de treino também "
-                           "etiqueta o .fit",
-                           "Drag palette blocks · ←/→ block · ↑↓ row · +/− duration · "
-                           "D duplicate · Del delete · Tab view · the workout type also "
-                           "tags the .fit"))
+                        self._keys_footer())
         self.list.set_items(rows, keep_index=True)
         if hasattr(self, "pal"):          # a lista mudou de tamanho: o gráfico acompanha
             self._layout()
@@ -1336,7 +1328,34 @@ class BlockBuilder(EditScreen):
 
     # ----------------------------------------------------------- teclado
 
+    def _keys_footer(self) -> str:
+        """Os atalhos Shift+tecla (ronda 41) e, depois, o resto: ←/→ bloco, +/− duração."""
+        from perennia.ui import builder_keys as bk
+        return bk.footer("blocks") + tr(" · ←/→ bloco · +/− duração · Del apagar · Tab vista",
+                                        " · ←/→ block · +/− duration · Del delete · Tab view")
+
+    def _add_menu(self) -> None:
+        """Shift+A: escolher o bloco a juntar (como arrastá-lo da paleta)."""
+        from perennia.ui.pickers import ChoicePopup
+        names = [n for n, _p in PALETTE]
+        self.app.push(ChoicePopup(self.app, tr("Que bloco?", "Which block?"),
+                                  [self._pal_text(n) for n in names], -1,
+                                  lambda k: self.add_block(names[k])))
+
+    def _shortcut(self, symbol: int, modifiers: int) -> bool:
+        """(Ronda 41) Shift + tecla: ver perennia.ui.builder_keys."""
+        from perennia.ui import builder_keys as bk
+        acts = {"A": self._add_menu, "D": self._duplicate, "X": self._delete,
+                "G": self._save, "R": lambda: self.add_block("rest"),
+                "digit": lambda n: self.add_block(f"Z{n}")}
+        if self.cond_cb is None:          # o treino inteiro (num bloco de Conditioning não há)
+            acts.update({"O": lambda: self._edit_goal("wgoal"), "N": self._edit_notes,
+                         "T": self._edit_tags, "W": self._coach})
+        return bk.handle(self, "blocks", symbol, modifiers, acts)
+
     def on_key(self, symbol: int, modifiers: int) -> bool:
+        if self._shortcut(symbol, modifiers):
+            return True
         if self._field("text:") is None:
             if symbol in (key.LEFT, key.RIGHT) and self._field("num:") is None and \
                     self._field("cyc:") is None:

@@ -640,17 +640,22 @@ class TestLapSessionGui(tg.GuiCase):
         self.pick("Começar")
         scr = self.screen()
         self.assertIsInstance(scr, ss.LapSessionScreen)
+        # ronda 41: o ecrã da Conditioning com treino é o do desporto do bloco
+        from perennia.ui.conditioning_session import ConditioningSessionScreen
+        self.assertIsInstance(scr, ConditioningSessionScreen)
         # sem contagem (0 s) a sessão começa sozinha, com a 1.ª volta do plano
         self.assertTrue(scr.session.started)
         self.assertEqual(scr.session.current.kind, "treadmill")
         t0 = scr.session.t
-        self.select("Velocidade")
-        self.app._on_text("11,5")
+        self.app._on_text("11,5")                         # a velocidade: escreve e Enter
+        self.press(key.ENTER)
+        self.assertAlmostEqual(scr.session.current.speed_kmh, 11.5)
         for _ in range(60):
             self.app._tick(0.5)
         self.assertAlmostEqual(scr.session.t - t0, 30.0, delta=1)
-        self.select("Total no visor")
+        self.press(key.TAB, key.TAB)                      # → «Total no visor»
         self.app._on_text("0,48")
+        self.press(key.ENTER)
         self.assertAlmostEqual(scr.session.current.distance_km, 0.48)
         self.press(key.SPACE)                                   # volta seguinte do plano
         self.assertEqual(scr.session.current.kind, "strength")

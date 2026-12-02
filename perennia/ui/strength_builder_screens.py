@@ -528,9 +528,10 @@ class StrengthBuilder(Screen):
     # ---------------------------------------------------------------- ecrã
 
     def enter(self) -> None:
-        self.chrome.set("", "", tr(
-            "Setas · números · Enter abrir · M menu ⋮ · Alt+↑↓ bloco · Ctrl+S guardar",
-            "Arrows · digits · Enter open · M ⋮ menu · Alt+↑↓ block · Ctrl+S save"))
+        from perennia.ui import builder_keys as bk
+        self.chrome.set("", "", bk.footer("strength") + tr(
+            " · Setas · números · Enter abrir · M menu ⋮",
+            " · Arrows · digits · Enter open · M ⋮ menu"))
         self.chrome.agent_hint.text = ""
         self._set_buttons()
         self.list.y = -3000
@@ -1055,8 +1056,44 @@ class StrengthBuilder(Screen):
 
     # ---------------------------------------------------------------- teclado
 
+    def typing_now(self) -> bool:
+        return bool(self.focus and self.focus[0] in ("name", "instr", "notes", "start"))
+
+    def _focus_block(self) -> int | None:
+        f = self.focus
+        if f and len(f) > 1 and isinstance(f[1], int) and 0 <= f[1] < len(self.struct["blocks"]):
+            return f[1]
+        return (len(self.struct["blocks"]) - 1) if self.struct["blocks"] else None
+
+    def _shortcut(self, symbol: int, modifiers: int) -> bool:
+        """(Ronda 41) Shift + tecla: ver perennia.ui.builder_keys."""
+        from perennia.ui import builder_keys as bk
+        bi = self._focus_block()
+
+        def on_block(fn):
+            def go():
+                if bi is None:
+                    self.app.message(tr("Ainda não há blocos.", "No blocks yet."))
+                else:
+                    fn(bi)
+            return go
+
+        def remove(b_):
+            self.app.confirm(tr("Apagar este bloco?", "Delete this block?"),
+                             tr("Até guardares, sair sem guardar desfaz.",
+                                "Until you save, leaving without saving undoes it."),
+                             lambda: self._remove_block(b_), yes=tr("Apagar", "Delete"))
+        acts = {"A": self.add_block_menu, "E": on_block(self._add_to_block),
+                "D": on_block(self._dup_block), "X": on_block(remove), "T": self._tags_popup,
+                "G": self.save}
+        if self.cond_cb is None:
+            acts.update({"P": self._plan_menu, "C": self.start_session})
+        return bk.handle(self, "strength", symbol, modifiers, acts)
+
     def on_key(self, symbol: int, modifiers: int) -> bool:
         ctrl, alt = modifiers & key.MOD_CTRL, modifiers & key.MOD_ALT
+        if self._shortcut(symbol, modifiers):
+            return True
         if symbol == key.S and ctrl:
             self.save()
             return True

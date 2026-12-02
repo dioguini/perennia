@@ -705,7 +705,8 @@ class TestSmallThings(tg.GuiCase):
         self.assertIn("+ Novo treino", [i.label for i in hub.list.items])
         self.pick("Tempo 3×15")
         self.assertEqual([i.label for i in self.screen().list.items],
-                         ["Editar", "Planear", "Exportar", "Configurar sessão de treino"])
+                         ["Editar", "Duplicar", "Apagar", "Planear", "Exportar",
+                          "Configurar sessão de treino"])
 
 
 if __name__ == "__main__":

@@ -49,6 +49,10 @@ PRESET_ORDER = ("low", "medium", "high")
 WINDOW_SIZES = ((1280, 720), (1366, 768), (1600, 900), (1920, 1080),
                 (2560, 1440), (3840, 2160))
 MIN_SIZE = (1024, 640)
+# Backspace carregado (ronda 41): ao escrever, apaga seguido como num editor de texto (opções
+# `key_repeat_delay_ms` / `key_repeat_rate_ms`)
+KEY_REPEAT_DELAY_MS = 450
+KEY_REPEAT_RATE_MS = 35
 DEFAULT_SIZE = (1280, 760)
 
 
@@ -83,7 +87,8 @@ class Screen:
         w, h = app.window.width, app.window.height
         self.chrome = Chrome(app.window)
         self.back_button: BackButton | None = None
-        if not self.ROOT:
+        # (ronda 41) numa sessão de treino não há «Voltar»: sai-se com Terminar (F10) ou Pausa
+        if not self.ROOT and not self.IN_SESSION:
             self.back_button = BackButton(app.window)
             self.chrome.footer_x = 190
             self.chrome.layout()
@@ -102,6 +107,8 @@ class Screen:
         self.list.bar_right = w - 48          # botões de ação: em baixo, à direita
         self.list.top_y = h - 74              # Adicionar / filtros: em cima, à direita
         self.list.on_row = self.row_activate  # Enter/clique numa linha com lista pendente
+        # a mudança de página: à direita do «Voltar» (ou no canto, sem ele — nas sessões)
+        self.list.page_x = (40 + BackButton.W + 12) if self.back_button is not None else 40
         if self.AGENT:
             self.chrome.agent_hint.text = t("agent.hint")
         self.board_panel: BoardPanel | None = None
@@ -308,8 +315,11 @@ class Screen:
             lst.page_x = pop.x + (16 + BackButton.W + 12 if self.back_button is not None
                                   else 16)
         elif not getattr(self, "_pager_placed", False):
-            lst.page_x = (self.back_button.bg.x + BackButton.W + 12
-                          if self.back_button is not None else 40)
+            want = (self.back_button.bg.x + BackButton.W + 12
+                    if self.back_button is not None else 40)
+            if want != lst.page_x:
+                lst.page_x = want
+                lst._sync()                       # o ◀ ▶ vai já para o sítio certo
             self._pager_placed = True
         shift = lst.page_w
         old = getattr(self, "_pg_shift", 0)
@@ -321,7 +331,6 @@ class Screen:
             c._fit_footer()
 
     def draw(self) -> None:
-        self._sync_pager()
         self.chrome.set_footer_limit(self.list.buttons_left)
         if self._search_prepare() and self.MODAL:
             self.search_box.draw()          # a janela tem a sua pesquisa; a das tabs vai no topo
@@ -351,6 +360,13 @@ class Screen:
         return False
 
     # ------------------------------------------------------------- texto
+
+    TEXT_EDITOR = False   # uma janela que é só para escrever (notas, comentários…)
+
+    def typing_now(self) -> bool:
+        """Está-se a escrever (um campo de texto, a pesquisa)? Só aí o Backspace carregado
+        repete (noutros ecrãs o Backspace apaga linhas: um toque é um toque)."""
+        return bool(self.search_active or self.TEXT_EDITOR or self._text_field() is not None)
 
     def _text_field(self) -> str | None:
         item = self.list.selected
@@ -717,9 +733,13 @@ class SportHub(Screen):
         if self.bulk is None:
             extra = [self.new_workout_item()]
             if rows:
-                # um botão só: abre o modo «apagar em bulk» já com o treino escolhido marcado
-                # (para apagar um, é «Apagar 1»); Del apaga logo o escolhido
-                extra[:0] = [Item(tr("Apagar em bulk", "Bulk delete"), button=True,
+                # (ronda 41) o treino escolhido duplica-se e apaga-se logo daqui, sem abrir
+                # a ficha (que também tem os dois); «Apagar em bulk» para vários
+                extra[:0] = [Item(tr("Duplicar", "Duplicate"), button=True,
+                                  action=self.duplicate_selected, data="duplicate_one"),
+                             Item(tr("Apagar", "Delete"), button=True,
+                                  action=self.delete_selected, data="delete_one"),
+                             Item(tr("Apagar em bulk", "Bulk delete"), button=True,
                                   action=self.start_bulk, data="bulk")]
             return items + extra
         # modo bulk: cada treino tem uma caixa (Enter/clique marca), e os botões mudam
@@ -798,8 +818,37 @@ class SportHub(Screen):
                             "already done with them keep their copy.", m=more),
                          go, yes=tr("Apagar", "Delete"))
 
-    def delete_selected(self) -> None:
+    def _chosen_row(self):
+        """O treino escolhido na lista (um clique num botão não o perde)."""
         item = self.list.selected
+        if item is None or item.button:
+            item = self.list.last_row
+        return item
+
+    def duplicate_selected(self) -> None:
+        """Duplica o treino escolhido («<nome> (cópia)») e escolhe a cópia."""
+        item = self._chosen_row()
+        k = self.deletable(item) if item is not None else None
+        if k is None:
+            self.app.message(tr("Escolhe primeiro o treino a duplicar (↑↓ ou um clique).",
+                                "First pick the workout to duplicate (↑↓ or a click)."))
+            return
+        from perennia.core import workout_copy
+        new = workout_copy.duplicate(self.app.db, k[0], k[1])
+        if new is None:
+            self.app.message(tr("Este treino já não existe.", "This workout no longer exists."))
+            return
+        self.app.message(tr("Duplicado: «{n}»", "Duplicated: «{n}»",
+                            n=workout_copy.copy_name(item.label)))
+        self.enter()
+        for i, it in enumerate(self.list.items):          # a cópia fica escolhida
+            if self.deletable(it) == (k[0], new):
+                self.list.index = i
+                self.list._sync()
+                break
+
+    def delete_selected(self) -> None:
+        item = self._chosen_row()
         k = self.deletable(item) if item is not None else None
         if k is None:
             self.app.message(tr("Escolhe primeiro o treino a apagar (↑↓ ou um clique).",
@@ -833,6 +882,12 @@ class SportHub(Screen):
         if symbol == key.ESCAPE and self.bulk is not None:
             self.stop_bulk()
             return True
+        if symbol == key.D and self.bulk is None and \
+                self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] == "library" and \
+                item is not None and self.deletable(item) is not None and \
+                not self.search_active:
+            self.duplicate_selected()
+            return True
         return super().on_key(symbol, modifiers)
 
     def footer(self) -> str:
@@ -840,9 +895,9 @@ class SportHub(Screen):
             return tr("Enter/clique marca · «Marcar a página» · Apagar N · Esc cancelar",
                       "Enter/click selects · 'Select the page' · Delete N · Esc cancel")
         if self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] == "library":
-            return tr("Tab separador · ↑↓ mover · Enter abre a ficha do treino · Del apagar · "
-                      "Esc voltar", "Tab next tab · ↑↓ move · Enter opens the workout page · "
-                      "Del delete · Esc back")
+            return tr("Tab separador · ↑↓ mover · Enter abre a ficha do treino · D duplicar · "
+                      "Del apagar · Esc voltar", "Tab next tab · ↑↓ move · Enter opens the "
+                      "workout page · D duplicate · Del delete · Esc back")
         return tr("Tab separador · ↑↓ mover · Enter escolher · Esc voltar",
                   "Tab next tab · ↑↓ move · Enter choose · Esc back")
 
@@ -1401,55 +1456,10 @@ class LeaderboardScreen(Screen):
 
 
 class FontOptions:
-    """A linha «Tamanho da letra» das configurações de sessão, com pré-visualização imediata.
-
-    Escolher na lista grava a opção `ui_font_pct` e põe a escala já em vigor: a pré-visualização
-    (quatro valores de exemplo) refaz-se logo e a sessão que se vai começar nasce com a letra
-    nova. Os outros ecrãs já abertos usam-na quando forem reabertos (ou em Definições → Ecrã e
-    idioma, que os refaz)."""
-
-    def font_items(self) -> list[Item]:
-        o = opt_mod.BY_KEY["ui_font_pct"]
-        vals = list(range(int(o.lo), int(o.hi) + 1, int(o.step)))
-        cur = int(opt_mod.get(self.app.db, "ui_font_pct"))
-        return [Item(tr("Tamanho da letra", "Font size"), value=f"{cur} %",
-                     detail=tr("Enter abre a lista · ←/→ muda · vê-se já em baixo; fica gravado",
-                               "Enter opens the list · ←/→ changes · shown below at once; "
-                               "it is saved"),
-                     data="font",
-                     dropdown=Dropdown([f"{v} %" for v in vals],
-                                       vals.index(cur) if cur in vals else vals.index(100),
-                                       lambda k, vs=vals: self.set_font(vs[k])))]
-
-    def font_key(self, symbol: int, item) -> bool:
-        """←/→ na linha do tamanho da letra."""
-        if item is None or item.data != "font" or symbol not in (key.LEFT, key.RIGHT):
-            return False
-        o = opt_mod.BY_KEY["ui_font_pct"]
-        cur = int(opt_mod.get(self.app.db, "ui_font_pct"))
-        self.set_font(int(opt_mod.stepped(o, cur, 1 if symbol == key.RIGHT else -1)))
-        return True
-
-    def set_font(self, pct: int) -> None:
-        from perennia.gfx import compat
-        self.app.db.set("ui_font_pct", int(pct))
-        compat.FONT_PCT = int(opt_mod.get(self.app.db, "ui_font_pct"))
-        prev = getattr(self, "_font_preview", None)
-        if prev is not None:
-            prev.rebuild()
-        self.enter()
-
-    def font_draw(self) -> None:
-        """A pré-visualização, no canto de baixo à esquerda da janela."""
-        from perennia.ui.widgets import FontPreview
-        if getattr(self, "_font_preview", None) is None:
-            self._font_preview = FontPreview()
-        p = getattr(self, "popup", None)
-        if p is not None:
-            self._font_preview.layout(p.x + 28, p.y + 48, min(p.w * 0.52, 520), 56.0)
-        else:                                # ecrã inteiro: em baixo à esquerda
-            self._font_preview.layout(48, 72, 520, 56.0)
-        self._font_preview.draw()
+    """(Ronda 41) O tamanho da letra saiu das configurações de sessão — e a pré-visualização
+    com potência, FC… que aparecia no canto de baixo à esquerda. Muda-se em qualquer ecrã, também
+    durante a sessão: o botão «Aa» no topo ou Ctrl + / Ctrl − (ver App.set_font_pct). A classe
+    fica para as configurações que a herdam."""
 
 
 class AutoLapOptions(FontOptions):
@@ -1589,7 +1599,6 @@ class StartOptions(AutoLapOptions, Screen):
                               detail=tr("←/→ ±0,5 · na sessão: + / −", "←/→ ±0.5 · in session: + / −"),
                               data="speed"))
         items += self.autolap_items()
-        items += self.font_items()
         for ln in self.lines:
             items.append(Item(ln, enabled=False))
         self.chrome.set(self.title_text, tr("Prepara a sessão", "Get the session ready"),
@@ -1605,16 +1614,10 @@ class StartOptions(AutoLapOptions, Screen):
         self.options["pool_m"] = opts[(i + step) % len(opts)]
         self.enter()
 
-    def draw(self) -> None:
-        super().draw()
-        self.font_draw()
-
     def on_key(self, symbol: int, modifiers: int) -> bool:
         if self.autolap_key(symbol):
             return True
         item = self.list.selected
-        if self.font_key(symbol, item):
-            return True
         if item is not None and symbol in (key.LEFT, key.RIGHT):
             step = 1 if symbol == key.RIGHT else -1
             if item.data == "pool":
@@ -5013,6 +5016,7 @@ class App:
         self._hover_still = 0.0
         self.window.push_handlers(
             on_draw=self._on_draw, on_key_press=self._on_key_press,
+            on_key_release=self._on_key_release, on_deactivate=self._on_deactivate,
             on_text=self._on_text,
             on_mouse_press=self._on_mouse_press, on_mouse_drag=self._on_mouse_drag,
             on_mouse_motion=self._on_mouse_motion,
@@ -5411,8 +5415,45 @@ class App:
         self.topbar.set_texts(tr("Dispositivos", "Devices"), tr("Definições", "Settings"),
                               tr("Desligar", "Power off"),
                               tr("Backups e Sincronização", "Backups and Sync"),
-                              tr("Glossário", "Glossary"))
+                              tr("Glossário", "Glossary"), self.font_text())
         self.refresh_task_chip()
+
+    # ------------------------------------------------ tamanho da letra (ronda 41)
+
+    def font_text(self) -> str:
+        return f"Aa {int(opt_mod.get(self.db, 'ui_font_pct'))} %"
+
+    def set_font_pct(self, pct: int) -> None:
+        """Muda o tamanho da letra **já**, em todos os ecrãs abertos (também numa sessão):
+        grava a opção `ui_font_pct`, aplica a escala às etiquetas vivas e volta a arrumar."""
+        from perennia.gfx import compat
+        o = opt_mod.BY_KEY["ui_font_pct"]
+        pct = int(opt_mod.coerce(o, pct))
+        self.db.set("ui_font_pct", pct)
+        compat.FONT_PCT = pct
+        compat.rescale_live()
+        self._topbar_texts()
+        try:
+            self._on_resize(self.window.width, self.window.height)
+        except Exception:
+            pass
+        self.message(tr("Letra a {p} %", "Font at {p} %", p=pct))
+
+    def step_font(self, steps: int) -> None:
+        o = opt_mod.BY_KEY["ui_font_pct"]
+        cur = int(opt_mod.get(self.db, "ui_font_pct"))
+        self.set_font_pct(int(opt_mod.stepped(o, cur, steps)))
+
+    def open_font(self) -> None:
+        """«Aa»: a lista dos tamanhos (também a meio de uma sessão: a sessão continua por baixo)."""
+        from perennia.ui.pickers import ChoicePopup
+        o = opt_mod.BY_KEY["ui_font_pct"]
+        vals = list(range(int(o.lo), int(o.hi) + 1, int(o.step)))
+        cur = int(opt_mod.get(self.db, "ui_font_pct"))
+        self.push(ChoicePopup(self, tr("Tamanho da letra", "Font size"),
+                              [f"{v} %" for v in vals],
+                              vals.index(cur) if cur in vals else vals.index(100),
+                              lambda k: self.set_font_pct(vals[k])))
 
     # ------------------------------------------------ trabalhos em segundo plano
 
@@ -5777,6 +5818,7 @@ class App:
 
     def _tick(self, dt: float) -> None:
         self._hover_still += dt
+        self._repeat_keys(dt)
         self.poll_task()
         if self.auto_running and self._auto_result is not None:
             self._collect_auto_connect()
@@ -5817,6 +5859,12 @@ class App:
         self.window.clear()
         if screen is None:
             return
+        for scr in self.stack[-2:]:            # a mudança de página e o rodapé (ronda 39/41),
+            try:                                # também nos ecrãs que se desenham à sua maneira
+                if getattr(scr, "list", None) is not None:
+                    scr._sync_pager()
+            except Exception:
+                pass
         if screen.MODAL:
             below = self._below_modal()
             opaque = screen.OPAQUE or any(m.OPAQUE for m in self.stack if m.MODAL)
@@ -5863,7 +5911,56 @@ class App:
         if self._fps is not None:
             self._fps.draw()
 
+    # ---- Backspace carregado: repete enquanto se escreve (ronda 41)
+
+    _bs_hold: dict | None = None
+    _typed_on = None                  # o ecrã onde se escreveu a última letra
+
+    def _is_typing(self, screen) -> bool:
+        if screen is None or screen.IN_SESSION and not screen.MODAL:
+            return False
+        try:
+            if screen.typing_now():
+                return True
+        except Exception:
+            pass
+        return self._typed_on is screen   # escreveu-se aqui há pouco (editores à medida)
+
+    def _on_key_release(self, symbol: int, modifiers: int) -> bool:
+        if symbol == key.BACKSPACE:
+            self._bs_hold = None
+        return False
+
+    def _on_deactivate(self) -> None:
+        self._bs_hold = None               # a janela perdeu o foco: a tecla já não está carregada
+
+    def _repeat_keys(self, dt: float) -> None:
+        h = self._bs_hold
+        if h is None:
+            return
+        if h["screen"] is not self.current:
+            self._bs_hold = None
+            return
+        h["t"] += dt * 1000.0
+        rate = max(5.0, float(KEY_REPEAT_RATE_MS))
+        n = 0
+        while h["t"] >= h["next"] and n < 20:       # nunca mais do que 20 de uma vez
+            h["next"] += rate
+            n += 1
+            self._dispatch_key(key.BACKSPACE, h["mods"])
+
     def _on_key_press(self, symbol: int, modifiers: int) -> bool:
+        screen = self.current
+        if symbol == key.BACKSPACE:
+            self._bs_hold = ({"t": 0.0, "next": float(KEY_REPEAT_DELAY_MS), "screen": screen,
+                              "mods": modifiers} if self._is_typing(screen) else None)
+        else:
+            self._bs_hold = None
+            if symbol in (key.UP, key.DOWN, key.TAB, key.ENTER, key.RETURN, key.ESCAPE):
+                self._typed_on = None                # saiu do campo
+        return self._dispatch_key(symbol, modifiers)
+
+    def _dispatch_key(self, symbol: int, modifiers: int) -> bool:
         screen = self.current
         if screen is not None and getattr(screen, "capturing", None):
             # Definições → Atalhos: a tecla seguinte é o atalho novo
@@ -5891,6 +5988,17 @@ class App:
             return True
         if symbol == key.Q and modifiers & key.MOD_CTRL:
             self.ask_quit()
+            return True
+        # Ctrl + / Ctrl − / Ctrl 0: o tamanho da letra, em qualquer ecrã (também na sessão)
+        if modifiers & key.MOD_CTRL and symbol in (key.PLUS, key.EQUAL, key.NUM_ADD):
+            self.step_font(1)
+            return True
+        if modifiers & key.MOD_CTRL and symbol in (key.MINUS, key.NUM_SUBTRACT):
+            self.step_font(-1)
+            return True
+        if modifiers & key.MOD_CTRL and symbol in (getattr(key, "_0", -10),
+                                                   getattr(key, "NUM_0", -11)):
+            self.set_font_pct(100)
             return True
         screen = self.current
         if symbol == key.S and modifiers & key.MOD_CTRL and screen is not None:
@@ -5933,7 +6041,10 @@ class App:
             screen.search_text(text)
             return True
         if screen is not None:
-            return bool(screen.on_text(text))
+            used = bool(screen.on_text(text))
+            if used and any(c.isprintable() for c in text):
+                self._typed_on = screen          # para o Backspace carregado (ronda 41)
+            return used
         return False
 
     # Os botões laterais do rato (a pyglet chama-lhes MOUSE4 «recuar» e MOUSE5 «avançar»; se a
@@ -5973,6 +6084,10 @@ class App:
                 self.go_back()
             return
         which = self.topbar.hit(x, y)
+        if which == "font":
+            if not (self.current is not None and self.current.counting):
+                self.open_font()
+            return
         if which == "glossary":
             self.open_glossary()
             return

@@ -47,6 +47,18 @@ def sport_name(sport: str) -> str:
             "rest": tr("Descanso", "Rest")}.get(sport, sport)
 
 
+REST_COLOR = (190, 196, 206)
+
+
+def block_color(sport: str) -> tuple[int, int, int]:
+    """(Ronda 41) A cor de um bloco: a do desporto no calendário (opções calendar_color_*;
+    a passadeira é corrida), cinzento claro para o descanso — a mesma em todo o lado."""
+    if sport == "rest":
+        return REST_COLOR
+    from .calendar_view import sport_color
+    return sport_color(sport)
+
+
 def control_name(control: str) -> str:
     return "ERG" if control == "erg" else tr("Manual", "Manual")
 
