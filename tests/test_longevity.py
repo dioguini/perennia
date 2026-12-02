@@ -634,9 +634,10 @@ class TestLapSessionGui(tg.GuiCase):
         plan.enter()
         self.assertEqual([i["kind"] for i in cnd.to_items(self.app.db, plan.blocks)],
                          ["treadmill", "strength", "rest"])
-        self.pick("Começar")                                   # → opções (auto lap)
+        self.pick("Começar")                    # → o popup (ronda 42): aparelhos e auto lap
         opts = self.screen()
-        self.assertEqual(opts.list.items[1].value, "uma por bloco")  # plano: volta por bloco
+        self.assertEqual(opts.list.items[1].value, "a cada bloco")   # bloqueado: um por bloco
+        self.assertFalse(opts.list.items[1].enabled)
         self.pick("Começar")
         scr = self.screen()
         self.assertIsInstance(scr, ss.LapSessionScreen)

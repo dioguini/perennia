@@ -160,7 +160,9 @@ class TestConditioningEdit(tg.GuiCase):
         self.assertIsInstance(scr, ConditioningBuilder)               # já não começa logo
         self.assertEqual(scr.pid, p["id"])
         labels = [i.label for i in scr.list.items]
-        self.assertIn("▶ Começar", labels)
+        # ronda 42: a editar, sem «Começar» nem «Apagar» (estão na ficha)
+        self.assertNotIn("▶ Começar", labels)
+        self.assertNotIn("Apagar", labels)
         # editar um bloco: o botão em baixo à esquerda e a tecla E
         scr._select(0)
         self.assertIn("edit", [k for k, _t, _i, on in scr.actions._items if on])

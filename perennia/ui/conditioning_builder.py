@@ -257,15 +257,16 @@ class ConditioningBuilder(EditScreen):
                                        "botão «Adicionar bloco» está em baixo, à esquerda",
                                        "cycling, treadmill, rowing, gym or rest · the 'Add "
                                        "block' button is at the bottom left")))
-        rows += [Item(tr("▶ Começar", "▶ Start"), button=True, action=self._start)]
+        # (ronda 42) a editar um treino não há «Começar» nem «Apagar» (estão na ficha); só o
+        # treino montado na hora («Montar um treino e começar») começa daqui
+        if self.draft and not self.pid:
+            rows += [Item(tr("▶ Começar", "▶ Start"), button=True, action=self._start)]
         if not self.draft or self.pid:
             rows.append(Item(tr("Guardar", "Save") + (" •" if self.has_unsaved() else ""),
                              button=True, primary=True, action=self._save))
         else:
             rows.append(Item(tr("Guardar na lista", "Save to the list"), button=True,
                              primary=True, action=self._save))
-        if self.pid:
-            rows.append(Item(tr("Apagar", "Delete"), button=True, action=self._delete))
         by = cnd.total_by_sport(db, self.blocks, getattr(self, "_ctx_cache", None))
         sub = " · ".join(f"{cnd.sport_name(s)} {hms(v)}" for s, v in by.items())
         self.chrome.set(tr("Treino de Conditioning", "Conditioning workout"),
@@ -447,9 +448,9 @@ class ConditioningBuilder(EditScreen):
         if not self.blocks:
             self.app.message(tr("Junta pelo menos um bloco.", "Add at least one block."))
             return
-        from perennia.ui.gym_screens import start_laps
-        start_laps(self.app, "conditioning", cnd.to_items(self.app.db, self.blocks),
-                   replace=True, plan_id=self.pid)
+        from perennia.ui.gym_screens import ConditioningSessionSetup
+        self.app.push(ConditioningSessionSetup(self.app, cnd.to_items(self.app.db, self.blocks),
+                                               self.pid, self.name))
 
     def _delete(self) -> None:
         def gone() -> None:
@@ -490,7 +491,8 @@ class ConditioningBuilder(EditScreen):
         if bk.handle(self, "conditioning", symbol, modifiers, {
                 "A": self._add, "E": lambda: self.block_action("edit"),
                 "D": self._duplicate, "X": self._remove, "N": self._edit_notes,
-                "T": self._edit_tags, "G": self._save, "C": self._start}):
+                "T": self._edit_tags, "G": self._save,
+                **({"C": self._start} if self.draft and not self.pid else {})}):
             return True
         i = self._row_block()
         if i is not None:

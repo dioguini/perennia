@@ -1747,6 +1747,7 @@ class RideScreen(Screen):
         a = self.app
         points = self._points()
         self.engine = self.build_engine(sensors=a.hub, trainer=a.hub)
+        self.engine.manual = self.is_manual()
         self.hud = Hud(a.window, a.db, self.engine.athlete)
         if self.workout_id and not self.ftp_protocol:
             try:                                   # objetivo de cada bloco, no plano
@@ -1882,10 +1883,10 @@ class RideScreen(Screen):
             self._ask_finish()
             return True
         if symbol in (key.PLUS, key.EQUAL, key.NUM_ADD, key.UP):
-            self.engine.adjust_resistance(+1)
+            self._resistance(+1)
             return True
         if symbol in (key.MINUS, key.NUM_SUBTRACT, key.DOWN):
-            self.engine.adjust_resistance(-1)
+            self._resistance(-1)
             return True
         if symbol == key.ESCAPE:
             # Esc não termina: pausa e abre o popup «PAUSA» (Retomar ou Terminar). Só o botão
@@ -1893,6 +1894,29 @@ class RideScreen(Screen):
             self._pause_with_popup()
             return True
         return True                              # a sessão não navega menus
+
+    def is_manual(self) -> bool:
+        """(Ronda 42) A sessão é manual — és tu que mudas a resistência no rolo — quando não é
+        ERG e o treino é «Manual», ou quando o rolo não aceita comandos. Aí o − + do topo
+        regista o nível do rolo, em vez de mudar a sensação do declive."""
+        if self.erg or self.ftp_protocol:
+            return False
+        if self.workout_id:
+            try:
+                from perennia.core import workout_meta as wm
+                if (wm.get(self.app.db, "cycling", self.workout_id).get("control")
+                        or "erg") == "manual":
+                    return True
+            except Exception:
+                pass
+        return not getattr(self.app.hub, "can_control", False)
+
+    def _resistance(self, step: int) -> None:
+        e = self.engine
+        if getattr(e, "manual", False):
+            e.adjust_manual_level(step)
+        else:
+            e.adjust_resistance(step)
 
     def _skip_block(self) -> None:
         if self.hud is None or self.engine is None:
@@ -1925,7 +1949,7 @@ class RideScreen(Screen):
         if self.hud is not None and self.engine is not None:
             step = self.hud.resistance_hit(x, y)
             if step:
-                self.engine.adjust_resistance(step)
+                self._resistance(step)
                 return True
         if self.hud is not None and self.hud.pause_button_hit(x, y):
             self._toggle_pause()
@@ -3225,9 +3249,10 @@ class SettingsScreen(Screen):
                           data="theme"),
             "font": Item(tr("Tamanho da letra", "Font size"), value=f"{self._font_pct()} %",
                          detail=tr("←/→ vê-se logo · Enter abre a lista · 100 % é o de origem; "
-                                   "nas sessões também se muda ao configurá-las",
+                                   "em qualquer ecrã (também na sessão): «Aa» no topo ou Ctrl +/−",
                                    "←/→ shows it now · Enter opens the list · 100 % is the "
-                                   "default; also changeable when setting up a session"),
+                                   "default; on any screen (also in a session): «Aa» at the top "
+                                   "or Ctrl +/−"),
                          data="font"),
             "layouts": Item(tr("Ecrã da sessão, por desporto", "Session screen, per sport"),
                             detail=tr("Enter abre · um separador por desporto; arrasta as métricas",
@@ -5362,7 +5387,8 @@ class App:
                                   if title.font_size < 30 else 0) + 40
             left = min(left, w * 0.55)
             bar.show(self._message, left, w - 48.0 - (190.0 if screen is not None
-                                                      and screen.AGENT else 0.0))
+                                                      and screen.AGENT else 0.0),
+                     max_lines=1 if screen is not None and screen.IN_SESSION else None)
             bar.draw()
         else:
             bar.active = False
@@ -6023,13 +6049,21 @@ class App:
             if symbol == key.ESCAPE:
                 screen.start_cd = None
                 screen.cancel_countdown()
-            elif symbol == key.SPACE and screen.KEY_SCOPE in keymap.SESSION_SCOPES:
-                screen.start_cd = None        # «Começar sem contagem» (atalho de todos os desportos)
-                screen.countdown_done()
+            elif symbol in (key.SPACE, key.ENTER, key.RETURN):
+                self.skip_countdown()         # «Começar já» (Espaço ou Enter, em todos os desportos)
             return True                       # durante a contagem nada mais conta
         if screen is not None:
             return bool(screen.on_key(symbol, modifiers))
         return False
+
+    def skip_countdown(self) -> bool:
+        """(Ronda 42) Saltar a espera antes da sessão (os 15 s): começa já."""
+        screen = self.current
+        if screen is None or not screen.counting:
+            return False
+        screen.start_cd = None
+        screen.countdown_done()
+        return True
 
     def _on_text(self, text: str) -> bool:
         screen = self.current
@@ -6115,6 +6149,12 @@ class App:
             return
         screen = self.current
         if screen is not None and screen.counting:
+            hit = screen.start_cd.hit(x, y) if screen.start_cd is not None else None
+            if hit == "skip":
+                self.skip_countdown()
+            elif hit == "cancel":
+                screen.start_cd = None
+                screen.cancel_countdown()
             return
         if screen is not None:
             screen.on_mouse(x, y)

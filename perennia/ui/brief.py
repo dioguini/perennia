@@ -491,10 +491,8 @@ class BriefScreen(Screen):
                          tr(*DELETE_SUB), gone, yes=tr("Apagar", "Delete"))
 
     def sport_title(self) -> str:
-        if self.SPORT == "gym":
+        if self.SPORT in ("gym", "conditioning"):     # (ronda 42) a Conditioning é do ginásio
             return tr("Ginásio", "Gym")
-        if self.SPORT == "conditioning":
-            return tr("Treino de Conditioning", "Conditioning workout")
         return sp.name(self.SPORT)
 
     def plan(self) -> None:
@@ -588,10 +586,12 @@ class ConditioningBrief(BriefScreen):
         self.app.push(ConditioningBuilder(self.app, self.wid))
 
     def start(self) -> None:
+        """«Configurar sessão de treino»: o popup, como nas outras modalidades (aparelhos e o
+        auto lap, bloqueado: uma volta por bloco)."""
         from perennia.core import laps_session as ls
-        from perennia.ui.gym_screens import start_laps
+        from perennia.ui.gym_screens import ConditioningSessionSetup
         p = ls.plan(self.app.db, self.wid)
         if p is None:
             self.app.message(tr("Este treino já não existe.", "This workout no longer exists."))
             return
-        start_laps(self.app, "conditioning", p["items"], plan_id=self.wid)
+        self.app.push(ConditioningSessionSetup(self.app, p["items"], self.wid, p["name"]))

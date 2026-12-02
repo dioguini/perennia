@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1628 testes
+python -m unittest discover -s tests -t .       # 1634 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -58,6 +58,11 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   segue um .gpx) e etiquetas livres: escolhe-se uma das que existem ou **cria-se uma nova**.
   Os botões de todas as sessões são os mesmos (− + Pausa Terminar) e **todo o botão tem um
   ícone ao lado da etiqueta — o mesmo para a mesma ação**.
+- **Ronda 42** — **Conditioning**: ficha com o título «Ginásio», edição sem Começar/Apagar,
+  **Configurar sessão** num popup (aparelhos e auto lap bloqueado); na sessão, Pausa/Terminar em
+  cima à direita, **Saltar bloco** (exercício ou passo seguinte) e **Saltar bloco completo**, a
+  barra do tempo a encolher e os seletores −/+. **Sessões manuais**: corrida com − velocidade + e
+  − inclinação + no topo; ciclismo com o **nível do rolo** registado. **Começar já** na contagem.
 - **Ronda 41** — **Backspace carregado** apaga seguido. **Letra** fora da configuração da
   sessão e dentro dela (botão **Aa** no topo, Ctrl +/−). **Legenda** das cores no calendário do
   ecrã inicial. **Duplicar e Apagar** na Lista de treinos e na ficha. Ginásio: a modalidade só
@@ -662,7 +667,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1628 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1634 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

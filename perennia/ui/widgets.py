@@ -158,6 +158,8 @@ class Item:
     indent: int = 0               # recuo do rótulo (níveis): filhos de um título de secção
     dropdown: object = None       # uma lista de escolha (ver `Dropdown`): Enter/clique abre-a
     tip: str = ""                 # o texto que aparece ao passar o rato por cima (ver Tooltip)
+    icon: str = ""                # (ronda 42) o ícone do botão, se não for o do texto
+    compact: bool = False         # botão estreito (só o texto e o ícone): os indicadores −/+
 
     def __post_init__(self):
         if self.top:
@@ -201,6 +203,15 @@ TOP_BUTTON_H = 30
 
 
 ICON_W = 18                    # o ícone de um botão e o espaço até à etiqueta (8)
+
+
+def item_button_width(item) -> float:
+    """A largura do botão de um Item: a de sempre ou, num indicador compacto, a justa."""
+    if getattr(item, "compact", False):
+        from perennia.gfx import icons
+        label = icons.button_text(item.label)
+        return text_px(label, 13, bold=True) + 24 + ICON_W + 8 if label else 46.0
+    return button_width(item.label)
 
 
 def button_width(text: str) -> float:
@@ -623,7 +634,7 @@ class ListView:
         self._button_rects = []
         right = self.bar_right if self.bar_right is not None else self.x + self.width
         places = []
-        widths = [button_width(self.items[i].label) for i in bottom]
+        widths = [item_button_width(self.items[i]) for i in bottom]
         # (ronda 39) não passam por cima do «Voltar» nem da mudança de página: se não cabem,
         # encolhem todos por igual e a etiqueta fica com «…»
         left = self.page_x + (self.page_w if self.pages > 1 else 0)
@@ -631,7 +642,7 @@ class ListView:
         room = right - left - gaps
         if widths and sum(widths) > room > 0:
             k = room / sum(widths)
-            widths = [max(56.0, w * k) for w in widths]
+            widths = [min(w, max(56.0, w * k)) for w in widths]   # nunca alarga um botão
         x = right - (sum(widths) + gaps)
         for i, bw in zip(bottom, widths):
             places.append((i, x, bw, self.bar_y, BUTTON_H))
@@ -665,7 +676,7 @@ class ListView:
             from perennia.gfx import icons
             text = icons.button_text(item.label)
             lab.font_size = 13 if bh >= BUTTON_H else 11
-            if text and button_width(item.label) > bw + 0.5:       # encolhido: cabe com «…»
+            if text and item_button_width(item) > bw + 0.5:        # encolhido: cabe com «…»
                 text = fit_text(text, max(20.0, bw - 36 - ICON_W - 8), lab.font_size,
                                 bold=True)
             lab.text = text
@@ -677,7 +688,7 @@ class ListView:
             size = ICON_W if bh >= BUTTON_H else 14
             content = size + (8 + text_px(text, lab.font_size, bold=True) if text else 0)
             start = x + (bw - content) / 2
-            name = icons.button_icon(item.label)
+            name = item.icon or icons.button_icon(item.label)
             if lab._icon_name != name:
                 if lab._icon is not None:
                     try:
@@ -1911,14 +1922,18 @@ class MessageBar:
                       for _ in range(3)]
         self.active = False
 
-    def show(self, text: str, left: float, right: float) -> None:
-        """Mostra `text` entre `left` e `right` (o espaço que o título deixa)."""
+    def show(self, text: str, left: float, right: float, max_lines: int | None = None) -> None:
+        """Mostra `text` entre `left` e `right` (o espaço que o título deixa). `max_lines=1`
+        (nas sessões, ronda 42): uma linha só, para não descer até aos botões do topo."""
         if not text:
             self.active = False
             return
         h = self.window.height
         room = max(160.0, right - left - 2 * self.PAD - 4)
-        lines = wrap_lines(text, room, self.SIZE, True, len(self.lines))
+        if max_lines == 1:
+            lines = [fit_text(text, room, self.SIZE, bold=True)]
+        else:
+            lines = wrap_lines(text, room, self.SIZE, True, max_lines or len(self.lines))
         wid = max(text_px(ln, self.SIZE, True) for ln in lines) + 2 * self.PAD
         bh = len(lines) * self.LINE_H + 12
         cx = (left + right) / 2
@@ -2004,13 +2019,14 @@ class BlockBar:
     def hide(self) -> None:
         self.track.opacity = self.fill.opacity = self.rim.opacity = 0
 
-    def set(self, done: float, base=None) -> str:
-        """Põe a barra a `done` (0–1) do bloco e devolve a fase de cor."""
+    def set(self, done: float, base=None, remaining: bool = False) -> str:
+        """Põe a barra a `done` (0–1) do bloco e devolve a fase de cor. `remaining=True`: a
+        barra mostra o que **falta** (vai encolhendo até ao fim do bloco)."""
         done = max(0.0, min(1.0, done))
         self.stage = self._bb.stage(1.0 - done, self.cfg)
         self.track.opacity = 255
         self.fill.opacity = 255
-        self.fill.width = max(1.0, self.width * done)
+        self.fill.width = max(1.0, self.width * ((1.0 - done) if remaining else done))
         self.fill.color = self._bb.color(self.stage, base or self.normal)
         self.rim.opacity = 255 if self.stage == self._bb.BLACK else 0
         return self.stage
@@ -2823,6 +2839,24 @@ class StartCountdown:
                               anchor_y="center", batch=b)
         self.hint = make_label("", font_size=11, color=DIM, anchor_x="center",
                                anchor_y="center", batch=b)
+        # (ronda 42) saltar a espera: «Começar já» (ou Espaço / Enter) e «Cancelar» (Esc)
+        self._btns: list[tuple[str, object, object, object]] = []
+        for kind, primary in (("cancel", False), ("skip", True)):
+            edge = pyglet.shapes.Rectangle(0, 0, 10, 10, color=BORDER, batch=b)
+            bg = pyglet.shapes.Rectangle(0, 0, 10, 10, color=ACCENT[:3] if primary else PANEL,
+                                         batch=b)
+            lab = make_label("", font_size=13, bold=True,
+                             color=ACCENT_TEXT if primary else TEXT, anchor_x="center",
+                             anchor_y="center", batch=b)
+            self._btns.append((kind, edge, bg, lab))
+        self._rects: list[tuple[str, float, float, float, float]] = []
+
+    def hit(self, mx: float, my: float) -> str | None:
+        """«skip» (Começar já), «cancel» ou None."""
+        for kind, x, y, w, h in self._rects:
+            if x <= mx <= x + w and y <= my <= y + h:
+                return kind
+        return None
 
     @classmethod
     def for_app(cls, app) -> "StartCountdown":
@@ -2848,16 +2882,28 @@ class StartCountdown:
             return
         from perennia.core.i18n import tr
         w, h = self.window.width, self.window.height
-        bw, bh = 420, 260
+        bw, bh = 460, 300
         x, y = (w - bw) / 2, (h - bh) / 2
         self.shade.x, self.shade.y, self.shade.width, self.shade.height = x, y, bw, bh
         self.edge.x, self.edge.y, self.edge.width = x, y + bh - 3, bw
         self.cap.text = tr("A sessão começa em", "The session starts in")
         self.cap.x, self.cap.y = w / 2, y + bh - 36
         self.num.text = self.text()
-        self.num.x, self.num.y = w / 2, y + bh / 2 - 6
-        self.hint.text = tr("prepara-te · Esc cancela", "get ready · Esc cancels")
-        self.hint.x, self.hint.y = w / 2, y + 24
+        self.num.x, self.num.y = w / 2, y + bh / 2 + 14
+        self.hint.text = tr("prepara-te · Espaço ou Enter começa já · Esc cancela",
+                            "get ready · Space or Enter starts now · Esc cancels")
+        self.hint.x, self.hint.y = w / 2, y + 78
+        texts = {"cancel": tr("Cancelar", "Cancel"), "skip": tr("Começar já", "Start now")}
+        bwid = (bw - 48 - 12) / 2
+        self._rects = []
+        for k, (kind, edge, bg, lab) in enumerate(self._btns):
+            bx = x + 24 + k * (bwid + 12)
+            by = y + 18
+            edge.x, edge.y, edge.width, edge.height = bx - 1, by - 1, bwid + 2, BUTTON_H + 2
+            bg.x, bg.y, bg.width, bg.height = bx, by, bwid, BUTTON_H
+            lab.text = fit_text(texts[kind], bwid - 16, 13, bold=True)
+            lab.x, lab.y = bx + bwid / 2, by + BUTTON_H / 2
+            self._rects.append((kind, bx, by, bwid, BUTTON_H))
         self.batch.draw()
 
 
