@@ -34,7 +34,8 @@ from perennia.core.units import hms
 from perennia.gfx import theme as _theme
 from perennia.gfx.compat import label as make_label
 from perennia.ui.sport_screens import LapSessionScreen
-from perennia.ui.widgets import fit_text, text_px
+from perennia.ui.widgets import (BUTTON_Y, BlockBar, Item, fit_text, item_button_width,
+                                 text_px)
 
 # os campos que se escrevem em cada tipo de volta (Tab passa ao seguinte; número + Enter grava)
 FIELDS = {"treadmill": (("speed_kmh", "Velocidade (km/h)", "Speed (km/h)"),
@@ -50,6 +51,7 @@ MAX_BLOCKS = 40
 MAX_TILES = 8
 MAX_EX_ROWS = 12
 STRIP_H = 50
+BTN_ROW = 150               # a linha dos botões (em cima, à direita): h − 150, por baixo do subtítulo
 FADED = 85                   # a opacidade dos blocos que não estão a decorrer
 DONE = 60
 
@@ -142,7 +144,15 @@ class ConditioningSessionScreen(LapSessionScreen):
                          make_label("", font_size=13, color=txt, anchor_x="right",
                                     anchor_y="center", batch=b))
                         for _ in range(MAX_EX_ROWS)]
-        self.field_label = make_label("", font_size=11, color=dim, anchor_y="top", batch=b)
+        # (ronda 42) a barra do tempo do passo (ou do bloco), a encolher até ao fim, como na
+        # sessão de corrida e de ciclismo, com o tempo que falta ao lado
+        from perennia.core import block_bar as _bb
+        self.tbar = BlockBar(batch=b, height=10)
+        self.tbar.cfg = _bb.Config.from_db(app.db)
+        self.tbar_label = make_label("", font_size=12, bold=True, color=txt, anchor_x="right",
+                                     anchor_y="bottom", batch=b)
+        self._btn_key = None
+        self._pager_placed = True            # a linha dos botões usa a margem toda (ver abaixo)
         self.typed = ""                        # o número que se está a escrever
         self.field_i = 0                       # o campo (de FIELDS) onde vai o número
         self._spans_cache: list[float] | None = None
@@ -196,11 +206,92 @@ class ConditioningSessionScreen(LapSessionScreen):
         self.list.y = -3000
         self._place()
 
+    # ---- (ronda 42) os botões, em cima à direita, como nas sessões dos outros desportos
+
+    def steppers(self) -> list[tuple[str, str, str]]:
+        """[(valor, campo, ícone)] dos seletores −/+ da volta em curso: passadeira —
+        velocidade e inclinação; remo e ciclismo manual — resistência (nível)."""
+        lap = self.session.current
+        if lap is None:
+            return []
+        if lap.kind == "treadmill":
+            inc = lap.incline_pct or 0.0
+            return [(_kmh(lap.speed_kmh), "speed_kmh", "speed"),
+                    (f"{inc:.1f} %".replace(".", ","), "incline_pct", "grade")]
+        lp = self.session._lap_plan or {}
+        if lap.kind == "rowing" or (lap.kind == "bike" and lp.get("control") != "erg"):
+            return [(tr("nível {v}", "level {v}", v=lap.resistance or "—"), "resistance",
+                     "zones")]
+        return []
+
+    def session_buttons(self) -> list[Item]:
+        s = self.session
+        items: list[Item] = []
+        for text, field, icon in self.steppers():
+            items += [Item("−", button=True, action=lambda f=field: self._step(f, -1)),
+                      Item(text, button=True, enabled=False, data="value", icon=icon,
+                           compact=True),
+                      Item("+", button=True, action=lambda f=field: self._step(f, 1))]
+        if s.gym_q:
+            items.append(Item(tr("Lap", "Lap"), button=True, action=self._lap,
+                              data="lap"))
+        items += [Item(tr("Saltar bloco", "Skip block"), button=True, action=self._skip_part,
+                       enabled=s.can_skip_part(), data="skip_part"),
+                  Item(tr("Saltar bloco completo", "Skip whole block"), button=True,
+                       action=self._skip_whole, data="skip_whole",
+                       enabled=s._lap_plan is not None or bool(s.gym_q)),
+                  Item(tr("Retomar", "Resume") if s.paused else tr("Pausa", "Pause"),
+                       button=True, action=self._flow_toggle_pause),
+                  Item(tr("Terminar", "Finish"), button=True, danger=True,
+                       action=self.ask_finish)]
+        return items
+
+    def place_session_buttons(self) -> None:
+        """Em cima, à direita (a linha por baixo do subtítulo), o Terminar a vermelho — como
+        nos outros desportos. Numa janela estreita demais, descem para a barra de baixo."""
+        w, h = self.app.window.width, self.app.window.height
+        lst = self.list
+        btns = [i for i in lst.items if i.button]
+        total = sum(item_button_width(i) for i in btns) + 10 * max(0, len(btns) - 1)
+        if btns and (w - 24) - total >= 12:       # a linha é só deles: podem ir até à beira
+            lst.bar_right, lst.bar_y = w - 24, h - BTN_ROW
+            lst.page_x = 12
+        else:
+            lst.bar_right, lst.bar_y = w - 48, BUTTON_Y
+        lst._sync_buttons()
+
+    def _refresh_buttons(self, force: bool = False) -> None:
+        items = self.session_buttons() if not self.confirming else []
+        key_ = tuple((i.label, i.enabled) for i in items)
+        if key_ == self._btn_key and not force:
+            return
+        self._btn_key = key_
+        self.list.set_items(items, keep_index=False)
+        self.place_session_buttons()
+
+    def _step(self, field: str, step: int) -> None:
+        self.session.adjust(field, step)
+        self._refresh_buttons()
+        self._place()
+
+    def _lap(self) -> None:
+        self.session.toggle()
+        self.enter()
+
+    def _skip_part(self) -> None:
+        if self.session.skip_part():
+            self.app.message(tr("Parte do bloco saltada", "Part of the block skipped"))
+        self.enter()
+
+    def _skip_whole(self) -> None:
+        if self.session.skip_whole_block():
+            self.app.message(tr("Bloco saltado", "Block skipped"))
+        self.enter()
+
     def enter(self) -> None:
         super().enter()
-        # só os botões (Pausa, Terminar): as linhas da lista de voltas não se usam aqui (e
-        # assim não há páginas por baixo do rodapé)
-        self.list.set_items([i for i in self.list.items if i.button], keep_index=True)
+        # os botões da sessão (as linhas da lista de voltas não se usam aqui)
+        self._refresh_buttons(force=True)
         self.list.y = -3000
         by = cnd.total_by_sport(self.app.db, self.blocks)
         self.chrome.set(tr("Treino de Conditioning", "Conditioning workout"),
@@ -209,27 +300,16 @@ class ConditioningSessionScreen(LapSessionScreen):
         self._place()
 
     def footer(self) -> str:
-        return tr("Espaço/L seguinte (série, descanso, bloco) · número + Enter grava o campo "
-                  "(Tab muda) · ←/→ e [ ] ajustam · N saltar bloco · P pausa · F10 terminar",
-                  "Space/L next (set, rest, block) · number + Enter saves the field (Tab "
-                  "changes) · ←/→ and [ ] adjust · N skip block · P pause · F10 finish")
+        return tr("Espaço/L seguinte (série, descanso, bloco) · ←/→ e [ ] os seletores · "
+                  "S saltar bloco · N saltar bloco completo · P pausa · F10 terminar",
+                  "Space/L next (set, rest, block) · ←/→ and [ ] the selectors · S skip "
+                  "block · N skip whole block · P pause · F10 finish")
 
     # ---- escrever os números da volta (velocidade, total no visor, repetições…)
 
     def fields(self) -> tuple:
         lap = self.session.editable()
         return FIELDS.get(lap.kind, ()) if lap is not None else ()
-
-    def field_text(self) -> str:
-        fs = self.fields()
-        if not fs:
-            return ""
-        name, pt, en = fs[self.field_i % len(fs)]
-        lap = self.session.editable()
-        cur = getattr(lap, name, None) if lap is not None else None
-        shown = self.typed + "▏" if self.typed else (f"{cur:g}" if cur is not None else "—")
-        return tr("{f}: {v}  ·  escreve e Enter · Tab muda de campo",
-                  "{f}: {v}  ·  type and Enter · Tab changes field", f=tr(pt, en), v=shown)
 
     def on_text(self, text: str) -> bool:
         if self.confirming or self.pause_popup:
@@ -257,7 +337,7 @@ class ConditioningSessionScreen(LapSessionScreen):
     def _place(self) -> None:
         w, h = self.app.window.width, self.app.window.height
         x0, x1 = 48.0, float(w - 48)
-        top = h - 112
+        top = h - BTN_ROW - 14            # a faixa por baixo da linha dos botões
         self._strip(x0, x1, top - STRIP_H, STRIP_H)
         y = top - STRIP_H - 14
         i = self.block_index()
@@ -273,11 +353,8 @@ class ConditioningSessionScreen(LapSessionScreen):
                      b=self.block_name(nxt), t=hms(self.spans()[nxt])) if nxt < n
                   else tr("Próximo bloco: — (é o último)", "Next block: — (it is the last)"))]
         for k, lab in enumerate(self.info):
-            room = (x1 - x0) * (0.44 if k == 1 else 1.0)     # ao lado: o campo a escrever
-            lab.text = fit_text(lines[k], room, lab.font_size, bold=k < 2)
+            lab.text = fit_text(lines[k], x1 - x0, lab.font_size, bold=k < 2)
             lab.x, lab.y = x0, y - k * 24
-        self.field_label.text = fit_text(self.field_text(), x1 - x0, 11)
-        self.field_label.x, self.field_label.y = x0 + (x1 - x0) * 0.45, y - 24
         body_top = y - 3 * 24 - 10
         sport = self.sport_of(i)
         cur = self.session.current
@@ -403,9 +480,25 @@ class ConditioningSessionScreen(LapSessionScreen):
         else:
             cells += [(tr("Tempo total", "Total time"), hms(s.t))]
         y = self._tiles(x0, x1, top, cells)
-        # o passo em curso (à esquerda) e a caixa do aparelho (à direita)
+        # a barra do tempo: o passo em curso (ou, sem passos, o bloco), a encolher
         steps = self.plan_steps()
         cur_step = s.current_step() if steps else None
+        if cur_step is not None and cur_step[1].get("seconds"):
+            dur = float(cur_step[1]["seconds"])
+            left_s = cur_step[2]
+        elif span and i is not None:
+            dur, left_s = span, max(0.0, span - el)
+        else:
+            dur = left_s = 0.0
+        if dur > 0:
+            self.tbar.place(x0, y - 22, x1 - x0 - 110)
+            self.tbar.set(1.0 - left_s / dur, remaining=True)
+            self.tbar_label.text = hms(left_s)
+            self.tbar_label.x, self.tbar_label.y = x1, y - 24
+            y -= 30
+        else:
+            self.tbar.hide()
+            self.tbar_label.text = ""
         n = len(self.blocks)
         nxt_i = (i + 1) if i is not None else s.plan_idx
         nxt_name = self.block_name(nxt_i) if nxt_i < n else tr("fim do treino",
@@ -478,6 +571,8 @@ class ConditioningSessionScreen(LapSessionScreen):
 
     def _body_gym(self, x0, x1, top) -> None:
         self._hide_steps()
+        self.tbar.hide()
+        self.tbar_label.text = ""
         s = self.session
         g = s.gym_set or {}
         cur = s.current
@@ -553,6 +648,7 @@ class ConditioningSessionScreen(LapSessionScreen):
     def update(self, dt: float) -> None:
         super().update(dt)
         self.list.y = -3000
+        self._refresh_buttons()            # mudou o bloco, o passo ou a pausa: os botões também
         self._place()
 
     def on_key(self, symbol: int, modifiers: int) -> bool:
@@ -570,9 +666,15 @@ class ConditioningSessionScreen(LapSessionScreen):
                 len(self.fields())
             self._place()
             return True
-        if symbol in (key.SPACE, key.L, key.N):
+        if symbol in (key.SPACE, key.L, key.N, key.S):
             self.typed = ""                      # mudou de volta: o campo volta ao primeiro
             self.field_i = 0
+        if symbol == key.S and self._field("text:") is None:
+            self._skip_part()                    # «Saltar bloco»: a parte seguinte do bloco
+            return True
+        if symbol == key.N:
+            self._skip_whole()                   # «Saltar bloco completo»
+            return True
         s = self.session
         lap = s.editable()
         if lap is not None and symbol in (key.LEFT, key.RIGHT, key.BRACKETLEFT,

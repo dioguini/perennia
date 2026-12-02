@@ -732,6 +732,65 @@ class LapSession:
             return self._start_gym_set()
         return self._start_gym_set()
 
+    # ---- (ronda 42) saltar uma parte do bloco, ou o bloco inteiro
+
+    def _next_exercise_pos(self) -> int | None:
+        """A primeira série do exercício seguinte, no bloco de ginásio em curso."""
+        if not self.gym_q:
+            return None
+        cur = self.gym_q[min(self.gym_pos, len(self.gym_q) - 1)]["exercise_id"]
+        for j in range(self.gym_pos + 1, len(self.gym_q)):
+            if self.gym_q[j]["exercise_id"] != cur:
+                return j
+        return None
+
+    def can_skip_part(self) -> bool:
+        """O bloco em curso está dividido (exercícios do ginásio, passos com tempo) e ainda há
+        uma parte a seguir?"""
+        if self.gym_q:
+            return self._next_exercise_pos() is not None
+        cur = self.current_step()
+        if cur is None:
+            return False
+        steps = [x for x in ((self._lap_plan or {}).get("steps") or []) if x.get("seconds")]
+        return cur[0] + 1 < len(steps)
+
+    def skip_part(self) -> bool:
+        """«Saltar bloco»: passa à parte seguinte do bloco — o exercício seguinte (ginásio) ou
+        o passo seguinte (ciclismo, passadeira, remo). False se não há."""
+        if self.gym_q:
+            j = self._next_exercise_pos()
+            if j is None:
+                return False
+            self.gym_pos = j
+            self._start_gym_set()
+            self.events.append(("part_skipped", {}))
+            self.checkpoint()
+            return True
+        if not self.can_skip_part():
+            return False
+        _i, _step, left = self.current_step()
+        self._block_t0 -= max(0.0, left)          # o tempo do bloco passa ao passo seguinte
+        self._erg_step = None
+        self.events.append(("part_skipped", {}))
+        return True
+
+    def skip_whole_block(self) -> bool:
+        """«Saltar bloco completo»: o bloco do treino em curso acaba já; começa o seguinte (ou,
+        no último, o plano fica cumprido)."""
+        if self._lap_plan is None and not self.gym_q:
+            return False
+        self.gym_q, self.gym_pos, self.gym_rest = [], 0, False
+        if self.next_planned is not None:
+            self.start_planned()
+        else:
+            self.close_lap()
+            self._lap_plan = None
+            self.events.append(("plan_done", {}))
+        self.events.append(("block_skipped", {}))
+        self.checkpoint()
+        return True
+
     def start_planned(self) -> LapEntry | None:
         it = self.next_planned
         if it is None:

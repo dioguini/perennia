@@ -76,6 +76,16 @@ class FinishFlow:
     def _flow_has_adjust(self) -> bool:
         return True
 
+    def _flow_steppers(self) -> list[tuple]:
+        """(Ronda 42) Os seletores de uma sessão manual, em cima à direita: [(valor, ícone,
+        −, +)] — ex.: a velocidade e a inclinação da passadeira. Com eles, o [−][+] simples não
+        aparece. Por omissão, nenhum."""
+        return []
+
+    def _flow_top_min_x(self) -> float:
+        """Até onde os botões de cima podem ir para a esquerda (sem tapar o relógio)."""
+        return self.app.window.width / 2 + 115 + 12
+
     def _flow_toggle_pause(self) -> None:
         """Pausa/Retomar (botão, P ou o atalho): a pausa à mão abre o popup «PAUSA»."""
         if self._flow_paused():
@@ -86,7 +96,13 @@ class FinishFlow:
     def session_buttons(self) -> list[Item]:
         paused = self._flow_paused()
         items: list[Item] = []
-        if self._flow_has_adjust():
+        steppers = self._flow_steppers()
+        for value, icon, minus, plus in steppers:          # − valor + (ronda 42)
+            items += [Item("−", button=True, action=minus),
+                      Item(value, button=True, enabled=False, icon=icon, compact=True,
+                           data="value"),
+                      Item("+", button=True, action=plus)]
+        if not steppers and self._flow_has_adjust():
             items += [Item("−", button=True, action=lambda: self._flow_adjust(-1)),
                       Item("+", button=True, action=lambda: self._flow_adjust(1))]
         items += [Item(tr("Retomar", "Resume") if paused else tr("Pausa", "Pause"), button=True,
@@ -99,14 +115,14 @@ class FinishFlow:
         """Os botões da sessão ficam **em cima, à direita**, ao lado do relógio (o Terminar a
         vermelho, como no ciclismo). Se a janela for estreita demais para os pôr à direita do
         relógio, descem para a barra de baixo."""
-        from perennia.ui.widgets import BUTTON_Y, button_width
+        from perennia.ui.widgets import BUTTON_Y, item_button_width
         w, h = self.app.window.width, self.app.window.height
         lst = self.list
-        labels = [i.label for i in lst.items if i.button]
-        total = sum(button_width(x) for x in labels) + 10 * max(0, len(labels) - 1)
+        btns = [i for i in lst.items if i.button]
+        total = sum(item_button_width(i) for i in btns) + 10 * max(0, len(btns) - 1)
         right = w - 36
-        clock_right = w / 2 + 115 + 12
-        if labels and right - total >= clock_right:
+        clock_right = self._flow_top_min_x()
+        if btns and right - total >= clock_right:
             lst.bar_right, lst.bar_y = right, h - 108
         else:
             lst.bar_right, lst.bar_y = w - 48, BUTTON_Y
@@ -114,7 +130,8 @@ class FinishFlow:
 
     def refresh_buttons(self, force: bool = False) -> None:
         """Põe os botões na lista (escondida); refaz-se só quando muda a pausa."""
-        sig = (self._flow_paused(), self.confirming, self._flow_has_adjust())
+        sig = (self._flow_paused(), self.confirming, self._flow_has_adjust(),
+               tuple(v for v, *_x in self._flow_steppers()))
         if sig == self._btn_sig and not force:
             return
         self._btn_sig = sig

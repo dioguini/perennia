@@ -1114,9 +1114,14 @@ class Hud:
         self._loops_label.text = f"{t('metric.loops')}: {loops}" if loops else ""
 
         erg = workout and getattr(engine.workout, "erg_enabled", False)
-        pct = getattr(state, "intensity", 1.0) if erg else getattr(state, "difficulty", 1.0)
-        self._res_label.text = t("res.intensity" if erg else "res.feel",
-                                 pct=f"{pct * 100:.0f}")
+        if getattr(engine, "manual", False) and not erg:
+            # (ronda 42) treino manual: o − + diz à Perennia o nível que puseste no rolo
+            lv = getattr(state, "manual_level", None)
+            self._res_label.text = t("res.level", n=lv if lv is not None else "—")
+        else:
+            pct = getattr(state, "intensity", 1.0) if erg else getattr(state, "difficulty", 1.0)
+            self._res_label.text = t("res.intensity" if erg else "res.feel",
+                                     pct=f"{pct * 100:.0f}")
 
         self._update_boxes(state)
         self._update_gauges(state)

@@ -217,6 +217,49 @@ class GymSessionSetup(PopupMixin, FontOptions, Screen):
         (a.replace if isinstance(a.current, BriefScreen) else a.push)(scr)
 
 
+class ConditioningSessionSetup(PopupMixin, Screen):
+    """(Ronda 42) «Configurar sessão de treino» de um treino de Conditioning — o mesmo popup das
+    outras modalidades: os aparelhos e o auto lap, bloqueado (uma volta por bloco do treino).
+    Começar abre o ecrã da sessão de Conditioning."""
+
+    W, H = 760, 460
+    SEARCH = False
+    AGENT = False
+
+    def __init__(self, app, items: list[dict], plan_id: str | None, name: str = ""):
+        super().__init__(app)
+        self.items, self.plan_id, self.name = list(items or []), plan_id, name
+        self.back_button = None
+        self._init_popup()
+
+    def enter(self) -> None:
+        a = self.app
+        rows = [Item(tr("Aparelhos", "Devices"), value=a.device_summary(),
+                     detail=tr("Enter abre o emparelhamento (banda de FC, rolo, remo…)",
+                               "Enter opens pairing (HR strap, trainer, rower…)"),
+                     action=a.open_devices, data="devices"),
+                Item(tr("Auto lap", "Auto lap"), value=tr("a cada bloco", "every block"),
+                     detail=tr("o auto lap é feito a cada bloco do treino e não se pode mudar",
+                               "auto lap is made at every block of the workout and cannot be "
+                               "changed"), enabled=False),
+                Item(tr("Cancelar", "Cancel"), button=True, action=a.pop),
+                Item(tr("Começar", "Start"), button=True, primary=True, action=self._start)]
+        self.chrome.set(tr("Configurar sessão de treino", "Set up the training session"),
+                        self.name or tr("Treino de Conditioning", "Conditioning workout"), "")
+        self.list.set_items(rows, keep_index=True)
+
+    def _start(self) -> None:
+        from perennia.ui.conditioning_session import ConditioningSessionScreen
+        a = self.app
+        if not self.items:
+            a.message(tr("O treino não tem blocos.", "The workout has no blocks."))
+            return
+        scr = ConditioningSessionScreen(a, "conditioning", plan=self.items,
+                                        plan_id=self.plan_id)
+        a.pop()                                  # o popup
+        a.replace(scr)                           # a ficha (ou o construtor) dá lugar à sessão
+
+
 class ModalityScreen(Screen):
     """Uma modalidade: treino livre, surpresa, os seus treinos, exercícios."""
 

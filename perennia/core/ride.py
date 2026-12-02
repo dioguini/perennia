@@ -101,6 +101,7 @@ class Event:
 @dataclass
 class RideState:
     """Tudo o que o HUD e o registo de métricas precisam de ver."""
+    manual_level: int | None = None   # (ronda 42) o nível do rolo num treino manual
     t_s: float = 0.0
     dist_m: float = 0.0          # distância total da sessão
     pos_m: float = 0.0           # posição na rota (dá a volta ao chegar ao fim)
@@ -1316,6 +1317,39 @@ class RideEngine:
 
     DIFFICULTY_STEP = 0.1
     INTENSITY_STEP = 0.05
+
+    # ---- (ronda 42) treino manual: o nível que puseste no rolo, à mão
+
+    manual = False                 # sessão manual (a Perennia não comanda o rolo)
+    manual_level: int | None = None
+
+    def adjust_manual_level(self, steps: int) -> int:
+        """± no nível de resistência do rolo (treino manual): diz à Perennia o que mudaste no
+        rolo. Fica no estado (o HUD mostra-o) e, num treino, ao lado do plano do bloco (como no
+        remo). Devolve o nível."""
+        from . import workout_meta as wm
+        cfg = wm.levels(self.db)
+        n = max(2, int(cfg.get("n") or 10))
+        cur = self.manual_level
+        planned = None
+        found = self.workout.step_at(self._t) if self.workout is not None else None
+        if found is not None:
+            idx, step, progress = found
+            w = step.watts(progress, self.athlete.ftp_w)
+            if w and self.athlete.ftp_w:
+                planned = wm.level_of(w / self.athlete.ftp_w * 100.0, self.athlete.ftp_w, cfg)
+        if cur is None:
+            cur = planned or max(1, n // 2)
+        level = max(1, min(n, int(cur) + int(steps)))
+        self.manual_level = level
+        self.state.manual_level = level
+        if found is not None:
+            from . import block_log
+            block_log.safely(block_log.record_change, self.db, "cycling", self.ride_id, idx,
+                             "resistance", float(planned) if planned else None, float(level),
+                             self._t)
+        self._emit("resistance", mode="manual", value=level)
+        return level
 
     def adjust_resistance(self, steps: int) -> str:
         """+/− a meio da sessão. Em ERG muda a intensidade do treino (±5 %);

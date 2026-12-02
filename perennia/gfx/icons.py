@@ -75,6 +75,9 @@ _BUTTON_RULES = (
     (r"^terminar|^parar|^finish|^stop", "ui_stop"),
     (r"^comecar|^iniciar|^retomar|^continuar|^start|^resume", "ui_play"),
     (r"^voltar|^back|^colheitas", "back"),
+    # (ronda 42) os indicadores dos seletores manuais, entre o − e o +
+    (r"^vel\.|^velocidade|^speed", "speed"), (r"^incl\.|^inclinacao|^incline", "grade"),
+    (r"^res\.|^resistencia|^resistance|^nivel|^level", "zones"),
     (r"^ok$|^sim\b|^yes\b|^aplicar|^converter|^escolher|^aceitar|^confirmar|^repor|"
      r"^substituir|^juntar|^fazer upload", "ui_check"),
 )

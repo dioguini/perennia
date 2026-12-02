@@ -2639,6 +2639,56 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 42: sessão de Conditioning como as outras, seletores manuais, «Começar já»
+
+**Treino de Conditioning — a ficha e a edição.**
+- Na Lista de treinos do ginásio, a ficha de um treino de Conditioning tem o título
+  **«Ginásio»**, como os outros treinos.
+- A **editar** um treino de Conditioning (Editar, na ficha) já não há **Começar** nem **Apagar**
+  (estão na ficha). Só o treino montado na hora («Montar um treino e começar») tem «Começar».
+- **Configurar sessão de treino** abre o **popup**, como nas outras modalidades: **Aparelhos**
+  (Enter abre o emparelhamento) e **Auto lap** bloqueado («a cada bloco»); **Começar** abre a
+  sessão.
+
+**Sessão de Conditioning.**
+- **Pausa** e **Terminar** em cima, à direita (o Terminar a vermelho), como nas sessões dos outros
+  desportos, na linha por baixo do subtítulo; a faixa dos blocos fica logo a seguir.
+- **Saltar bloco** — passa à **parte seguinte** do bloco em curso: o exercício seguinte num bloco
+  de ginásio (ex.: 6 exercícios, estás no 2.º → passa ao 3.º) ou o passo seguinte num bloco por
+  tempo (corrida, ciclismo, remo). Só está ligado quando o bloco está dividido e ainda há uma
+  parte a seguir. Tecla **S**.
+- **Saltar bloco completo** — passa ao **bloco seguinte do treino** de Conditioning (no último,
+  o treino fica cumprido). Tecla **N**.
+- Num bloco por tempo, a **barra do tempo** do passo (ou do bloco) **vai encolhendo** até ao fim,
+  com as cores de aviso (amarelo, vermelho, preto) e o tempo que falta ao lado — como nas sessões
+  de corrida e ciclismo.
+- Saiu o texto «Velocidade (km/h) … Enter · Tab muda de campo». No lugar, **seletores** em cima, à
+  direita: **− velocidade +** e **− inclinação +** na passadeira, **− nível +** no remo e no
+  ciclismo manual (ERG não tem: é a Perennia que manda). Os mesmos com ←/→ e [ ]. No ginásio há
+  o botão **Lap** (acaba a série / o descanso, como o Espaço).
+
+**Sessões manuais: os seletores no topo.**
+- **Corrida** (livre ou com treino, quando a passadeira não é comandada pela Perennia): em cima, à
+  direita, **− velocidade +** e **− inclinação +**, ao lado de Pausa e Terminar — para dizer à
+  Perennia o que mudaste na passadeira. Com a passadeira comandada (ERG) não aparecem.
+- **Ciclismo manual** (um treino «Manual», ou um rolo que não aceita comandos): o − + do topo passa
+  a ser **«Resistência: nível N»** — diz à Perennia o nível que puseste no rolo (de 1 ao número de
+  níveis de Definições → «Rolo sem ERG»). Num treino, cada mudança fica registada ao lado do plano
+  do bloco (como a resistência do remo). Em ERG continua a ser a intensidade; num passeio com rolo
+  inteligente, a sensação do declive.
+
+**Saltar os 15 s antes da sessão.** A janela da contagem tem **Começar já** (ou Espaço / Enter) e
+**Cancelar** (ou Esc), em todos os desportos. O tempo da contagem continua a ser a opção
+`session_countdown_s` (0 = começa logo).
+
+**Outras correções:** a mensagem do topo, numa sessão, fica numa linha (não desce para cima dos
+botões); os botões que não cabem encolhem sem nunca alargar os pequenos (− +); o texto das
+Definições sobre o tamanho da letra diz onde se muda agora («Aa» no topo, Ctrl +/−).
+
+**Base de dados:** nada a fazer. Não há tabelas, colunas nem opções novas: as mudanças de nível do
+rolo ficam no registo de alterações dos blocos que já existia, e as séries do ginásio da
+Conditioning nas voltas (`strength_laps`).
+
 ### Ronda 41: Backspace carregado, letra na sessão, Conditioning por desporto, atalhos Shift
 
 **Escrever: Backspace carregado apaga seguido.** Em qualquer campo de texto (nomes, notas,
@@ -5042,7 +5092,11 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37, revista na 39, 40 e 41)
+### Segurança (revisão da ronda 37, revista na 39, 40, 41 e 42)
+
+Ronda 42: revisto o código novo (o popup da Conditioning, os saltos de bloco, os seletores, o nível
+do rolo, a contagem). Nada de palavras-passe, ficheiros ou comandos externos novos; as escritas na
+base usam parâmetros. `.claude/`, `data/` e `.env*` continuam no `.gitignore`.
 
 Ronda 41: revisto o código novo (duplicar e apagar treinos, a sessão de Conditioning, os atalhos,
 a letra). As cópias e os apagamentos usam consultas com parâmetros; os nomes das tabelas vêm de
@@ -5131,7 +5185,12 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1628 testes a passar).
+**Verificado com testes automáticos nesta versão** (1634 testes a passar).
+
+*Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
+título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,
+Saltar bloco e Saltar bloco completo (passos e exercícios), a barra do tempo, os seletores da
+corrida manual e o nível do rolo, e o «Começar já» da contagem (clique e Enter).
 
 *Novidades da ronda 41 (13 testes novos em `tests/test_round41.py`):* o Backspace carregado, a
 letra fora da configuração e dentro da sessão, a legenda do ecrã inicial, duplicar (com os

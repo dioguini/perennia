@@ -863,6 +863,23 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
         e = self.engine
         return not (e.sport == "running" and e.workout is None)
 
+    def _flow_steppers(self) -> list[tuple]:
+        """(Ronda 42) Numa corrida manual (livre ou com treino) — a passadeira não é comandada
+        pela Perennia —, em cima à direita: − velocidade + e − inclinação +, para dizer à
+        Perennia o que mudaste na passadeira."""
+        e = self.engine
+        if e.sport != "running" or e.speed_locked:
+            return []
+        sp_ = f"{e.speed_kmh:.1f} km/h".replace(".", ",")
+        inc = f"{e.incline_pct:.1f} %".replace(".", ",")
+        return [(sp_, "speed", lambda: self._flow_adjust(-1), lambda: self._flow_adjust(1)),
+                (inc, "grade", lambda: self._incline_step(-1), lambda: self._incline_step(1))]
+
+    def _flow_top_min_x(self) -> float:
+        """Sem relógio ao centro: os botões podem ir até ao título."""
+        from perennia.ui.widgets import text_px
+        return 48 + text_px(self.chrome.title.text, self.chrome.title.font_size, True) + 24
+
     def _flow_adjust(self, step: int, mult: int = 1) -> None:
         e = self.engine
         if e.sport == "running":
