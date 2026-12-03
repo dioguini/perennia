@@ -1154,6 +1154,9 @@ class StrengthSessionScreen(FinishFlow, ArrangedPanels, EditScreen):
         nxt = s.item_idx if shown != s.item_idx else s.next_item()
         goal = self._exercise_goal(s.item_idx)
         lines = [tr("Objetivo: ", "Goal: ") + goal] if goal else []
+        bnote = self.block_note(s.item_idx)          # (ronda 43) as notas do bloco, do construtor
+        if bnote:
+            lines.insert(0, tr("Notas do bloco: ", "Block notes: ") + bnote)
         comps = s.complex_now(s.item_idx)
         if comps:                                    # um complexo: os exercícios que o compõem
             lines.insert(0, tr("Complexo: ", "Complex: ") + comps)
@@ -1215,6 +1218,15 @@ class StrengthSessionScreen(FinishFlow, ArrangedPanels, EditScreen):
             else:
                 val.color = TEXT
 
+    def block_note(self, idx: int) -> str:
+        """(Ronda 43) As notas que escreveste para o bloco deste exercício no construtor (o
+        «⋮ → Notas» do bloco). Vazio se não há."""
+        notes = getattr(self, "_block_notes", None)
+        if notes is None:
+            notes = self._block_notes = block_notes(self.app.db,
+                                                    getattr(self.session, "workout_id", None))
+        return notes[idx] if 0 <= idx < len(notes) else ""
+
     def _exercise_goal(self, idx: int) -> str:
         """O objetivo do exercício em curso (escrito no plano, ou a nota)."""
         if getattr(self, "_gym_brief", None) is None:
@@ -1238,6 +1250,22 @@ class StrengthSessionScreen(FinishFlow, ArrangedPanels, EditScreen):
         self.batch.draw()
         self.notice.draw()                    # a contagem ao centro (se a métrica não está no ecrã)
         self.draw_finish()
+
+
+def block_notes(db, wid: str | None) -> list[str]:
+    """As notas do bloco de cada exercício (pela ordem da lista simples do treino)."""
+    if not wid:
+        return []
+    try:
+        from perennia.core import strength_builder as sb
+        got = sb.stored(db, wid)
+    except Exception:
+        return []
+    out: list[str] = []
+    for b in (got or {}).get("blocks") or []:
+        note = " ".join(str(b.get("notes") or "").split())
+        out += [note] * len(b.get("exercises") or [])
+    return out
 
 
 class FreeSetPopup(EditPopup):
@@ -2746,9 +2774,18 @@ class ChallengeMenu(Screen):
                  detail=t("game.adaptive.desc"),
                  action=lambda: a.push(GameSetup(a, "adaptive")), data="adaptive"),
         ]
-        for key_ in games_mod.GAMES[1:]:
+        from perennia.core import track_games as tg_
+        for key_ in games_mod.GAMES[1:]:                  # a Eliminação clássica fica aqui
             items.append(Item(t(f"game.{key_}"), detail=t(f"game.{key_}.desc"),
                               action=lambda k=key_: a.push(GameSetup(a, k)), data=key_))
+        # (ronda 43) a Pista (velódromo de 250 m) e os Crits
+        for head, keys in ((tr("Pista", "Track"), tg_.TRACK_GAMES),
+                           (tr("Crits", "Crits"), tg_.CRIT_GAMES)):
+            items.append(Item(head, header=True))
+            for key_ in keys:
+                items.append(Item(t(f"game.{key_}"), detail=t(f"game.{key_}.desc"),
+                                  action=lambda k=key_: a.push(GameSetup(a, k)), data=key_))
+        items.append(Item(tr("Outros", "Others"), header=True))
         from perennia.core import segment_pace as sp_mod
         for key_ in (sp_mod.PACE, sp_mod.KOM):            # Segment Pace e Segment KOM
             items.append(Item(t(f"game.{key_}"), detail=t(f"game.{key_}.desc"),

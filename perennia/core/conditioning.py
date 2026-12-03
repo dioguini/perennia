@@ -140,7 +140,19 @@ def steps(db, b: dict, cache: dict | None = None) -> list[dict]:
                                            and sport == "cycling") else None
             if x.cue:
                 text = f"{text} · {x.cue.split('  ·  ')[0]}" if text else x.cue
-            out.append({"seconds": float(secs), "text": text, "watts": watts})
+            step = {"seconds": float(secs), "text": text, "watts": watts}
+            if sport == "running":       # (ronda 43) a velocidade e a inclinação do bloco
+                ex = x.extra or {}
+                kmh = ex.get("speed_kmh")
+                if not kmh and ctx is not None and x.lo is not None:
+                    try:
+                        kmh = round(ctx.speed_mps(x.mid()) * 3.6, 1)
+                    except Exception:
+                        kmh = None
+                step["speed_kmh"] = float(kmh) if kmh else None
+                step["incline_pct"] = float(ex["incline_pct"]) \
+                    if ex.get("incline_pct") is not None else None
+            out.append(step)
     elif sport == "gym" and b.get("struct"):
         from . import strength_builder as sb
         for _lab, name, presc in sb.summary_lines(b["struct"]):

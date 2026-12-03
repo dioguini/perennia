@@ -474,7 +474,8 @@ class TestBuilderAndSessionWindow(tg.GuiCase):
         pop = self.screen()
         self.assertIsInstance(pop, ss.SessionModePopup)
         self.assertEqual([i.label for i in pop.list.items if not i.button],
-                         ["Livre", "Carregar treino", "Do computador", "Challenge", "Testes"])
+                         ["Livre", "Carregar treino", "Do computador", "Challenge", "Pista",
+                          "Testes"])                                  # Pista: ronda 43
         self.assertGreater(ss.SessionSetup.W, 820)
         self.pick("Testes")                                        # na mesma janela
         self.assertIs(self.screen(), pop)

@@ -602,7 +602,7 @@ Ciclismo: as voltas de cada sessão (manuais, por bloco ou automáticas).
 
 ## `metric_defs`
 
-As métricas do diário de saúde (nome, tipo, unidade, grupo, ativa).
+As métricas do diário de saúde (nome, tipo — número, sim/não, escolha, escolha múltipla… —, unidade, grupo, ativa; `choices` em JSON: a lista das opções, como os suplementos, que cresce com «+ Novo»).
 
 | coluna | tipo | o que é |
 |---|---|---|

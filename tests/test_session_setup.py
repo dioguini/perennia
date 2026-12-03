@@ -50,7 +50,7 @@ class TestStartChoice(tg.GuiCase):
         self.assertIsInstance(pop, ss.SessionModePopup)
         labels = [i.label for i in pop.list.items]
         self.assertEqual(labels, ["Livre", "Carregar treino", "Do computador", "Challenge",
-                                  "Testes", "Cancelar"])
+                                  "Pista", "Testes", "Cancelar"])      # Pista: ronda 43
         self.assertGreaterEqual(pop.popup.w, 900)               # a janela é maior
         self.pick("Carregar treino")                            # a lista abre na mesma janela
         self.assertIs(self.screen(), pop)

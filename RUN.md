@@ -2639,6 +2639,86 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 43: suplementação, Pista e Crits, notas do bloco, velocidades dos blocos
+
+**Saúde: a suplementação.** No Diário há duas perguntas novas (grupo da alimentação):
+- **«Tomei suplementação?»** (sim/não);
+- **«Suplementos tomados»** — só aparece quando respondes **sim**. Enter abre a lista com
+  caixas ☐ (Creatina, Proteína, Vitamina D, Ómega 3, Magnésio, Eletrólitos, Cafeína,
+  Multivitamínico, Ferro, Colagénio) e marcas os do dia. **+ Novo suplemento** junta um à lista
+  (fica para os dias seguintes) e vem já marcado. A lista é a das opções da pergunta: em Saúde →
+  Métricas também a podes editar.
+- É um tipo de pergunta novo, **escolha múltipla**, que podes usar nas tuas perguntas. No .csv
+  (exportar/importar) as escolhas vão separadas por `|` (ex.: `Creatina|Magnésio`).
+
+**Ciclismo: a Pista.** Em **Sessão de treino** há uma modalidade nova, **Pista** (velódromo de
+250 m), entre o Challenge e os Testes:
+- **Rolar no velódromo** — sessão livre numa pista plana de 250 m (rota gerada pela Perennia).
+- **Treinos de pista** — Sprints lançados, Perseguição 4 × 1 km, Omnium (resistência e
+  acelerações) e Quilómetro. São treinos normais da lista do ciclismo com a etiqueta `Track`:
+  qualquer treino teu com essa etiqueta também aparece aqui.
+- **Jogos de pista** — contra os bots, com aspiração (rodar na roda gasta menos) e sem rota:
+  - contra o tempo: **Sprint · 200 m lançados** (2,5 voltas de lançamento), **Quilómetro** e
+    **Perseguição 4 km** (partida parada; ganha o melhor tempo — na tabela, o menor é o melhor);
+  - em pelotão: **Scratch** (20 voltas), **Tempo race** (a partir da 5.ª volta, 1 ponto ao
+    primeiro de cada volta), **Corrida por pontos** (32 voltas, sprint a cada 8 com 5-3-2-1; o
+    último vale o dobro), **Eliminação de pista** (a cada duas voltas sai o último) e o
+    **Omnium** (Scratch, Tempo race, Eliminação e Corrida por pontos seguidas; cada prova dá
+    pontos pelo lugar, a corrida por pontos soma os seus).
+- **Crits** — **Crit**: circuito de 1 km com 4 curvas (trava-se para 32 km/h e sai-se a
+  sprintar; as mudanças de velocidade fazem a prova). **Crit Indoor**: um circuito de 1,2 km com
+  **rampas curtas e abruptas** (5–8 %): a mudança de velocidade vem da inclinação, e o rolo
+  sente-as (a rota é gerada e fica nas tuas Rotas).
+- Os jogos de Pista e os Crits também estão no **Challenge** do ciclismo, debaixo dos títulos
+  «Pista» e «Crits» (a Eliminação clássica continua no topo). Nas provas em pelotão e nos
+  Crits começam 5 bots.
+
+**Ginásio: as notas do bloco na sessão.** As notas que escreves para um bloco no construtor
+(⋮ → Notas) aparecem na sessão de treino enquanto fazes os exercícios desse bloco — «Notas do
+bloco: …», por cima do objetivo e do exercício seguinte. O mesmo nos blocos de ginásio da
+Conditioning (por baixo da linha da série).
+
+**Corrida: a velocidade e a inclinação vêm dos blocos.**
+- Num **treino** de corrida já não se pergunta a «Velocidade inicial da passadeira» (só na
+  sessão livre). A sessão começa com a velocidade do 1.º bloco e muda sozinha em cada bloco: a
+  que escreveste no construtor ou, sem ela, a do **ritmo alvo do bloco** (a meio do intervalo).
+- Num bloco de **passadeira da Conditioning** é igual: cada passo põe a velocidade e a
+  inclinação do passo quando começa. Podes sempre corrigir com os seletores − / + do topo.
+
+**Sessão de Conditioning.**
+- A linha por baixo do exercício — **SÉRIE 1/3 · 10 repetições · 0:16** — tem tudo o mesmo
+  tamanho, menor do que o nome do exercício. Com 1 é «1 repetição»; num complexo são **rondas**
+  («3 rondas»).
+- **Tempo total**, **Bloco** e **Próximo bloco**: os três com o mesmo tamanho e na cor do texto
+  (branco no tema escuro).
+- **Os quadrados de cada bloco são os do layout desse desporto** (Definições → Ecrã da sessão):
+  corrida, remo e ginásio mostram as métricas que escolheste, pela mesma ordem (até 8). Na
+  Conditioning, as métricas «da volta» são as do bloco (Tempo do bloco, Ritmo do bloco…).
+- A caixa do aparelho (ex.: «PASSADEIRA · 8,2 km/h · 0 % · → a seguir …») já não sobrepõe o
+  título ao valor. Numa janela estreita os botões ficam na linha de cima (a Pausa e o Terminar
+  só com o ícone) e o corpo nunca lhes passa por baixo; os valores dos seletores nunca ficam com
+  «…».
+
+**Opções novas** (Definições → Avançado → **Pista e Crits**), que antes eram valores fixos:
+`track_scratch_laps` (Scratch: voltas, 20), `track_tempo_laps` (Tempo race: voltas, 20),
+`track_points_laps` (Corrida por pontos: voltas, 32, de 8 em 8), `track_crit_laps` (Crit: voltas,
+20), `track_crit_corner_kmh` (Crit: velocidade nas curvas, 32 km/h) e `track_crit_indoor_laps`
+(Crit Indoor: voltas, 8). O Omnium mantém as distâncias das suas provas.
+
+**Outras correções:** os botões de uma barra que não cabe nunca saem pela esquerda do ecrã e os
+indicadores (valores dos seletores) não encolhem; o ecrã da Conditioning lê o layout uma vez (e
+de novo ao voltar das Definições), em vez de a cada desenho; os treinos de pista e as rotas
+geradas não se duplicam depois de um restauro.
+
+**Base de dados:** nada a fazer. Não há tabelas nem colunas novas. As duas perguntas da
+suplementação entram em `metric_defs` sozinhas da primeira vez que abres a Perennia (a lista de
+suplementos fica na coluna `choices`, em JSON, e os do dia em `daily_values.txt`); os treinos de
+pista entram em `workouts` (com a etiqueta em `workout_tags`) quando abres a Pista; as rotas do
+velódromo e do Crit Indoor em `routes` quando as usas. Marcas novas em `settings`:
+`health_supplements_seeded` (vai com a Saúde nos backups), `track_workouts_seeded` e
+`generated_routes`; as seis opções da Pista e dos Crits também ficam em `settings` (vão com as
+Definições nos backups).
+
 ### Ronda 42: sessão de Conditioning como as outras, seletores manuais, «Começar já»
 
 **Treino de Conditioning — a ficha e a edição.**
@@ -5092,7 +5172,13 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37, revista na 39, 40, 41 e 42)
+### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42 e 43)
+
+Ronda 43: revisto o código novo (a suplementação, a Pista e os Crits, as rotas geradas, as notas do
+bloco, as velocidades dos blocos). Os nomes novos de suplementos são limpos (espaços) e limitados a
+60 caracteres, e gravam-se com consultas com parâmetros; o .csv lê-os como texto. As rotas geradas
+são calculadas no código (sem ficheiros nem rede). Nada de palavras-passe, ficheiros ou comandos
+externos novos; `.claude/`, `data/` e `.env*` continuam no `.gitignore`.
 
 Ronda 42: revisto o código novo (o popup da Conditioning, os saltos de bloco, os seletores, o nível
 do rolo, a contagem). Nada de palavras-passe, ficheiros ou comandos externos novos; as escritas na
@@ -5185,7 +5271,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1634 testes a passar).
+**Verificado com testes automáticos nesta versão** (1657 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,

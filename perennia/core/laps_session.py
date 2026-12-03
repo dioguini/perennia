@@ -56,6 +56,8 @@ def gym_queue(struct: dict | None) -> list[dict]:
     try:
         struct = sb.normalize(struct)
         flat = [e for b in struct["blocks"] for e in b["exercises"]]
+        notes = [" ".join(str(b.get("notes") or "").split()) for b in struct["blocks"]
+                 for _e in b["exercises"]]             # (ronda 43) as notas do bloco
         targets = sb.set_targets(struct)
         seq = sb.sequence(struct)
     except Exception:
@@ -81,7 +83,8 @@ def gym_queue(struct: dict | None) -> list[dict]:
         out.append({"exercise_id": e["exercise_id"], "name": e.get("name") or "",
                     "set": seen[i], "sets": total[i], "reps": tg.get("reps"),
                     "load_kg": tg.get("load_kg"), "measure": "time" if timed else "reps",
-                    "rest_s": int(rest or 0)})
+                    "rest_s": int(rest or 0), "note": notes[i] if i < len(notes) else "",
+                    "rounds": bool(e.get("parts"))})
     return out
 
 
@@ -515,6 +518,7 @@ class LapSession:
         self.t += dt
         self._track_rower(dt)
         self._drive_erg()
+        self._apply_step_targets()
         cur = self.current
         lp = self._lap_plan
         if self.gym_q:
@@ -1071,6 +1075,30 @@ class LapSession:
             if done < acc:
                 return i, s, acc - done
         return len(timed) - 1, timed[-1], 0.0
+
+    _target_step = None
+
+    def _apply_step_targets(self) -> None:
+        """(Ronda 43) Num bloco de passadeira, a velocidade e a inclinação de cada passo (as do
+        bloco do construtor, ou a do ritmo): põem-se sozinhas quando o passo começa — tu podes
+        mudá-las depois com os seletores."""
+        cur = self.current
+        lp = self._lap_plan
+        if cur is None or lp is None or cur.kind != "treadmill":
+            return
+        found = self.current_step()
+        if found is None:
+            return
+        key = (self.plan_idx, found[0])
+        if key == self._target_step:
+            return
+        self._target_step = key
+        step = found[1]
+        if step.get("speed_kmh"):
+            cur.speed_kmh = float(step["speed_kmh"])
+        if step.get("incline_pct") is not None:
+            cur.incline_pct = float(step["incline_pct"])
+        self._save(cur)
 
     def _drive_erg(self) -> None:
         """Num bloco de ciclismo ERG: põe no rolo a potência do passo em curso (uma vez por

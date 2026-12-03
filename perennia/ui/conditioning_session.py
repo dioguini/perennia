@@ -28,13 +28,12 @@ import pyglet.shapes
 from pyglet.window import key
 
 from perennia.core import conditioning as cnd
-from perennia.core import strength_builder as sb
 from perennia.core.i18n import tr
 from perennia.core.units import hms
 from perennia.gfx import theme as _theme
 from perennia.gfx.compat import label as make_label
 from perennia.ui.sport_screens import LapSessionScreen
-from perennia.ui.widgets import (BUTTON_Y, BlockBar, Item, fit_text, item_button_width,
+from perennia.ui.widgets import (BlockBar, Item, fit_text, item_button_width,
                                  text_px)
 
 # os campos que se escrevem em cada tipo de volta (Tab passa ao seguinte; número + Enter grava)
@@ -47,6 +46,11 @@ FIELDS = {"treadmill": (("speed_kmh", "Velocidade (km/h)", "Speed (km/h)"),
           "strength": (("reps", "Repetições", "Reps"), ("load_kg", "Carga (kg)", "Load (kg)"),
                        ("rpe", "RPE", "RPE")),
           "bike": (), "rest": (), "cardio": (("distance_km", "Distância (km)", "Distance (km)"),)}
+NAME_FS = 20                # o nome do exercício
+ROW_FS = 16                 # «SÉRIE 1/3 · 10 repetições · 0:16», todos iguais e menores
+INFO_FS = 14                # tempo total · bloco · próximo bloco
+FLOOR = 66                  # o corpo não desce abaixo disto (os botões / o rodapé)
+BOX_H_NOTE = 98             # a caixa do aparelho: título · valor · a seguir
 MAX_BLOCKS = 40
 MAX_TILES = 8
 MAX_EX_ROWS = 12
@@ -61,6 +65,31 @@ SPORT_OF_KIND = {"treadmill": "running", "bike": "cycling", "rowing": "rowing",
 
 def _kmh(v) -> str:
     return f"{v:.1f} km/h".replace(".", ",") if v is not None else "—"
+
+
+def amount_text(n, measure: str | None, rounds: bool = False) -> str:
+    """«1 repetição» / «8 repetições», «30 s», «3 rondas» (um complexo): com o singular."""
+    if not n:
+        return tr("repetições à escolha", "reps of your choice")
+    if measure == "time":
+        return tr("{n} s", "{n} s", n=n)
+    if rounds:
+        return tr("{n} ronda", "{n} round", n=n) if n == 1 else \
+            tr("{n} rondas", "{n} rounds", n=n)
+    return tr("{n} repetição", "{n} rep", n=n) if n == 1 else \
+        tr("{n} repetições", "{n} reps", n=n)
+
+
+def _dist(km) -> str:
+    if not km:
+        return "—"
+    return f"{km:.2f} km".replace(".", ",") if km >= 1 else f"{km * 1000:.0f} m"
+
+
+# (ronda 43) na Conditioning, a «volta» de um layout é o bloco
+BLOCK_LABELS = {"lap": ("Bloco", "Block"), "lap_time": ("Tempo do bloco", "Block time"),
+                "lap_dist": ("Distância do bloco", "Block distance"),
+                "lap_pace": ("Ritmo do bloco", "Block pace")}
 
 
 class _Tile:
@@ -113,9 +142,9 @@ class ConditioningSessionScreen(LapSessionScreen):
         self.times = [make_label("", font_size=8, color=(255, 255, 255, 255),
                                  anchor_x="center", anchor_y="center", batch=b)
                       for _ in range(MAX_BLOCKS)]
-        self.info = [make_label("", font_size=15 if k < 2 else 13, bold=k < 2,
-                                color=txt if k < 2 else dim, anchor_y="top", batch=b)
-                     for k in range(3)]
+        # (ronda 43) tempo total, bloco e próximo bloco: o mesmo tamanho e a cor do texto
+        self.info = [make_label("", font_size=INFO_FS, bold=True, color=txt, anchor_y="top",
+                                batch=b) for k in range(3)]
         self.tiles = [_Tile(b) for _ in range(MAX_TILES)]
         # o passo (à esquerda) e a caixa do aparelho (à direita)
         self.step_head = make_label("", font_size=15, bold=True,
@@ -133,12 +162,15 @@ class ConditioningSessionScreen(LapSessionScreen):
         # o ginásio: o exercício, a série e as repetições; a lista dos exercícios do bloco
         self.ex_name = make_label("", font_size=20, bold=True, color=_theme.rgba(P.good),
                                   anchor_y="top", batch=b)
-        self.ex_set = make_label("", font_size=30, bold=True, color=_theme.rgba(P.good),
-                                 anchor_y="top", batch=b)
-        self.ex_reps = make_label("", font_size=20, bold=True, color=_theme.rgba(P.good),
+        # (ronda 43) «SÉRIE 1/3 · 10 repetições · 0:16»: os três com o mesmo tamanho, menor
+        # do que o nome do exercício, por cima
+        self.ex_set = make_label("", font_size=ROW_FS, bold=True, color=_theme.rgba(P.good),
+                                 anchor_y="baseline", batch=b)
+        self.ex_reps = make_label("", font_size=ROW_FS, bold=True, color=_theme.rgba(P.good),
                                   anchor_y="baseline", batch=b)
-        self.ex_clock = make_label("", font_size=30, bold=True, color=_theme.rgba(P.good),
+        self.ex_clock = make_label("", font_size=ROW_FS, bold=True, color=_theme.rgba(P.good),
                                    anchor_y="baseline", batch=b)
+        self.ex_note = make_label("", font_size=12, color=dim, anchor_y="top", batch=b)
         self.ex_rows = [(make_label("", font_size=13, color=txt, anchor_y="center", batch=b),
                          make_label("", font_size=11, color=dim, anchor_y="center", batch=b),
                          make_label("", font_size=13, color=txt, anchor_x="right",
@@ -204,6 +236,7 @@ class ConditioningSessionScreen(LapSessionScreen):
     def on_resize(self, w: int, h: int) -> None:
         super().on_resize(w, h)
         self.list.y = -3000
+        self._refresh_buttons(force=True)        # (ronda 43) estreita: Pausa/Terminar só ícone
         self._place()
 
     # ---- (ronda 42) os botões, em cima à direita, como nas sessões dos outros desportos
@@ -241,28 +274,41 @@ class ConditioningSessionScreen(LapSessionScreen):
                        action=self._skip_whole, data="skip_whole",
                        enabled=s._lap_plan is not None or bool(s.gym_q)),
                   Item(tr("Retomar", "Resume") if s.paused else tr("Pausa", "Pause"),
-                       button=True, action=self._flow_toggle_pause),
+                       button=True, action=self._flow_toggle_pause, data="pause"),
                   Item(tr("Terminar", "Finish"), button=True, danger=True,
-                       action=self.ask_finish)]
+                       action=self.ask_finish, data="finish")]
+        return self._narrow(items)
+
+    def _narrow(self, items: list[Item]) -> list[Item]:
+        """(Ronda 43) Numa janela estreita, a linha dos botões continua em cima (nunca por
+        cima do corpo da sessão): a Pausa e o Terminar ficam só com o ícone, e o resto encolhe
+        (os valores dos seletores nunca)."""
+        from perennia.gfx import icons
+        w = self.app.window.width
+        btns = [i for i in items if i.button]
+        total = sum(item_button_width(i) for i in btns) + 10 * max(0, len(btns) - 1)
+        if (w - 24) - total >= 12:
+            return items
+        for it in btns:
+            if it.data in ("pause", "finish"):
+                it.icon = it.icon or icons.button_icon(it.label)
+                it.label = ""
         return items
 
     def place_session_buttons(self) -> None:
         """Em cima, à direita (a linha por baixo do subtítulo), o Terminar a vermelho — como
-        nos outros desportos. Numa janela estreita demais, descem para a barra de baixo."""
+        nos outros desportos. (Ronda 43) Numa janela estreita ficam na mesma linha (a Pausa e o
+        Terminar só com o ícone, os outros encolhem): nunca descem para cima do corpo."""
         w, h = self.app.window.width, self.app.window.height
         lst = self.list
-        btns = [i for i in lst.items if i.button]
-        total = sum(item_button_width(i) for i in btns) + 10 * max(0, len(btns) - 1)
-        if btns and (w - 24) - total >= 12:       # a linha é só deles: podem ir até à beira
-            lst.bar_right, lst.bar_y = w - 24, h - BTN_ROW
-            lst.page_x = 12
-        else:
-            lst.bar_right, lst.bar_y = w - 48, BUTTON_Y
+        # a linha é só deles (podem ir até à beira); se não cabem, encolhem nela
+        lst.bar_right, lst.bar_y = w - 24, h - BTN_ROW
+        lst.page_x = 12
         lst._sync_buttons()
 
     def _refresh_buttons(self, force: bool = False) -> None:
         items = self.session_buttons() if not self.confirming else []
-        key_ = tuple((i.label, i.enabled) for i in items)
+        key_ = (tuple((i.label, i.enabled) for i in items), self.app.window.width)
         if key_ == self._btn_key and not force:
             return
         self._btn_key = key_
@@ -290,6 +336,7 @@ class ConditioningSessionScreen(LapSessionScreen):
 
     def enter(self) -> None:
         super().enter()
+        self._lay_keys = {}              # voltar das Definições: relê os layouts
         # os botões da sessão (as linhas da lista de voltas não se usam aqui)
         self._refresh_buttons(force=True)
         self.list.y = -3000
@@ -337,7 +384,8 @@ class ConditioningSessionScreen(LapSessionScreen):
     def _place(self) -> None:
         w, h = self.app.window.width, self.app.window.height
         x0, x1 = 48.0, float(w - 48)
-        top = h - BTN_ROW - 14            # a faixa por baixo da linha dos botões
+        # a faixa por baixo da linha dos botões (sempre em cima: nada se sobrepõe ao corpo)
+        top = h - BTN_ROW - 14
         self._strip(x0, x1, top - STRIP_H, STRIP_H)
         y = top - STRIP_H - 14
         i = self.block_index()
@@ -353,7 +401,7 @@ class ConditioningSessionScreen(LapSessionScreen):
                      b=self.block_name(nxt), t=hms(self.spans()[nxt])) if nxt < n
                   else tr("Próximo bloco: — (é o último)", "Next block: — (it is the last)"))]
         for k, lab in enumerate(self.info):
-            lab.text = fit_text(lines[k], x1 - x0, lab.font_size, bold=k < 2)
+            lab.text = fit_text(lines[k], x1 - x0, INFO_FS, bold=True)
             lab.x, lab.y = x0, y - k * 24
         body_top = y - 3 * 24 - 10
         sport = self.sport_of(i)
@@ -424,6 +472,7 @@ class ConditioningSessionScreen(LapSessionScreen):
 
     def _hide_gym(self) -> None:
         self.ex_name.text = self.ex_set.text = self.ex_reps.text = self.ex_clock.text = ""
+        self.ex_note.text = ""
         for a, b_, c in self.ex_rows:
             a.text = b_.text = c.text = ""
 
@@ -454,7 +503,15 @@ class ConditioningSessionScreen(LapSessionScreen):
             reading = self.app.hub.reading()
         except Exception:
             reading = None
+        # (ronda 43) corrida e remo: os quadrados do layout desse desporto (Definições)
+        lay: list = []
         if sport == "running" and cur is not None:
+            lay = self.layout_cells("running", self._run_vals(cur, el))
+        elif sport == "rowing" and cur is not None:
+            lay = self.layout_cells("rowing", self._row_vals(cur, el, reading))
+        if lay:
+            cells = lay
+        elif sport == "running" and cur is not None:
             cells += [(tr("Velocidade", "Speed"), _kmh(cur.speed_kmh)),
                       (tr("Inclinação", "Incline"), f"{cur.incline_pct:.1f} %".replace(".", ",")
                        if cur.incline_pct is not None else "—"),
@@ -479,7 +536,11 @@ class ConditioningSessionScreen(LapSessionScreen):
                       (tr("Resistência", "Resistance"), str(cur.resistance or "—"))]
         else:
             cells += [(tr("Tempo total", "Total time"), hms(s.t))]
-        y = self._tiles(x0, x1, top, cells)
+        # quadrados mais baixos quando a janela é baixa: a barra, os passos e a caixa cabem
+        # sempre acima dos botões (ou do rodapé)
+        rows = -(-len(cells) // 4)
+        need = rows * 76 + (rows - 1) * 10 + 48 + BOX_H_NOTE
+        y = self._tiles(x0, x1, top, cells, th=76 if top - need >= FLOOR else 56)
         # a barra do tempo: o passo em curso (ou, sem passos, o bloco), a encolher
         steps = self.plan_steps()
         cur_step = s.current_step() if steps else None
@@ -532,7 +593,8 @@ class ConditioningSessionScreen(LapSessionScreen):
         # a caixa: o que o aparelho deve ter agora → a seguir
         bx = x0 + left_w + 20
         bw = x1 - bx
-        bh = min(130.0, max(80.0, by - 80))
+        # (ronda 43) título, valor e «a seguir» empilhados, sem se tocarem
+        bh = BOX_H_NOTE
         self.box.x, self.box.y, self.box.width, self.box.height = bx, by - bh, bw, bh
         self.box_edge.x, self.box_edge.y, self.box_edge.width = bx, by - 3, bw
         self.box.opacity = self.box_edge.opacity = 255
@@ -549,9 +611,9 @@ class ConditioningSessionScreen(LapSessionScreen):
             main = now_txt
             note = tr("A seguir: {b}", "Next: {b}", b=nxt_name)
         self.box_main.text = fit_text(main, bw - 30, 22, bold=True)
-        self.box_main.x, self.box_main.y = bx + bw / 2, by - bh / 2 + (6 if note else -4)
+        self.box_main.x, self.box_main.y = bx + bw / 2, by - 50
         self.box_note.text = fit_text(note, bw - 30, 12)
-        self.box_note.x, self.box_note.y = bx + bw / 2, by - bh + 20
+        self.box_note.x, self.box_note.y = bx + bw / 2, by - 82
 
     def _now_text(self, sport: str, cur, step: dict | None) -> str:
         if sport == "running" and cur is not None and cur.speed_kmh is not None:
@@ -578,7 +640,7 @@ class ConditioningSessionScreen(LapSessionScreen):
         cur = s.current
         resting = s.gym_rest
         el = (s.t - cur.start_t) if cur is not None else 0.0
-        self.ex_name.text = fit_text(g.get("name") or "", x1 - x0, 20, bold=True)
+        self.ex_name.text = fit_text(g.get("name") or "", x1 - x0, NAME_FS, bold=True)
         self.ex_name.x, self.ex_name.y = x0, top
         if resting:
             prev = s.gym_q[s.gym_pos - 1] if s.gym_pos > 0 else {}
@@ -591,17 +653,21 @@ class ConditioningSessionScreen(LapSessionScreen):
             self.ex_set.text = tr("SÉRIE {a}/{b}", "SET {a}/{b}", a=g.get("set"),
                                   b=g.get("sets"))
             reps = cur.reps if cur is not None and cur.reps is not None else g.get("reps")
-            unit = (tr("{n} s", "{n} s", n=reps) if g.get("measure") == "time" else
-                    tr("{n} repetições", "{n} reps", n=reps)) if reps else \
-                tr("repetições à escolha", "reps of your choice")
+            unit = amount_text(reps, g.get("measure"), bool(g.get("rounds")))
             load = cur.load_kg if cur is not None else g.get("load_kg")
             self.ex_reps.text = unit + (f" · {load:g} kg" if load else "")
             self.ex_clock.text = hms(el)
-        self.ex_set.x, self.ex_set.y = x0, top - 34
-        sx = x0 + text_px(self.ex_set.text, 30, bold=True) + 34
-        self.ex_reps.x, self.ex_reps.y = sx, top - 34 - 32
-        self.ex_clock.x = sx + text_px(self.ex_reps.text, 20, bold=True) + 34
-        self.ex_clock.y = top - 34 - 32
+        base = top - NAME_FS - 30                           # a linha por baixo do nome
+        self.ex_set.x, self.ex_set.y = x0, base
+        sx = x0 + text_px(self.ex_set.text, ROW_FS, bold=True) + 28
+        self.ex_reps.x, self.ex_reps.y = sx, base
+        self.ex_clock.x = sx + text_px(self.ex_reps.text, ROW_FS, bold=True) + 28
+        self.ex_clock.y = base
+        # as notas do bloco (do construtor), por baixo
+        note = g.get("note") or ""
+        self.ex_note.text = fit_text(tr("Notas do bloco: {n}", "Block notes: {n}", n=note),
+                                     x1 - x0, 12) if note else ""
+        self.ex_note.x, self.ex_note.y = x0, base - 10
         done = s.gym_pos + (0 if not resting else 0)
         names = []
         for q in s.gym_q:
@@ -610,14 +676,20 @@ class ConditioningSessionScreen(LapSessionScreen):
         reps_done = sum((lap.reps or 0) for lap in s.laps
                         if lap.kind == "strength" and lap.end_t is not None
                         and lap.start_t >= s._block_t0)
-        cells = [(tr("Tempo total", "Total time"), hms(s.t)),
-                 (tr("FC", "HR"), f"{s.hr_bpm}" if s.hr_bpm else "—"),
-                 (tr("Séries feitas", "Sets done"), f"{done}/{len(s.gym_q)}"),
-                 (tr("Exercício", "Exercise"), f"{names.index(g.get('name')) + 1}/{len(names)}"
-                  if g.get("name") in names else "—"),
-                 (tr("Série / descanso", "Set / rest"), hms(el)),
-                 (tr("Repetições", "Reps"), str(reps_done))]
-        y = self._tiles(x0, x1, top - 84, cells, cols=3, th=56)
+        vals = {"session_time": hms(s.t), "hr": f"{s.hr_bpm}" if s.hr_bpm else "—",
+                "hr_zone": f"Z{s.hr_zone}" if s.hr_zone else "—",
+                "avg_hr": f"{s.avg_hr:.0f}" if s.avg_hr else "—",
+                "sets": f"{done}/{len(s.gym_q)}",
+                "exercise": f"{names.index(g.get('name')) + 1}/{len(names)}"
+                if g.get("name") in names else "—",
+                "phase_time": hms(el), "reps": str(reps_done),
+                "volume": f"{self._block_volume():.0f} kg"}
+        # (ronda 43) os quadrados são os do layout do ginásio (Definições → Ecrã da sessão)
+        cells = self.layout_cells("gym", vals) or [
+            (tr("Tempo total", "Total time"), vals["session_time"]), (tr("FC", "HR"), vals["hr"]),
+            (tr("Séries feitas", "Sets done"), vals["sets"])]
+        y = self._tiles(x0, x1, top - NAME_FS - 30 - (30 if note else 16), cells,
+                        cols=min(4, max(1, len(cells))), th=56)
         # a lista dos exercícios do bloco: feitos ✓, o atual ▶
         rows: list[tuple[str, str, str]] = []
         for nm in names:
@@ -632,7 +704,7 @@ class ConditioningSessionScreen(LapSessionScreen):
                 presc += f" · {q0['load_kg']:g} kg"
             rows.append((mark + nm, presc, f"{n_done}/{len(qs)}"))
         ry = y - 22
-        avail = max(1, int((ry - 70) // 26))
+        avail = max(1, int((ry - FLOOR) // 26))
         for k, (a, b_, c) in enumerate(self.ex_rows):
             if k < len(rows) and k < avail:
                 a.text = fit_text(rows[k][0], (x1 - x0) * 0.4, 13)
@@ -642,6 +714,99 @@ class ConditioningSessionScreen(LapSessionScreen):
                 a.y = b_.y = c.y = ry - k * 26
             else:
                 a.text = b_.text = c.text = ""
+
+    def _sport_laps(self, cur, block_only: bool = False) -> list:
+        s = self.session
+        return [lp for lp in s.laps if lp.kind == cur.kind
+                and (not block_only or lp.start_t >= s._block_t0)]
+
+    def _hr_vals(self) -> dict:
+        s = self.session
+        hrs = [h for h in s._hr_all if h]
+        return {"hr": f"{s.hr_bpm}" if s.hr_bpm else "—",
+                "hr_zone": f"Z{s.hr_zone}" if s.hr_zone else "—",
+                "avg_hr": f"{s.avg_hr:.0f}" if s.avg_hr else "—",
+                "max_hr": f"{max(hrs):.0f}" if hrs else "—"}
+
+    def _step_vals(self) -> dict:
+        step = self.session.current_step()
+        if step is None:
+            return {"step_left": "—", "target": "—"}
+        _k, st, left = step
+        tgt = st.get("text") or "—"
+        if st.get("speed_kmh"):
+            tgt = _kmh(st["speed_kmh"])
+        return {"step_left": hms(left) if left is not None else "—", "target": tgt}
+
+    def _run_vals(self, cur, el: float) -> dict:
+        """Os valores das métricas da corrida (o layout da corrida) para o bloco em curso."""
+        s = self.session
+        laps = self._sport_laps(cur)
+        km = sum(lp.distance_km or 0.0 for lp in laps)
+        secs = sum(lp.seconds if not lp.open else s.t - lp.start_t for lp in laps)
+        bkm = sum(lp.distance_km or 0.0 for lp in self._sport_laps(cur, True))
+
+        def pace(sec, dist):
+            return hms(sec / dist) + " /km" if dist and sec else "—"
+        v = {"distance": _dist(km), "time": hms(s.t), "avg_pace": pace(secs, km),
+             "cur_pace": pace(3600.0, cur.speed_kmh) if cur.speed_kmh else "—",
+             "speed": _kmh(cur.speed_kmh),
+             "incline": f"{cur.incline_pct:.1f} %".replace(".", ",")
+             if cur.incline_pct is not None else "—",
+             "lap": f"{_dist(bkm)} · {hms(el)}", "lap_time": hms(el), "lap_dist": _dist(bkm),
+             "lap_pace": pace(el, bkm)}
+        v.update(self._hr_vals())
+        v.update(self._step_vals())
+        return v
+
+    def _row_vals(self, cur, el: float, reading) -> dict:
+        """Os valores das métricas do remo (o layout do remo) para o bloco em curso."""
+        from perennia.io.rower import pace_text
+        s = self.session
+        laps = self._sport_laps(cur)
+        m = sum((lp.distance_km or 0.0) for lp in laps) * 1000
+        bm = sum((lp.distance_km or 0.0) for lp in self._sport_laps(cur, True)) * 1000
+        pw = getattr(reading, "power_w", None) if reading is not None else None
+        h = self._hr_vals()
+        v = {"pace": pace_text(cur.pace_s) if cur.pace_s else "—",
+             "spm": f"{cur.spm:.0f}" if cur.spm else "—",
+             "power": f"{pw} W" if pw else "—", "distance": f"{m:.0f} m",
+             "time": hms(s.t), "resistance": str(cur.resistance or "—"),
+             "hr": h["hr"], "avg_hr": h["avg_hr"], "max_hr": h["max_hr"], "zone": h["hr_zone"],
+             "lap": f"{bm:.0f} m · {hms(el)}", "lap_time": hms(el), "lap_dist": f"{bm:.0f} m",
+             "lap_pace": pace_text(el / bm * 500) if bm and el else "—"}
+        v.update(self._step_vals())
+        return v
+
+    def _block_volume(self) -> float:
+        from perennia.core import strength as st_
+        s = self.session
+        body = getattr(s.athlete, "weight_kg", None) or 0.0
+        return sum(st_.set_volume(lap.load_kg, lap.reps or 0, lap.bodyweight, body, lap.measure)
+                   for lap in s.laps if lap.kind == "strength" and lap.end_t is not None
+                   and lap.start_t >= s._block_t0)
+
+    def layout_cells(self, sport: str, vals: dict) -> list[tuple[str, str]]:
+        """(Ronda 43) Os quadrados do bloco pelo layout desse desporto (Definições → Ecrã da
+        sessão): a mesma escolha e a mesma ordem que na sessão do desporto. Só as métricas que
+        a sessão de Conditioning sabe; no máximo `MAX_TILES`."""
+        from perennia.core import layouts
+        cache = self.__dict__.setdefault("_lay_keys", {})
+        keys = cache.get(sport)
+        if keys is None:                 # lido uma vez por sessão (não a cada desenho)
+            try:
+                keys = [k for k in layouts.keys(self.app.db, sport) if k]
+            except Exception:
+                keys = []
+            cache[sport] = keys
+        out = []
+        for k in keys:
+            if k in vals:
+                cap = tr(*BLOCK_LABELS[k]) if k in BLOCK_LABELS else layouts.label(sport, k)
+                out.append((cap, vals[k]))
+            if len(out) >= MAX_TILES:
+                break
+        return out
 
     # ----------------------------------------------------------------- ciclo
 

@@ -913,9 +913,14 @@ def save_result(db, ride_id: str | None, game: Game, ranked: bool = True) -> dic
     return r
 
 
+def _lower_better(key: str) -> bool:
+    cls = CLASSES.get(key)
+    return cls is not None and not cls.higher_is_better
+
+
 def history(db, key: str, limit: int = 10) -> list[float]:
     ensure_table(db)
-    order = "ASC" if key == "elimination" else "DESC"
+    order = "ASC" if key == "elimination" or _lower_better(key) else "DESC"
     col = "rank" if key == "elimination" else "score"
     rows = db.conn.execute(
         f"SELECT {col} AS v FROM game_results WHERE game = ? AND {col} IS NOT NULL"
@@ -925,11 +930,14 @@ def history(db, key: str, limit: int = 10) -> list[float]:
 
 def leaderboard(db, key: str, limit: int = 10) -> Board:
     ensure_table(db)
+    order = "ASC" if _lower_better(key) else "DESC"    # contrarrelógios: o menor tempo
     rows = db.conn.execute(
         "SELECT * FROM game_results WHERE game = ? AND score IS NOT NULL"
-        " ORDER BY score DESC LIMIT ?", (key, limit)).fetchall()
+        f" ORDER BY score {order} LIMIT ?", (key, limit)).fetchall()
     out = []
-    fmt = CLASSES[key].format_score
+    cls_ = CLASSES[key]
+    fmt = (lambda _self, v: cls_.score_text(v)) if hasattr(cls_, "score_text") \
+        else cls_.format_score
     for i, r in enumerate(rows):
         label = str(r["created_at"])[:10]
         if r["rank"] and r["total"]:
@@ -946,3 +954,8 @@ def leaderboard(db, key: str, limit: int = 10) -> Board:
 
 # Segment Pace e Segment KOM registam-se aqui (ver `segment_pace`)
 from . import segment_pace as _segment_pace  # noqa: E402,F401
+# (ronda 43) os jogos de Pista e os Crits (ver `track_games`)
+from . import track_games as _track_games  # noqa: E402
+
+if hasattr(_track_games, "TRACK_CLASSES"):   # se o track_games veio primeiro, junta-se no fim
+    CLASSES.update(_track_games.TRACK_CLASSES)

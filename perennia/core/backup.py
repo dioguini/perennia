@@ -113,7 +113,8 @@ def _is_ligacao(k: str) -> bool:
         any(w in k.lower() for w in SECRET_WORDS)
 
 
-HEALTH_SETTINGS = ("health_seeded", "health_catalog_seeded")   # vão com as métricas (Saúde)
+HEALTH_SETTINGS = ("health_seeded", "health_catalog_seeded",   # vão com as métricas (Saúde)
+                   "health_supplements_seeded")
 
 
 def _is_saude(k: str) -> bool:
@@ -142,13 +143,14 @@ COMPONENTS: tuple[Component, ...] = (
               "AdHoc, limites Não ERG dos aparelhos, forma e fadiga, a fórmula da Longevidade, "
               "as configurações sonoras (bips), os passos seguintes do treino, a contagem antes "
               "de começar, preferências de ligação, as cores do calendário por desporto, a "
-              "vista do Histórico (calendário ou lista) e o Backspace carregado…",
+              "vista do Histórico (calendário ou lista), o Backspace carregado e as voltas "
+              "da Pista e dos Crits…",
               "units, theme, zones, General, Advanced (the tunable options: auto-pause, "
               "tolerances, agent tokens, AdHoc analysis…) and the saved AdHoc views, non-ERG "
               "device limits, form and fatigue, the Longevity formula, the sound settings "
               "(beeps), the next steps of the workout, the countdown before starting, "
               "connection preferences, the calendar colours per sport, the History view "
-              "(calendar or list) and the held Backspace…",
+              "(calendar or list), the held Backspace and the Track and Crit laps…",
               settings=_is_definicao),
     Component("atalhos", "Atalhos de teclado", "Keyboard shortcuts",
               "as teclas que mudaste (volta, pausa, terminar, começar sem contagem e saltar bloco "
@@ -167,7 +169,9 @@ COMPONENTS: tuple[Component, ...] = (
               "dispositivos emparelhados e calibrações", "paired devices and calibrations",
               tables=("devices", "trainer_calibrations")),
     Component("rotas", "Rotas", "Routes",
-              "os .gpx: pontos, perfil e subidas", "the .gpx: points, profile and climbs",
+              "os .gpx: pontos, perfil e subidas (e as rotas geradas: o velódromo e o Crit "
+              "Indoor)", "the .gpx: points, profile and climbs (and the generated routes: the "
+              "velodrome and the Indoor Crit)",
               tables=("routes", "route_points", "climbs")),
     Component("segmentos", "Segmentos", "Segments",
               "os da Perennia, os do Strava e a biblioteca de segmentos do Strava (com os teus "
@@ -223,11 +227,12 @@ COMPONENTS: tuple[Component, ...] = (
               "testes, resultados e testes de FTP", "tests, results and FTP tests",
               tables=("fitness_tests", "test_results", "ftp_tests")),
     Component("saude", "Saúde", "Health",
-              "valores diários (HRV4Training incluído), métricas, análises clínicas com os "
-              "comentários do médico, as medições da pressão arterial e os separadores que "
-              "criaste (com as notas)", "daily values (HRV4Training included), metrics, lab "
-              "reports with the doctor's comments, blood pressure readings and the tabs you "
-              "created (with their notes)",
+              "valores diários (HRV4Training incluído), métricas (com a suplementação e a "
+              "lista dos teus suplementos), análises clínicas com os comentários do médico, as "
+              "medições da pressão arterial e os separadores que criaste (com as notas)",
+              "daily values (HRV4Training included), metrics (with the supplements and your "
+              "list of supplements), lab reports with the doctor's comments, blood pressure "
+              "readings and the tabs you created (with their notes)",
               tables=("metric_defs", "daily_values", "lab_parameters", "lab_reports",
                       "lab_results", "bp_readings", "health_tabs", "health_tab_notes"),
               settings=_is_saude),

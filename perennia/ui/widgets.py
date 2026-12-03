@@ -641,9 +641,15 @@ class ListView:
         gaps = 10 * max(0, len(bottom) - 1)
         room = right - left - gaps
         if widths and sum(widths) > room > 0:
-            k = room / sum(widths)
-            widths = [min(w, max(56.0, w * k)) for w in widths]   # nunca alarga um botão
-        x = right - (sum(widths) + gaps)
+            # (ronda 43) os indicadores (os valores dos seletores) e os botões só com ícone
+            # não encolhem — o número não pode ficar com «…»; encolhem os outros
+            fixed = [getattr(self.items[i], "compact", False) or w <= 56.0
+                     for i, w in zip(bottom, widths)]
+            shrink = sum(w for w, f in zip(widths, fixed) if not f)
+            k = (room - sum(w for w, f in zip(widths, fixed) if f)) / shrink if shrink else 1.0
+            widths = [w if f else min(w, max(56.0, w * k))      # nunca alarga um botão
+                      for w, f in zip(widths, fixed)]
+        x = max(left, right - (sum(widths) + gaps))             # nunca sai pela esquerda
         for i, bw in zip(bottom, widths):
             places.append((i, x, bw, self.bar_y, BUTTON_H))
             x += bw + 10

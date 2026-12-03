@@ -90,10 +90,11 @@ class TestConditioningSessionR42(tg.GuiCase):
         scr = self.start([treadmill_block(), cnd.new_block("rest"), two_exercises(db)])
         s = scr.session
         b = self.buttons(scr)
-        for want in ("skip_part", "skip_whole", "Pausa", "Terminar"):
+        for want in ("skip_part", "skip_whole", "pause", "finish"):     # ronda 43: com data
             self.assertIn(want, b)
+        self.assertEqual((b["pause"].label, b["finish"].label), ("Pausa", "Terminar"))
         self.assertGreater(scr.list.bar_y, 300)                          # em cima, à direita
-        self.assertTrue(b["Terminar"].danger)
+        self.assertTrue(b["finish"].danger)
         # passadeira com 2 passos: «Saltar bloco» passa ao 2.º passo
         self.assertTrue(b["skip_part"].enabled)
         self.assertEqual(s.current_step()[0], 0)
@@ -103,9 +104,11 @@ class TestConditioningSessionR42(tg.GuiCase):
         # os seletores: − velocidade + e − inclinação +
         vals = [i for i in scr.list.items if i.data == "value"]
         self.assertEqual(len(vals), 2)
+        before = s.current.speed_kmh or 0.0
+        self.assertGreater(before, 0)                    # ronda 43: a velocidade do passo
         plus = scr.list.items[scr.list.items.index(vals[0]) + 1]
         plus.action()
-        self.assertAlmostEqual(s.current.speed_kmh or 0.0, 0.1)
+        self.assertAlmostEqual(s.current.speed_kmh or 0.0, before + 0.1)
         # a barra do tempo a encolher
         self.assertGreater(scr.tbar.fill.width, 0)
         # sem o texto do campo («Velocidade … Tab muda de campo»)

@@ -607,11 +607,17 @@ class DailyLogScreen(EditScreen):
                 detail = "✎ " + _excerpt(v["notes"], 60) + (" · " + detail if detail else "")
             kind = m["kind"]
             data = (f"cyc:m{m['id']}" if kind in ("bool", "choice") else
+                    f"multi:m{m['id']}" if kind == "multi" else
                     f"text:m{m['id']}" if kind in ("text", "time") else f"num:m{m['id']}")
             if not m["active"]:
                 detail = (tr("descontinuada", "discontinued") + (" · " + detail if detail else ""))
             label = ("   ↳ " if m.get("parent_key") else "") + m["name"]
-            rows.append(Item(label, value=value, detail=detail, data=data))
+            action = (lambda mm=m: self._pick_multi(mm)) if kind == "multi" else None
+            if kind == "multi" and not detail:
+                detail = tr("Enter escolhe (podes juntar novos à lista)",
+                            "Enter picks (you can add new ones to the list)")
+            rows.append(Item(label, value=_excerpt(value, 60), detail=detail, data=data,
+                             action=action))
         note = health.day_note(db, self.day)
         rows.append(Item(tr("Nota do dia", "Day note"), value=_excerpt(note, 50) or "—",
                          action=self._edit_day_note))
@@ -703,6 +709,25 @@ class DailyLogScreen(EditScreen):
             self._edit_note(int(data[5:]))
             return True
         return super().on_key(symbol, modifiers)
+
+    def _pick_multi(self, m: dict) -> None:
+        """(Ronda 43) Uma pergunta de escolha múltipla (os suplementos tomados): marca os do
+        dia; «+ Novo suplemento» junta um à lista, para os dias seguintes."""
+        from perennia.ui.pickers import MultiChoicePopup
+        db = self.app.db
+        cur = health.values_for(db, self.day).get(m["id"])
+        chosen = health.multi_values(cur["value"]) if cur else []
+
+        def done(sel: list[str]) -> None:
+            health.set_value(db, self.day, m["id"], sel or None)
+            self.enter()
+
+        def add(name: str) -> list[tuple[str, str]]:
+            return [(c, c) for c in health.add_choice(db, m["id"], name)]
+        label = tr("+ Novo suplemento", "+ New supplement") if m["key"] == "supplements" \
+            else tr("+ Nova opção", "+ New option")
+        self.app.push(MultiChoicePopup(self.app, m["name"], [(c, c) for c in m["choices"]],
+                                       chosen, done, on_add=add, add_label=label))
 
     def _edit_note(self, metric_id: int) -> None:
         db = self.app.db
@@ -909,7 +934,7 @@ class MetricEditor(EditPopup):
                                "não substitui os valores que já lá estão",
                                "where this indicator comes from; an import from another "
                                "origin does not replace the values already there"))]
-        if self.kind == "choice":
+        if self.kind in ("choice", "multi"):
             rows.append(Item(tr("Opções (separadas por vírgulas)", "Options (comma separated)"),
                              value=self.choices or "—", data="text:choices"))
         cands = self._candidates()
