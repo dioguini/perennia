@@ -2710,6 +2710,10 @@ indicadores (valores dos seletores) não encolhem; o ecrã da Conditioning lê o
 de novo ao voltar das Definições), em vez de a cada desenho; os treinos de pista e as rotas
 geradas não se duplicam depois de um restauro.
 
+*Rebuild:* há **um módulo novo** (`perennia/core/track_games.py`), sem pacotes novos. A correr do
+projeto (`Perennia.bat`, `./perennia.sh`, `python main.py`) basta o `git pull`; com o executável,
+refá-lo com `build.sh` / `build_windows.bat` e voltar a correr `criar_atalho_windows.bat`.
+
 **Base de dados:** nada a fazer. Não há tabelas nem colunas novas. As duas perguntas da
 suplementação entram em `metric_defs` sozinhas da primeira vez que abres a Perennia (a lista de
 suplementos fica na coluna `choices`, em JSON, e os do dia em `daily_values.txt`); os treinos de
