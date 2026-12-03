@@ -30,7 +30,7 @@ from typing import Any, Iterable
 from .db import Database, now_iso
 from .i18n import tr
 
-KINDS = ("bool", "number", "scale", "text", "choice", "time")
+KINDS = ("bool", "number", "scale", "text", "choice", "time", "multi")
 GROUPS = ("sleep", "body", "recovery", "food", "digestion", "mind", "activity", "routine",
           "other")
 
@@ -42,7 +42,8 @@ GROUP_NAMES = {"sleep": ("Sono", "Sleep"), "body": ("Corpo", "Body"),
                "other": ("Outras", "Other")}
 KIND_NAMES = {"bool": ("sim/não", "yes/no"), "number": ("número", "number"),
               "scale": ("escala 1–5", "scale 1–5"), "text": ("texto", "text"),
-              "choice": ("escolha", "choice"), "time": ("hora", "time")}
+              "choice": ("escolha", "choice"), "time": ("hora", "time"),
+              "multi": ("escolha múltipla", "multiple choice")}
 
 # (chave, nome, tipo, unidade, grupo, escolhas)
 DEFAULT_METRICS: tuple[tuple, ...] = (
@@ -206,9 +207,70 @@ def ensure(db: Database) -> None:
         db.conn.commit()
 
 
+# (ronda 43) a suplementação: «Tomei suplementação?» e, se sim, quais (uma escolha múltipla
+# cuja lista cresce: «+ Novo suplemento» junta-o à lista, para os dias seguintes)
+SUPPLEMENTS = ["Creatina", "Proteína (whey)", "Vitamina D", "Ómega 3", "Magnésio",
+               "Eletrólitos", "Cafeína", "Multivitamínico", "Ferro", "Colagénio"]
+SUPPLEMENT_METRICS: tuple[tuple, ...] = (
+    ("supplements_taken", "Tomei suplementação?", "bool", "", "food", None, None, None),
+    ("supplements", "Suplementos tomados", "multi", "", "food", SUPPLEMENTS,
+     "supplements_taken", "1"),
+)
+
+
+def ensure_supplements(db: Database) -> int:
+    """Junta as perguntas da suplementação a quem ainda não as tem (as bases antigas também).
+    Uma vez só: se as apagares, não voltam. Devolve quantas juntou."""
+    ensure(db)
+    if db.get("health_supplements_seeded", False):
+        return 0
+    n = 0
+    sort = db.conn.execute("SELECT COALESCE(MAX(sort), 0) AS s FROM metric_defs"
+                           ).fetchone()["s"]
+    for k, name, kind, unit, grp, choices, parent, pval in SUPPLEMENT_METRICS:
+        sort += 1
+        n += db.conn.execute(
+            "INSERT OR IGNORE INTO metric_defs(key, name, kind, unit, grp, choices, sort, source,"
+            " parent_key, parent_value) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            (k, name, kind, unit, grp, json.dumps(choices) if choices else None, sort,
+             "manual", parent, pval)).rowcount
+    db.conn.commit()
+    db.set("health_supplements_seeded", True)
+    return n
+
+
+def multi_values(value: Any) -> list[str]:
+    """As opções escolhidas numa pergunta de escolha múltipla (guardadas em JSON)."""
+    if value in (None, ""):
+        return []
+    if isinstance(value, (list, tuple)):
+        return [str(v) for v in value if str(v).strip()]
+    try:
+        got = json.loads(value)
+    except (TypeError, ValueError):
+        return [x.strip() for x in str(value).split(",") if x.strip()]
+    return [str(v) for v in got] if isinstance(got, list) else [str(got)]
+
+
+def add_choice(db: Database, metric_id: int, name: str) -> list[str]:
+    """Junta uma opção (um suplemento novo…) à lista da pergunta; devolve a lista."""
+    m = metric(db, metric_id)
+    if m is None:
+        raise ValueError("métrica desconhecida")
+    name = " ".join((name or "").split())[:60]
+    choices = list(m["choices"])
+    if name and name.lower() not in {c.lower() for c in choices}:
+        choices.append(name)
+        db.conn.execute("UPDATE metric_defs SET choices = ? WHERE id = ?",
+                        (json.dumps(choices, ensure_ascii=False), metric_id))
+        db.conn.commit()
+    return choices
+
+
 def seed(db: Database) -> None:
     ensure(db)
     if db.get("health_seeded", False):
+        ensure_supplements(db)
         return
     for i, (k, n, kind, unit, grp, choices) in enumerate(DEFAULT_METRICS):
         db.conn.execute(
@@ -218,6 +280,7 @@ def seed(db: Database) -> None:
              default_source(k)))
     db.conn.commit()
     db.set("health_seeded", True)
+    ensure_supplements(db)
     from . import health_catalog
     health_catalog.seed(db)
 
@@ -425,7 +488,10 @@ def set_value(db: Database, day: date | str, metric_id: int, value: Any = None, 
         raise ValueError("métrica desconhecida")
     num = txt = None
     if value is not None and value != "":
-        if m["kind"] in ("text", "choice", "time"):
+        if m["kind"] == "multi":
+            chosen = multi_values(value)
+            txt = json.dumps(chosen, ensure_ascii=False) if chosen else None
+        elif m["kind"] in ("text", "choice", "time"):
             txt = str(value)
         elif m["kind"] == "bool":
             num = 1.0 if value in (True, 1, "1", "sim", "yes", "true", 1.0) else 0.0
@@ -522,6 +588,8 @@ def fmt(m: dict, value: Any) -> str:
     k = m["kind"]
     if k == "bool":
         return "sim" if float(value) >= 0.5 else "não"
+    if k == "multi":
+        return ", ".join(multi_values(value)) or "—"
     if k == "scale":
         return f"{float(value):g}/5"
     if k == "number":

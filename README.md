@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1634 testes
+python -m unittest discover -s tests -t .       # 1657 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -58,6 +58,13 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   segue um .gpx) e etiquetas livres: escolhe-se uma das que existem ou **cria-se uma nova**.
   Os botões de todas as sessões são os mesmos (− + Pausa Terminar) e **todo o botão tem um
   ícone ao lado da etiqueta — o mesmo para a mesma ação**.
+- **Ronda 43** — **Saúde**: «Tomei suplementação?» e, se sim, quais (escolha múltipla cuja
+  lista cresce com «+ Novo suplemento»). **Ciclismo → Pista** (velódromo de 250 m): rolar,
+  treinos de pista (etiqueta `Track`), jogos contra bots — Sprint 200 m, Quilómetro,
+  Perseguição, Scratch, Tempo race, Corrida por pontos, Eliminação, Omnium — e os **Crits** (Crit
+  com curvas; **Crit Indoor** com rampas curtas que o rolo sente). **Ginásio**: as notas do bloco
+  na sessão. **Corrida**: velocidade e inclinação vêm dos blocos (treino manual e Conditioning).
+  **Conditioning**: tamanhos e cores da sessão e os quadrados pelos layouts das Definições.
 - **Ronda 42** — **Conditioning**: ficha com o título «Ginásio», edição sem Começar/Apagar,
   **Configurar sessão** num popup (aparelhos e auto lap bloqueado); na sessão, Pausa/Terminar em
   cima à direita, **Saltar bloco** (exercício ou passo seguinte) e **Saltar bloco completo**, a
@@ -535,6 +542,7 @@ perennia/core/           lógica — sem interface, sem rádio, inteiramente tes
   strength.py        força: exercícios, planos, sessão, 1RM estimada, histórico
   workout_export.py  construtor: blocos de repetição, .zwo/.erg/.mrc/.fit
   games.py           modo Challenge: desafio adaptativo e jogos com bots
+  track_games.py     Pista (velódromo) e Crits: jogos, treinos de pista e rotas geradas
   laps_session.py    treino livre e Conditioning (voltas)
   fitness_tests.py   testes de aptidão das quatro modalidades
   health.py          diário, métricas, análises clínicas, importação
@@ -667,7 +675,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1634 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1657 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

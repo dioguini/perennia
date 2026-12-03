@@ -65,6 +65,7 @@ GROUPS: dict[str, tuple[str, str]] = {
     "display": ("Aspeto, barra de bloco e gráfico ao vivo", "Look, block bar and live chart"),
     "notes": ("Notas, glossário e rato", "Notes, glossary and mouse"),
     "pace": ("Segment Pace e Segment KOM", "Segment Pace and Segment KOM"),
+    "track": ("Pista e Crits", "Track and Crits"),
 }
 
 
@@ -800,6 +801,31 @@ OPTIONS: tuple[Opt, ...] = (
        "Glossary: maximum term length", INT, 80, lo=20, hi=200, step=10, unit="car.",
        hint_pt="o nome de um termo do glossário não passa disto",
        hint_en="a glossary term's name is cut at this length"),
+    # (ronda 43) a Pista e os Crits do ciclismo
+    _o("track_scratch_laps", "track", "Scratch: voltas", "Scratch: laps", INT, 20, lo=5, hi=60,
+       step=1, unit="voltas", hint_pt="voltas de 250 m no Scratch (o Omnium tem as suas)",
+       hint_en="250 m laps in the Scratch (the Omnium has its own)",
+       binds=(("perennia.core.track_games", "SCRATCH_LAPS"),)),
+    _o("track_tempo_laps", "track", "Tempo race: voltas", "Tempo race: laps", INT, 20, lo=6,
+       hi=60, step=1, unit="voltas", hint_pt="a partir da 5.ª volta, cada volta dá 1 ponto",
+       hint_en="from lap 5, each lap gives 1 point",
+       binds=(("perennia.core.track_games", "TEMPO_LAPS"),)),
+    _o("track_points_laps", "track", "Corrida por pontos: voltas", "Points race: laps", INT, 32,
+       lo=8, hi=80, step=8, unit="voltas", hint_pt="um sprint a cada 8 voltas (o último vale o "
+       "dobro)", hint_en="a sprint every 8 laps (the last one counts double)",
+       binds=(("perennia.core.track_games", "POINTS_LAPS"),)),
+    _o("track_crit_laps", "track", "Crit: voltas", "Crit: laps", INT, 20, lo=3, hi=60, step=1,
+       unit="voltas", hint_pt="voltas de 1 km com 4 curvas", hint_en="1 km laps with 4 corners",
+       binds=(("perennia.core.track_games", "CRIT_LAPS"),)),
+    _o("track_crit_corner_kmh", "track", "Crit: velocidade nas curvas",
+       "Crit: cornering speed", FLOAT, 32.0, lo=20.0, hi=45.0, step=1.0, unit="km/h",
+       hint_pt="nas curvas trava-se até aqui (e sai-se a sprintar)",
+       hint_en="you brake down to this in the corners (and sprint out)",
+       binds=(("perennia.core.track_games", "CRIT_CORNER_KMH"),)),
+    _o("track_crit_indoor_laps", "track", "Crit Indoor: voltas", "Indoor Crit: laps", INT, 8,
+       lo=2, hi=30, step=1, unit="voltas", hint_pt="voltas de 1,2 km com 3 rampas curtas",
+       hint_en="1.2 km laps with 3 short kickers",
+       binds=(("perennia.core.track_games", "CRIT_INDOOR_LAPS"),)),
     _o("key_repeat_delay_ms", "notes", "Teclado: Backspace carregado começa a repetir ao fim de",
        "Keyboard: held Backspace starts repeating after", INT, 450, lo=150, hi=1500, step=50,
        unit="ms", hint_pt="ao escrever, manter o Backspace carregado apaga seguido (como num "

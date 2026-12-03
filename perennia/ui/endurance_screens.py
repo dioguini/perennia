@@ -366,7 +366,10 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
         if self.engine.sport == "running" and getattr(app, "treadmill", None) is not None:
             self.engine.treadmill = app.treadmill       # a passadeira simulada ou real
         if resume is None and self.engine.sport == "running":
-            self.engine.set_speed(speed_kmh)
+            if self.engine.workout is not None and self.engine.block_speeds:
+                self.engine._block_speed(0)       # (ronda 43) a do 1.º bloco, já antes de começar
+            else:
+                self.engine.set_speed(speed_kmh)
         self.session = self.engine
         self.start_countdown(resume)          # 15 s e começa sozinha
         self.init_finish()                    # o diálogo de terminar, como no ciclismo

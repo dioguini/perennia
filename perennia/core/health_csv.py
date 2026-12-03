@@ -53,6 +53,8 @@ def _example(m: dict) -> str:
         return "22:30"
     if k == "choice":
         return (m.get("choices") or [""])[0]
+    if k == "multi":                   # várias opções no mesmo campo, separadas por «|»
+        return "|".join((m.get("choices") or [])[:2])
     if k == "number":
         return {"sleep_hours": "7,5", "rhr": "52", "hrv_rmssd": "68", "weight": "72,4",
                 "steps": "9000", "water": "2"}.get(m.get("key") or "", "")
@@ -84,6 +86,8 @@ def _cell(m: dict, v) -> str:
         return f"{float(v):g}".replace(".", ",")
     if k == "scale":
         return f"{float(v):g}"
+    if k == "multi":
+        return "|".join(health.multi_values(v))
     return str(v)
 
 
@@ -162,6 +166,12 @@ def _value(m: dict, raw: str):
             if _fold(c) == _fold(raw):
                 return c
         return None
+    if k == "multi":                   # «Creatina|Vitamina D» (as que não existem entram)
+        import json
+        known = {_fold(c): c for c in m.get("choices") or []}
+        got = [known.get(_fold(x.strip()), x.strip()) for x in raw.replace(";", "|").split("|")
+               if x.strip()]
+        return json.dumps(got, ensure_ascii=False) if got else None
     return raw
 
 

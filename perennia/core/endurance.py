@@ -415,6 +415,7 @@ class EnduranceEngine:
                                              for b in meta.get("blocks") or []]
                         self.block_inclines = [(b or {}).get("incline_pct")
                                                for b in meta.get("blocks") or []]
+                        self._fill_block_targets()
         self.autolap = AutoLap(autolap)
         self.events: list[tuple[str, dict]] = []
         self.started = False
@@ -608,6 +609,25 @@ class EnduranceEngine:
             self.lap("workout_step")
         elif kind == "step":
             self._block_speed(int(data.get("idx") or 0))
+
+    def _fill_block_targets(self) -> None:
+        """(Ronda 43) Um treino manual de passadeira: cada bloco tem a sua velocidade e
+        inclinação — as escritas no construtor ou, sem velocidade escrita, a do ritmo alvo do
+        bloco (a meio do intervalo). Assim a sessão começa e muda sozinha com o bloco, sem se
+        perguntar a velocidade inicial."""
+        wk = self.workout
+        if wk is None:
+            return
+        n = len(wk.steps)
+        self.block_speeds = (list(self.block_speeds) + [None] * n)[:n]
+        self.block_inclines = (list(self.block_inclines) + [None] * n)[:n]
+        for i, s in enumerate(wk.steps):
+            if not self.block_speeds[i] and self.mode == "pace" and s.lo is not None:
+                try:
+                    pace = self.ctx.pace(s.mid)
+                    self.block_speeds[i] = round(3600.0 / pace, 1) if pace else None
+                except Exception:
+                    pass
 
     def _block_speed(self, idx: int) -> None:
         """Num treino manual de passadeira, a velocidade é a do bloco: põe-se

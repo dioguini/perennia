@@ -1164,8 +1164,9 @@ class RideEngine:
         """Jogos de segmento (Pace/KOM): a posição a cada frame, para cronometrar as
         secções e o segmento com precisão (o `tick` de 1 Hz não chegava)."""
         g = self.game
-        if g is None or g.finished or not g.needs_segment:
-            return
+        if g is None or g.finished or not (g.needs_segment or
+                                           getattr(g, "observes_route", False)):
+            return                         # (ronda 43: e o Crit Indoor, na rota gerada)
         for kind, data in g.observe(self.state.pos_m, self._t, self.state.speed_mps):
             self._emit(kind, **data)
         self.state.target_power_w = g.target_w

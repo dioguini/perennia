@@ -88,6 +88,8 @@ class SessionModePopup(PopupMixin, Screen):
             return self._gym_sub(name)
         if name == "blocks":
             return self._gym_blocks()
+        if name == "track":
+            return self._track()
         if name == "workouts":
             rows = self.hub.items_for("library") if self.hub is not None else []
             title = tr("Carregar treino", "Load a workout")
@@ -157,6 +159,13 @@ class SessionModePopup(PopupMixin, Screen):
                                                           "strength, balance and mobility"),
                           action=lambda: self.open_level("tests"), data="tests")]
             return rows
+        track = [Item(tr("Pista", "Track"),
+                      detail=tr("velódromo de 250 m: treinos de pista, Sprint, Quilómetro, "
+                                "Perseguição, Scratch, Omnium… e os Crits",
+                                "250 m velodrome: track workouts, Sprint, Kilo, Pursuit, "
+                                "Scratch, Omnium… and the Crits"),
+                      action=lambda: self.open_level("track"), data="track")] \
+            if sport == "cycling" else []
         free_help = {"cycling": tr("escolhes os aparelhos e a rota (.gpx) e pedalas",
                                    "pick the devices and the route (.gpx) and ride"),
                      "running": tr("passadeira, com ou sem rota (.gpx)",
@@ -173,7 +182,7 @@ class SessionModePopup(PopupMixin, Screen):
                            "a .zwo or .fit (asks whether to keep it in the list)"),
                  action=self._after(from_pc), data="pc"),
             Item("Challenge", detail=_challenge_help(sport),
-                 action=lambda: self.open_level("challenge"), data="challenge"),
+                 action=lambda: self.open_level("challenge"), data="challenge")] + track + [
             Item(tr("Testes", "Tests"),
                  detail=tr("testes de aptidão: o resultado vem da própria sessão",
                            "fitness tests: the result comes from the session itself"),
@@ -247,6 +256,35 @@ class SessionModePopup(PopupMixin, Screen):
         # (ronda 41) só estas três: livre por blocos, do computador, Challenge e Testes estão
         # no menu de iniciar a sessão (o de cima)
         return m.name, rows
+
+    def _track(self) -> tuple[str, list[Item]]:
+        """(Ronda 43) A Pista do ciclismo: rolar no velódromo, os treinos de pista (os da
+        Perennia e os teus com a tag `Track`), os jogos de pista e os Crits."""
+        from perennia.core import track_games as tg_
+        a = self.app
+        tg_.ensure_track_workouts(a.db)
+
+        def free() -> None:
+            a.push(SessionSetup(a, "cycling", kind="free",
+                                route_id=tg_.ensure_route(a.db, "velodrome")))
+        rows = [Item(tr("Rolar no velódromo", "Ride the velodrome"),
+                     detail=tr("sessão livre numa pista plana de 250 m",
+                               "free session on a flat 250 m track"),
+                     action=self._after(free), data="velodrome"),
+                Item(tr("Treinos de pista", "Track workouts"), header=True)]
+        for w in tg_.track_workouts(a.db):
+            rows.append(Item(w["name"], detail=w["description"] or "",
+                             action=self._after(lambda wid=w["id"]: a.push(SessionSetup(
+                                 a, "cycling", kind="workout", workout_id=wid)))))
+        rows.append(Item(tr("Jogos de pista", "Track games"), header=True))
+        for k in tg_.TRACK_GAMES:
+            rows.append(Item(t(f"game.{k}"), detail=t(f"game.{k}.desc"),
+                             action=self._after(lambda k=k: a.push(GameSetup(a, k))), data=k))
+        rows.append(Item(tr("Crits", "Crits"), header=True))
+        for k in tg_.CRIT_GAMES:
+            rows.append(Item(t(f"game.{k}"), detail=t(f"game.{k}.desc"),
+                             action=self._after(lambda k=k: a.push(GameSetup(a, k))), data=k))
+        return tr("Pista", "Track"), rows
 
     def _gym_blocks(self) -> tuple[str, list[Item]]:
         """«Treino livre por blocos»: primeiro a modalidade, depois o construtor."""
@@ -450,8 +488,14 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
             from perennia.core import games as games_mod
             self.game_cls = games_mod.CLASSES[game_key]
             self.minutes = self.game_cls.default_minutes
-            self.bots = 1 if game_key == "tug" else (5 if game_key == "elimination" else 4)
+            self.bots = 1 if game_key == "tug" else (5 if game_key in (
+                "elimination", "elimination_race", "scratch", "tempo_race", "points_race",
+                "omnium", "crit",
+                "crit_indoor") else 4)
             self.erg = self.game_cls.erg_default        # sem linha de ERG: o jogo decide
+            if getattr(self.game_cls, "route_key", None):   # (ronda 43) o Crit Indoor
+                from perennia.core import track_games as tg_
+                self.route_id = tg_.ensure_route(app.db, self.game_cls.route_key)
         # Strava
         self.job = None
         self.strava_note = ""
@@ -468,7 +512,10 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
 
     @property
     def needs_route(self) -> bool:
-        """A sessão livre de ciclismo precisa de uma rota; o resto não."""
+        """A sessão livre de ciclismo precisa de uma rota (e o Crit Indoor, a sua); o resto
+        não."""
+        if getattr(getattr(self, "game_cls", None), "route_key", None):
+            return True
         return self.sport == "cycling" and self.kind == "free"
 
     def routes(self) -> list:
@@ -682,7 +729,7 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
                                                    bs.index(self.bots) if self.bots in bs else 0,
                                                    lambda k, bs=bs: setattr(self, "bots",
                                                                             bs[k]))))
-        if self.sport == "running":
+        if self.sport == "running" and not self.workout_id:   # (r43) num treino vem dos blocos
             speeds = self.speed_choices()
             rows.append(Item(tr("Velocidade inicial da passadeira", "Treadmill start speed"),
                              value=f"{self.speed_kmh:.1f} km/h",

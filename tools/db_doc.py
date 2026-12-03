@@ -91,7 +91,9 @@ TABLES = {
     "session_checkpoints": "O estado de uma sessão a decorrer (para a retomar se a app fechar).",
     "block_events": "Alterações feitas aos blocos durante uma sessão (+/−).",
     "synced_activities": "Atividades importadas: GarminDB, TrainingPeaks, histórico do Strava/Garmin Connect, upload manual.",
-    "metric_defs": "As métricas do diário de saúde (nome, tipo, unidade, grupo, ativa).",
+    "metric_defs": "As métricas do diário de saúde (nome, tipo — número, sim/não, escolha, "
+                   "escolha múltipla… —, unidade, grupo, ativa; `choices` em JSON: a lista "
+                   "das opções, como os suplementos, que cresce com «+ Novo»).",
     "daily_values": "O diário de saúde: o valor de cada métrica em cada dia (e a fonte).",
     "day_notes": "A nota de cada dia.",
     "health_tabs": "Os separadores personalizados da Saúde.",

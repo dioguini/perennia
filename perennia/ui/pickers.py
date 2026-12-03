@@ -146,13 +146,17 @@ class MultiChoicePopup(PopupMixin, Screen):
     SEARCH_ENTER_PICKS = True
 
     def __init__(self, app, title: str, options: list[tuple[str, str]], selected: list[str],
-                 on_done, min_one: bool = False):
+                 on_done, min_one: bool = False, on_add=None, add_label: str | None = None):
         super().__init__(app)
         self.title_text = title
         self.options = list(options)
         self.selected = list(selected)
         self.on_done = on_done
         self.min_one = min_one
+        # (ronda 43) «+ Novo…»: junta uma opção à lista (um suplemento novo); `on_add(nome)`
+        # grava-a e devolve as opções [(chave, texto)] já com ela
+        self.on_add = on_add
+        self.add_label = add_label or tr("+ Novo", "+ New")
         self.back_button = None
         self._init_popup()
         self.search_focus(True)
@@ -161,12 +165,29 @@ class MultiChoicePopup(PopupMixin, Screen):
         items = [Item(("✓ " if k in self.selected else "    ") + label, data=k,
                       action=lambda k=k: self._toggle(k))
                  for k, label in self.options]
+        if self.on_add is not None:
+            items.append(Item(self.add_label, button=True, action=self._add, data="add"))
         items.append(Item(tr("Cancelar", "Cancel"), button=True, action=self.app.pop))
         items.append(Item("OK", button=True, primary=True, action=self._ok))
         self.chrome.set(self.title_text,
                         tr("Escreve para filtrar · Enter marca ou desmarca · OK aplica",
                            "Type to filter · Enter ticks or unticks · OK applies"), "")
         self.list.set_items(items, keep_index=True)
+
+    def _add(self) -> None:
+        from perennia.ui.goal_popup import GoalPopup
+
+        def save(name: str) -> None:
+            name = " ".join((name or "").split())
+            if not name:
+                return
+            self.options = list(self.on_add(name))
+            key_ = next((k for k, lab in self.options if lab.lower() == name.lower()), name)
+            if key_ not in self.selected:
+                self.selected.append(key_)          # o novo vem já marcado
+            self.enter()
+        self.app.push(GoalPopup(self.app, self.add_label.lstrip("+ ").strip(), self.title_text,
+                                "", 60, save))
 
     def _toggle(self, k: str) -> None:
         if k in self.selected:
