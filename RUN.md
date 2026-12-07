@@ -4633,6 +4633,28 @@ segundos, e volta aos pedais quando eles voltarem.
 Se a antena não for encontrada, a linha de estado do ecrã diz porquê (falta
 de biblioteca, driver ou permissão).
 
+### Se aparece «[Errno 13] Access denied» (Windows)
+
+No Windows, com o WinUSB, **só um programa de cada vez** pode ter a antena aberta. «Access
+denied» quer dizer que **outro programa já a tem** — não é o driver (com o driver errado o erro é
+«not supported», e aí sim, Zadig). Quem costuma ser:
+
+- **outra Perennia aberta** — também escondida: o `Perennia.bat` abre com o `pythonw.exe`, sem
+  janela de consola. Para testar com `python main.py --testar-hr-ant 10`, fecha antes a aplicação;
+- o Zwift, o Garmin Express (fica no tabuleiro do relógio), o TrainerRoad, o MyWhoosh…
+
+Para ver e fechar o que sobrou da Perennia, no PowerShell:
+
+```powershell
+Get-Process python, pythonw -ErrorAction SilentlyContinue | Format-Table Id, ProcessName, StartTime, Path
+Stop-Process -Name pythonw -Force
+```
+
+Se ainda assim não abrir, **desliga e volta a ligar a antena** (o Windows esquece quem a tinha).
+A própria Perennia, desde esta correção, **liberta a antena** sempre que a fecha (antes, voltar a
+«Procurar ANT+» depois da ligação automática podia dar este erro no Windows), e a mensagem do ecrã
+**Dispositivos** e do `--testar-hr-ant` diz qual é o caso, com o erro original entre `[ ]`.
+
 ### Se a FC (cinta ou relógio) não aparece por ANT+
 
 Testa **só a FC**, fora da aplicação — abre um único canal (sem procurar rolo nem potência ao mesmo
@@ -5275,7 +5297,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1657 testes a passar).
+**Verificado com testes automáticos nesta versão** (1664 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,
