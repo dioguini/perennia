@@ -18,12 +18,11 @@ from perennia.ui.app import BOARD_W, Screen, SportHub, StartOptions
 from perennia.ui.challenge_screens import train_items
 from perennia.ui.session_flow import FinishFlow
 from perennia.ui.session_radar import RadarSide
-from perennia.gfx.compat import scale_factor
 from perennia.ui.session_panels import OFF, ArrangedPanels
 from perennia.ui.sport_screens import EditScreen, LiveEditPopup
 from perennia.ui.brief import BriefScreen as _BriefBase
 from perennia.ui.widgets import (ACCENT, BAD, BoardPanel, Chart, DIM, GOOD, P, PANEL, TEXT, Item,
-                             LapPanel, CountdownBadge)
+                             LapPanel, CountdownBadge, text_px)
 
 
 def _m(v: float | None) -> str:
@@ -300,7 +299,7 @@ class RowingSessionScreen(FinishFlow, ArrangedPanels, Screen):
 
     def __init__(self, app, workout_id: str | None = None, protocol: str | None = None,
                  game_spec: dict | None = None, resume: dict | None = None,
-                 autolap: dict | None = None):
+                 autolap: dict | None = None, adaptive: dict | None = None):
         super().__init__(app)
         a = app
         cfg = (resume or {}).get("config", {})
@@ -309,7 +308,7 @@ class RowingSessionScreen(FinishFlow, ArrangedPanels, Screen):
             workout_id=workout_id or cfg.get("workout_id"),
             protocol=protocol or cfg.get("protocol"),
             game_spec=game_spec or cfg.get("game"), out_dir=_session_dir(a),
-            resume=resume, autolap=autolap)
+            resume=resume, autolap=autolap, adaptive=adaptive)
         self.start_countdown(resume)          # 15 s; depois conta a partir da 1.ª remada
         self.page = 0
         self.session = self.engine           # o fecho da aplicação trata dela
@@ -501,7 +500,8 @@ class RowingSessionScreen(FinishFlow, ArrangedPanels, Screen):
             val.text = field_value(e, name)
             val.color = _zone_ink(e.hr_zone) if name == "zone" and e.hr_zone else TEXT
             size = getattr(self, "_val_size", 24)
-            while size > 12 and len(val.text) * size * scale_factor() * 0.66 > bg.width - 20:
+            # (ronda 45) medido com a letra a sério, como na corrida
+            while size > 12 and text_px(val.text, size, True) > bg.width - 24:
                 size -= 2
             val.font_size = size
         st = {"waiting": tr("REMA PARA COMEÇAR", "ROW TO START"),
@@ -542,7 +542,26 @@ class RowingSessionScreen(FinishFlow, ArrangedPanels, Screen):
                     if dist else hms(max(0.0, secs - e.t)) + " " + tr("para o fim", "to go"))
         return ""                       # remo livre: sem texto a meio do ecrã
 
+    def adaptive_text(self) -> str:
+        """(Ronda 45) «ERG Adaptativo · alvo 100 W ± 10 % · média 92 W · nível 3 ✓»."""
+        e = self.engine
+        a = e.adaptive
+        if a is None:
+            return ""
+        tgt = e.adaptive_target()
+        mark = {"low": "↑", "high": "↓", "ok": "✓"}.get(a.state(), "")
+        avg = a.avg_w
+        return tr("ERG Adaptativo · alvo {t} · média {m} · nível {n} {k}",
+                  "Adaptive ERG · target {t} · average {m} · level {n} {k}",
+                  t=f"{tgt:.0f} W ± {a.tolerance_pct:g} %" if tgt else "—",
+                  m=f"{avg:.0f} W" if avg else "—", n=a.level, k=mark).strip()
+
     def _plan_text(self) -> str:
+        ad = self.adaptive_text()
+        body = self._plan_body()
+        return "\n".join(x for x in (ad, body) if x)
+
+    def _plan_body(self) -> str:
         e = self.engine
         if e.workout is not None and e.workout.step is not None:
             s = e.workout.step
@@ -597,6 +616,10 @@ class RowingSessionScreen(FinishFlow, ArrangedPanels, Screen):
             "resistance": tr("Resistência {n}", "Resistance {n}", n=data.get("level")),
             "resistance_hint": tr("Põe a resistência no {n}", "Set the resistance to {n}",
                                   n=data.get("level")),
+            "adaptive_level": tr("Nível {n} {d} · média {m} W (alvo {t} W)",
+                                 "Level {n} {d} · average {m} W (target {t} W)",
+                                 n=data.get("level"), d="↑" if data.get("up") else "↓",
+                                 m=data.get("avg_w"), t=data.get("target_w")),
             "lap": tr("Volta {n} marcada", "Lap {n} marked", n=data.get("no")),
             "workout_done": tr("Treino concluído!", "Workout done!"),
             "test_done": tr("Teste concluído!", "Test done!"),
@@ -1122,6 +1145,8 @@ class RowChallengeMenu(Screen):
                 else t(f"game.{k}.desc")
             items.append(Item(rw.game_title(k), detail=desc,
                               action=lambda kk=k: a.push(RowGameSetup(a, kk))))
+        from perennia.ui.challenge_screens import event_items
+        items += event_items(a, "rowing")           # (ronda 45) Perennia Games
         self.chrome.set("Challenge · " + t("home.rowing"),
                         tr("Tudo relativo à tua FTP do remo ({w} W)",
                            "All relative to your rowing FTP ({w} W)", w=rw.row_ftp(a.db)),

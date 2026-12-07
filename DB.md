@@ -2,7 +2,7 @@
 
 Gerado por `python tools/db_doc.py`. É uma base **SQLite** num só ficheiro: `data/perennia.db` (ver RUN.md, «A base de dados»). Ao lado ficam `perennia.db-wal` e `perennia.db-shm` (o modo WAL): para copiar a base, fecha a Perennia antes.
 
-88 tabelas descritas.
+92 tabelas descritas.
 
 ## `athlete`
 
@@ -476,6 +476,33 @@ Os separadores personalizados da Saúde.
 | `sort` | INTEGER | ordem |
 | `created_at` | TEXT | quando foi criado |
 
+## `iron_challenges`
+
+(Ronda 45) Iron Challenges: um .gpx enorme (ex.: a N2) feito por etapas — nome, desporto (ciclismo/corrida), a rota e a distância.
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `id` | TEXT | chave |
+| `name` | TEXT | nome |
+| `sport` | TEXT | desporto |
+| `route_id` | TEXT | → routes.id |
+| `distance_m` | REAL | metros |
+| `notes` | TEXT | notas |
+| `created_at` | TEXT | quando foi criado |
+
+## `iron_stages`
+
+(Ronda 45) As etapas de cada Iron Challenge: início e fim (m) na rota original e a rota própria da etapa (é nela que se faz a sessão).
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `challenge_id` | TEXT | → iron_challenges.id |
+| `no` | INTEGER | o número da etapa (1…N) |
+| `start_m` | REAL | onde começa e acaba na rota original (m) |
+| `end_m` | REAL | onde começa e acaba na rota original (m) |
+| `route_id` | TEXT | → routes.id (a rota da etapa) |
+| `ascent_m` | REAL | metros |
+
 ## `lab_glossary`
 
 O glossário das análises (o que é, sobe/desce, bom/mau).
@@ -655,6 +682,33 @@ Segmentos definidos por ti numa rota (km de início e fim).
 | `name` | TEXT | nome |
 | `start_m` | REAL | metros |
 | `end_m` | REAL | metros |
+| `created_at` | TEXT | quando foi criado |
+
+## `pg_challenges`
+
+(Ronda 45) Os desafios de cada evento: tipo (workout = treino escondido, route = rota .gpx / etapa, conditioning = plano de Conditioning escondido) e o id do treino, rota ou plano. Os resultados vêm das sessões.
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `id` | TEXT | chave |
+| `event_id` | TEXT | → pg_events.id |
+| `no` | INTEGER | a ordem no evento (1…N) |
+| `name` | TEXT | nome |
+| `kind` | TEXT | tipo |
+| `ref_id` | TEXT | → o treino (workout), a rota (route) ou o plano (conditioning) |
+| `length_m` | REAL | o comprimento da etapa (rotas) |
+| `created_at` | TEXT | quando foi criado |
+
+## `pg_events`
+
+(Ronda 45) Perennia Games: os eventos (nome e desporto).
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `id` | TEXT | chave |
+| `name` | TEXT | nome |
+| `sport` | TEXT | desporto |
+| `notes` | TEXT | notas |
 | `created_at` | TEXT | quando foi criado |
 
 ## `program_days`
@@ -1219,6 +1273,7 @@ Sessões de ginásio: tempos, séries, volume, carga.
 | `modality` | TEXT |  |
 | `mode` | TEXT |  |
 | `distance_km` | REAL |  |
+| `plan_id` | TEXT | (ronda 45) → lap_plans.id: o plano de Conditioning (resultados dos Perennia Games) |
 
 ## `strength_set_parts`
 

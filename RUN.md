@@ -2639,6 +2639,92 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 45: ERG Adaptativo no remo, Iron Challenges, Perennia Games
+
+**Remo: ERG Adaptativo (para o Domyos 500B e outros remos só com níveis).** O remo não sabe
+travar até uma potência, mas a Perennia sabe mudar-lhe o nível. Dizes que queres remar a X watts e
+ela sobe ou desce a resistência até lá chegares — **sem estar sempre a mexer**:
+- decide pela **média dos últimos 10 s** (uma remada fraca não muda nada);
+- há uma **tolerância** de ± 10 % à volta do alvo: dentro dela o nível não muda;
+- fora dela, só muda se lá ficar **8 s seguidos**, e muda **um nível de cada vez** (abaixo do
+  alvo → mais resistência; acima → menos);
+- depois de mudar, **espera 20 s** antes de decidir outra vez (a potência leva tempo a
+  acompanhar o nível novo); sem remar, não decide nada;
+- **aprende**: guarda o nível que serviu para cada alvo e a sessão seguinte com o mesmo alvo
+  começa nesse nível.
+
+Exemplo: alvo 100 W, tolerância 10 % (90–110 W). Remas a 70 W → passados 8 s sobe para o nível 2;
+se continuares abaixo, 20 s depois sobe para o 3. Ao 95 W fica quieto.
+
+Onde está:
+- **Remo → Sessão de treino → ERG Adaptativo** — escolhes a **potência alvo** e a
+  **tolerância** (listas pendentes: Enter abre, escreve-se para filtrar) e começas.
+- **Treinos do remo → + Novo treino** → o tipo agora tem 3 escolhas: ERG, Manual e **ERG
+  Adaptativo**. Num treino ERG Adaptativo o alvo é o meio da faixa de watts de cada bloco (e,
+  se o bloco tiver um nível, começa nele). A tolerância escolhe-se na preparação da sessão.
+- Na sessão, a linha do plano mostra «ERG Adaptativo · alvo 100 W ± 10 % · média 94 W · nível 3
+  ✓» (↑ abaixo, ↓ acima, ✓ dentro), e cada mudança de nível dá um aviso. Se mudares o nível à
+  mão, ele segue o teu.
+
+**Iron Challenges (ciclismo e corrida).** Um .gpx enorme — a **N2**, de Chaves a Faro, por
+exemplo — feito por etapas, quando quiseres. Em **Challenge → Eventos → Iron Challenges → +
+Novo**: dás-lhe um **nome**, escolhes a **rota** (das tuas Rotas ou um .gpx novo) e traças as
+**etapas**: **N etapas iguais**, **de X em X km** ou **nos km que escreveres** (ex.: `110, 230,
+405` — onde acaba cada etapa); a linha «Fica assim» mostra logo quantas ficam e de que tamanho.
+Cada etapa fica como uma rota própria («N2 · Etapa 3», nas Rotas). No desafio, **Enter numa
+etapa** abre a preparação da sessão já com essa rota (a janela de sempre: aparelhos, modo,
+treino, auto lap). Uma etapa fica **feita** (✓ e o teu melhor tempo) quando uma sessão nela vai
+até ao fim da rota, ou a ≥ 95 % da distância. Podes repeti-las: fica a melhor. Quando todas
+estão feitas, o desafio está **completo** e mostra o tempo total. **Editar** muda o nome e volta a
+traçar as etapas (as que ficam iguais guardam o que já fizeste); **Apagar** tira o desafio e as
+rotas das etapas (o .gpx original e as sessões ficam).
+
+**Perennia Games — o grande evento (todos os desportos).** Em **Challenge → Eventos → Perennia
+Games → + Novo evento** dás o **nome** ao evento; depois **+ Desafio** junta os desafios desse
+desporto:
+- **Ginásio:** **Construir no Conditioning** (o construtor de treinos de Conditioning — blocos
+  de vários desportos) ou **Copiar um treino de Conditioning**. O resultado é o tempo da sessão.
+- **Ciclismo, corrida, remo e natação:** **Construir um treino** (o construtor de blocos) ou
+  **Copiar um dos teus treinos**.
+- **Ciclismo e corrida, também com .gpx:** **Uma etapa: um .gpx** (o .gpx inteiro é um desafio;
+  repete para juntar vários — um Tour) ou **Etapas: um .gpx partido** (como uma Volta a França: N
+  etapas, de X em X km ou nos km que escreveres; cada etapa é um desafio).
+
+Cada desafio faz-se **quantas vezes quiseres** (Enter → **▶ Começar**): conta o melhor resultado
+e a janela do desafio mostra as tentativas (★ a melhor). O evento mostra «3/5 desafios» e,
+quando estão todos feitos, **✓ completo** com o **tempo total** (a soma dos melhores — a
+classificação geral). Os treinos e planos dos desafios ficam **só no evento** (não aparecem nas
+listas de treinos); **Editar o treino** abre-os no construtor. **Tirar do evento** e **Apagar** o
+evento não tocam nas sessões feitas.
+
+Os resultados (Iron e Games) não se registam à parte: vêm das **sessões** que fizeste (por isso
+apagar uma sessão tira-a também dos resultados).
+
+**Opções novas** (Definições → Avançado):
+- **Remo · ERG Adaptativo:** `row_adaptive_target_w` (potência alvo por omissão, 100 W),
+  `row_adaptive_tolerance_pct` (tolerância, 10 %), `row_adaptive_window_s` (média da potência:
+  últimos 10 s), `row_adaptive_hold_s` (fora da tolerância durante 8 s), `row_adaptive_settle_s`
+  (depois de mudar, esperar 20 s), `row_adaptive_step` (níveis por mudança, 1) e
+  `row_adaptive_learn` (aprender o nível de cada alvo, ligado).
+- **Iron Challenges e Perennia Games:** `iron_default_stages` (etapas iguais por omissão, 10),
+  `iron_default_stage_km` (de X em X km por omissão, 100 km), `stage_done_pct` (uma etapa conta
+  como feita com 95 %), `stage_min_km` (etapa mais curta, 1 km) e `stage_max` (máximo de etapas,
+  60).
+
+*Rebuild:* módulos novos — `perennia/core/adaptive_erg.py`, `stages.py`, `iron.py`,
+`pgames.py`, `perennia/ui/iron_screens.py` e `pgames_screens.py` — mas **nenhum pacote novo**. A
+correr do projeto (`Perennia.bat`, `./perennia.sh`, `python main.py`) basta o `git pull`; com o
+executável, refá-lo com `build.sh` / `build_windows.bat` (o `.spec` já apanha todos os módulos da
+`perennia`) e voltar a correr `criar_atalho_windows.bat`.
+
+**Base de dados:** nada a fazer à mão. As tabelas novas `iron_challenges`, `iron_stages`,
+`pg_events` e `pg_challenges` criam-se sozinhas da primeira vez que abres os ecrãs (ou ao fazer
+um backup), e a coluna nova `strength_sessions.plan_id` (de que plano de Conditioning veio a
+sessão) junta-se sozinha ao abrir o ginásio. As opções e a memória do ERG Adaptativo
+(`row_adaptive_levels`) vão para `settings`. Os backups levam tudo: as tabelas novas na
+componente «Desafios», as opções nas «Definições». As sessões de Conditioning de antes ficam com
+`plan_id` vazio (não contam para nenhum evento — nenhuma o podia ter).
+
 ### Ronda 44: Volta na sessão livre, declive, Conditioning como nas Definições, rampas no .fit
 
 **Corrida e remo: a sessão começa sem aviso.** Já não aparece «A contar!» (corrida) nem «A
@@ -4068,7 +4154,7 @@ Copia-o para uma pen ou para a nuvem.
 | Inventário de artigos | bicicletas, sapatilhas, peças, com data e preço de compra |
 | Histórico de sessões | todas as sessões, com amostras, voltas, tempos em subidas e segmentos, jogos, importadas (Garmin, TrainingPeaks, com a TSS) — e os `.fit` |
 | Análises e feedback | o feedback e a análise de cada sessão, picos e curvas de potência |
-| Desafios | desafios e tentativas |
+| Desafios | desafios e tentativas, os **Iron Challenges** (as etapas) e os eventos dos **Perennia Games** (os desafios) |
 | Testes de aptidão | testes, resultados, testes de FTP |
 | Saúde | valores diários (HRV4Training incluído), métricas, análises clínicas com os comentários do médico, **as medições da pressão arterial** e **os separadores que criaste, com as notas** |
 | Calendário | treinos planeados, notas do dia e **os eventos do Treinador** (com as respostas) |
@@ -5265,7 +5351,19 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43 e 44)
+### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43, 44 e 45)
+
+Ronda 45: revisto o código novo (o ERG Adaptativo, os Iron Challenges, os Perennia Games). O ERG
+Adaptativo só manda ao remo o comando de resistência que já existia (nível 1…máximo da máquina,
+limitado). As etapas são rotas cortadas de um .gpx que já está na base (os .gpx novos continuam a
+ser lidos pelo analisador XML seguro); os nomes e os km escritos à mão são limitados (60 e 400
+caracteres; só algarismos e separadores nos km) e tudo se grava com consultas com parâmetros. Os
+apagamentos (desafio, evento, desafio de um evento) pedem confirmação, só apagam as rotas das
+etapas que eles próprios criaram (nunca o .gpx original) e não tocam nas sessões. Nada de
+palavras-passe, rede, ficheiros ou comandos externos novos; `.claude/`, `data/` e `.env*`
+continuam no `.gitignore`. Onde podem estar falhas (sem mudança nesta ronda): a base
+`data/perennia.db` não é cifrada (tokens do Strava, se os guardares) e os backups `.zip` com
+credenciais também não — ver «O que deves saber», abaixo.
 
 Ronda 44: revisto o código novo (o botão Volta, a disposição na Conditioning, as rampas no .fit,
 o «Enviar para o aparelho»). A única escrita nova em disco é o .fit na pasta que escreves nas
@@ -5371,7 +5469,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1681 testes a passar).
+**Verificado com testes automáticos nesta versão** (1713 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,

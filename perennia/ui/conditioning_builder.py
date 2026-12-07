@@ -56,6 +56,8 @@ class ConditioningBuilder(EditScreen):
         super().__init__(app)
         self.pid = pid
         self.draft = draft
+        self.hidden = False          # (ronda 45) um plano só de um evento (fora da lista)
+        self.on_saved = None         # (ronda 45) chamado com (id, nome) ao guardar
         p = ls.plan(app.db, pid) if pid else None
         self.name = p["name"] if p else (tr("Conditioning livre", "Free conditioning")
                                          if draft else tr("Treino de Conditioning",
@@ -426,7 +428,10 @@ class ConditioningBuilder(EditScreen):
         from perennia.core import tags as tags_mod
         self.pid = ls.save_plan(self.app.db, self.pid, self.name.strip() or
                                 tr("Treino de Conditioning", "Conditioning workout"),
-                                "conditioning", cnd.to_items(self.app.db, self.blocks))
+                                "conditioning", cnd.to_items(self.app.db, self.blocks),
+                                hidden=self.hidden)
+        if self.on_saved is not None:         # (ronda 45) um desafio dos Perennia Games
+            self.on_saved(self.pid, self.name.strip())
         self.wtags = tags_mod.set_workout_tags(self.app.db, "strength", self.pid, self.wtags)
         from perennia.core import objectives as ob
         ob.save_notes(self.app.db, "conditioning", self.pid, self.wnotes)

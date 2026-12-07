@@ -144,15 +144,17 @@ COMPONENTS: tuple[Component, ...] = (
               "as configurações sonoras (bips), os passos seguintes do treino, a contagem antes "
               "de começar, preferências de ligação, as cores do calendário por desporto, a "
               "vista do Histórico (calendário ou lista), o Backspace carregado, as voltas "
-              "da Pista e dos Crits, os degraus das rampas no .fit e a pasta de treinos do "
-              "aparelho…",
+              "da Pista e dos Crits, os degraus das rampas no .fit, a pasta de treinos do "
+              "aparelho, o ERG Adaptativo do remo (e o nível que serviu para cada alvo) e as "
+              "etapas dos Iron Challenges e dos Perennia Games…",
               "units, theme, zones, General, Advanced (the tunable options: auto-pause, "
               "tolerances, agent tokens, AdHoc analysis…) and the saved AdHoc views, non-ERG "
               "device limits, form and fatigue, the Longevity formula, the sound settings "
               "(beeps), the next steps of the workout, the countdown before starting, "
               "connection preferences, the calendar colours per sport, the History view "
               "(calendar or list), the held Backspace, the Track and Crit laps, the ramp steps in "
-              "the .fit and the device workouts folder…",
+              "the .fit, the device workouts folder, the rowing Adaptive ERG (and the level that "
+              "worked for each target) and the Iron Challenges and Perennia Games stages…",
               settings=_is_definicao),
     Component("atalhos", "Atalhos de teclado", "Keyboard shortcuts",
               "as teclas que mudaste (volta, pausa, terminar, começar sem contagem e saltar bloco "
@@ -223,8 +225,14 @@ COMPONENTS: tuple[Component, ...] = (
               "each session's feedback and analysis, peaks and power curves",
               tables=("session_feedback", "ride_peaks", "ride_power_curve")),
     Component("desafios", "Desafios", "Challenges",
-              "os teus desafios e as tentativas", "your challenges and attempts",
-              tables=("challenges", "challenge_attempts")),
+              "os teus desafios e as tentativas, os Iron Challenges (as etapas de cada .gpx) e "
+              "os eventos dos Perennia Games (os desafios de cada evento) — as rotas das etapas "
+              "vão nas Rotas, os treinos dos desafios nos Treinos e os resultados nas Sessões",
+              "your challenges and attempts, the Iron Challenges (each .gpx's stages) and the "
+              "Perennia Games events (each event's challenges) — the stage routes go with Routes, "
+              "the challenge workouts with Workouts and the results with Sessions",
+              tables=("challenges", "challenge_attempts", "iron_challenges", "iron_stages",
+                      "pg_events", "pg_challenges")),
     Component("testes", "Testes de aptidão", "Fitness tests",
               "testes, resultados e testes de FTP", "tests, results and FTP tests",
               tables=("fitness_tests", "test_results", "ftp_tests")),
@@ -284,7 +292,7 @@ ENSURE_MODULES = ("calendar_view", "endurance", "feedback", "fitness_tests", "ga
                   "objectives", "peaks", "rowing", "segments", "session_workouts",
                   "muscles", "strength_builder", "tags", "workout_meta", "bp", "health_tabs",
                   "coach", "programs", "glossary", "block_log", "complexes", "indexes",
-                  "lab_glossary")
+                  "lab_glossary", "iron", "pgames")
 
 
 def prepare(db) -> None:

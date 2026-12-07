@@ -102,6 +102,8 @@ def ensure(db: Database) -> None:
                         " DEFAULT 'plan'")
     if "distance_km" not in cols:
         db.conn.execute("ALTER TABLE strength_sessions ADD COLUMN distance_km REAL")
+    if "plan_id" not in cols:          # (ronda 45) o plano de Conditioning (Perennia Games)
+        db.conn.execute("ALTER TABLE strength_sessions ADD COLUMN plan_id TEXT")
     db.conn.execute(
         "CREATE TABLE IF NOT EXISTS lap_plans (id TEXT PRIMARY KEY, name TEXT NOT NULL,"
         " mode TEXT NOT NULL DEFAULT 'conditioning', items TEXT NOT NULL,"
@@ -477,6 +479,9 @@ class LapSession:
                                  self.session_id))
             except Exception:
                 pass
+            if self.plan_id:                 # (ronda 45) de que plano veio (resultados)
+                db.conn.execute("UPDATE strength_sessions SET plan_id = ? WHERE id = ?",
+                                (self.plan_id, self.session_id))
             db.conn.commit()
             self.started = False      # o relógio só arranca com a primeira volta
             self.checkpoint()

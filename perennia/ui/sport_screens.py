@@ -2818,6 +2818,8 @@ class ChallengeMenu(Screen):
         for key_ in (sp_mod.PACE, sp_mod.KOM):            # Segment Pace e Segment KOM
             items.append(Item(t(f"game.{key_}"), detail=t(f"game.{key_}.desc"),
                               action=lambda k=key_: self._open_pace(k), data=key_))
+        from perennia.ui.challenge_screens import event_items
+        items += event_items(a, "cycling")          # (ronda 45) Perennia Games e Iron
         self.chrome.set(t("menu.challenge"),
                         tr("Tudo à medida da tua FTP e da tua curva de potência",
                            "All scaled to your FTP and power curve"), self.footer())

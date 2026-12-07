@@ -637,7 +637,8 @@ class RowEngine:
                  kind: str = "free", workout_id: str | None = None,
                  protocol: str | None = None, game_spec: dict | None = None,
                  out_dir: str | Path = "rowing", resume: dict | None = None,
-                 clock: Callable[[], float] = time.monotonic, autolap: dict | None = None):
+                 clock: Callable[[], float] = time.monotonic, autolap: dict | None = None,
+                 adaptive: dict | None = None):
         ensure(db)
         self.db = db
         from .sports import AutoLap
@@ -671,7 +672,25 @@ class RowEngine:
                 self.title = w["name"]
                 self.kind = "workout"
                 from .workout_meta import get as meta_of
-                self.erg = meta_of(db, "rowing", workout_id)["control"] == "erg"
+                ctl = meta_of(db, "rowing", workout_id)["control"]
+                self.erg = ctl in ("erg", "erg_adaptive")
+                if ctl == "erg_adaptive" and adaptive is None:
+                    adaptive = {}
+        # (ronda 45) ERG Adaptativo: a Perennia muda o nível até chegares aos watts do alvo
+        if adaptive is None and resume is not None:
+            adaptive = resume.get("config", {}).get("adaptive")
+        self.adaptive_cfg = dict(adaptive) if adaptive is not None else None
+        self.adaptive = None
+        if self.adaptive_cfg is not None:
+            from . import adaptive_erg as ae
+            from .workout_meta import device_limits
+            fixed = self.adaptive_cfg.get("target_w")
+            if fixed and self.workout is None:
+                self.title = tr("ERG Adaptativo · {w} W", "Adaptive ERG · {w} W", w=int(fixed))
+            self.adaptive = ae.AdaptiveErg(
+                fixed, 1, device_limits(db)["rower_levels"],
+                tolerance_pct=self.adaptive_cfg.get("tolerance_pct"))
+            self.erg = True
         self.test = TESTS.get(protocol or "")
         if self.test:
             self.kind = "test"
@@ -715,6 +734,8 @@ class RowEngine:
         self.laps: list[RowLap] = []
         self._lap: RowLap | None = None
         self._want_level: int | None = None
+        if self.adaptive is not None and resume is None:
+            self._adaptive_begin()
         if resume is not None:
             self.session_id = resume["session_id"]
             self.start_unix = float(resume["config"].get("start_unix") or time.time())
@@ -909,6 +930,7 @@ class RowEngine:
                 a["hr"] += hr
                 a["hn"] += 1
                 a["mx"] = max(a["mx"], hr)
+        self._adaptive_tick(w, spm)
         self._pending.append((self.session_id, int(self.t), round(self.distance_m, 1),
                               self.pace_s, w, spm, hr, self.resistance, self.strokes))
         if self.game is not None:
@@ -935,6 +957,55 @@ class RowEngine:
                                               "unit": self.test[2]}))
             self.lap("test")
 
+    # ------------------------------------------------- (ronda 45) ERG Adaptativo
+
+    def adaptive_target(self) -> float | None:
+        """Os watts que o ERG Adaptativo procura: o alvo fixo da sessão ou o meio do intervalo
+        do bloco em curso (em % da FTP ou em ritmo, convertido em watts)."""
+        if self.adaptive is None:
+            return None
+        fixed = (self.adaptive_cfg or {}).get("target_w")
+        if fixed:
+            return float(fixed)
+        if self.workout is not None and self.workout.step is not None:
+            rng = self.workout.step.watts_range(self.ftp)
+            if rng:
+                return (rng[0] + rng[1]) / 2.0
+        return None
+
+    def _adaptive_begin(self) -> None:
+        """O nível de partida: o do bloco (se o plano o tiver) ou o que serviu da última vez
+        para este alvo."""
+        from . import adaptive_erg as ae
+        a = self.adaptive
+        tgt = self.adaptive_target()
+        a.set_target(tgt)
+        step = self.workout.step if self.workout is not None else None
+        lvl = (step.resistance if step is not None and step.resistance else
+               ae.learned_level(self.db, tgt, a.level))
+        a.level = max(1, min(a.levels, int(lvl)))
+        self._want_level = a.level
+        self.resistance = a.level
+
+    def _adaptive_tick(self, w: int | None, spm: float | None) -> None:
+        a = self.adaptive
+        if a is None or not self.started or self.manual_pause or self.auto_pause:
+            return
+        a.set_target(self.adaptive_target())
+        if self.resistance and self.resistance != a.level and a.since_change >= a.settle_s:
+            a.level = int(self.resistance)          # mudaram-no à mão na máquina: segue-o
+        new = a.tick(1.0, w, spm)
+        if new is None:
+            return
+        old = self.resistance
+        self.set_resistance(new)
+        from . import adaptive_erg as ae
+        ae.remember(self.db, a.target_w, new)
+        self.events.append(("adaptive_level", {"level": new, "from": old,
+                                               "avg_w": round(a.avg_w or w or 0),
+                                               "target_w": round(a.target_w or 0),
+                                               "up": bool(old is None or new > old)}))
+
     # --------------------------------------------------------- resistência
 
     def _apply_step(self) -> None:
@@ -942,6 +1013,14 @@ class RowEngine:
             return
         info = self.workout.step_info()
         self.events.append(("step", info))
+        if self.adaptive is not None:          # o alvo do bloco novo; o nível começa no do plano
+            self.adaptive.set_target(self.adaptive_target())
+            lvl = info.get("resistance")
+            if lvl:
+                self.adaptive.level = max(1, min(self.adaptive.levels, int(lvl)))
+                self.adaptive.since_change = 0.0
+                self.set_resistance(self.adaptive.level)
+            return
         if info.get("resistance"):
             if self.erg:
                 self.set_resistance(info["resistance"])
@@ -1090,7 +1169,8 @@ class RowEngine:
             self.db.save_checkpoint(self.session_id, "rowing", {
                 "start_unix": self.start_unix, "kind": self.kind, "name": self.title,
                 "workout_id": self.workout_id, "protocol": self.protocol,
-                "game": self.game_spec or None, "autolap": self.autolap.as_dict()}, state)
+                "game": self.game_spec or None, "autolap": self.autolap.as_dict(),
+                "adaptive": self.adaptive_cfg}, state)
         except Exception:
             pass
 
@@ -1107,6 +1187,9 @@ class RowEngine:
         if z and len(z) == len(self.hr_zone_s):
             self.hr_zone_s = [float(v) for v in z]
         self._want_level = snap.get("resistance")
+        if self.adaptive is not None and self._want_level:
+            self.adaptive.level = int(self._want_level)
+            self.adaptive.set_target(self.adaptive_target())
         rows = self.db.conn.execute("SELECT * FROM row_samples WHERE session_id = ? ORDER BY t_s",
                                     (self.session_id,)).fetchall()
         for r in rows:
