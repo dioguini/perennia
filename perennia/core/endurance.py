@@ -28,6 +28,8 @@ MIN_STEP_S = 10
 
 
 def ensure(db: Database) -> None:
+    if getattr(db, "_endurance_ok", None) is db.conn:     # (ronda 46) uma vez por base aberta
+        return
     db.conn.executescript("""
     CREATE TABLE IF NOT EXISTS endurance_workouts (
       id TEXT PRIMARY KEY, sport TEXT NOT NULL, name TEXT NOT NULL, description TEXT,
@@ -62,7 +64,16 @@ def ensure(db: Database) -> None:
     cols = {r["name"] for r in db.conn.execute("PRAGMA table_info(endurance_sessions)")}
     if "route_id" not in cols:          # corrida numa rota do menu Rotas
         db.conn.execute("ALTER TABLE endurance_sessions ADD COLUMN route_id TEXT")
+    # (ronda 46) as contas por rota e por treino (separador GPX, eventos) sem ler a tabela toda
+    db.conn.execute("CREATE INDEX IF NOT EXISTS ix_endurance_route"
+                    " ON endurance_sessions(route_id, started_at)")
+    db.conn.execute("CREATE INDEX IF NOT EXISTS ix_endurance_workout"
+                    " ON endurance_sessions(workout_id, started_at)")
     db.conn.commit()
+    try:
+        db._endurance_ok = db.conn
+    except AttributeError:
+        pass
 
 
 # =================================================================== treinos

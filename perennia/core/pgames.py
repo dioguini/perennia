@@ -28,10 +28,12 @@ WORKOUT, ROUTE, CONDITIONING = "workout", "route", "conditioning"
 
 
 def ensure(db) -> None:
+    if getattr(db, "_pg_ok", None) is db.conn:      # uma vez por base aberta
+        return
     db.conn.executescript("""
     CREATE TABLE IF NOT EXISTS pg_events (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, sport TEXT NOT NULL, notes TEXT,
-      created_at TEXT NOT NULL);
+      created_at TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'config');
     CREATE TABLE IF NOT EXISTS pg_challenges (
       id TEXT PRIMARY KEY,
       event_id TEXT NOT NULL REFERENCES pg_events(id) ON DELETE CASCADE,
@@ -39,7 +41,59 @@ def ensure(db) -> None:
       length_m REAL, created_at TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS pg_challenges_event ON pg_challenges(event_id, no);
     """)
+    stg.add_status(db, "pg_events")                      # (ronda 46) config → Pronto
+    stg.mark_stage_routes(db, list(db.get(OWNED_KEY, []) or []))
     db.conn.commit()
+    try:
+        db._pg_ok = db.conn
+    except AttributeError:
+        pass
+
+
+# ------------------------------------------------------------------ estado (ronda 46)
+
+
+def is_ready(ev: dict | None) -> bool:
+    return bool(ev) and ev.get("status") == stg.READY
+
+
+def can_ready(db, eid: str) -> str | None:
+    """O que falta para o evento ficar Pronto (None = pode)."""
+    cs = challenges(db, eid)
+    if not cs:
+        return tr("Junta pelo menos um desafio.", "Add at least one challenge.")
+    if any(not c.get("ref_id") for c in cs):
+        return tr("Há desafios sem treino: abre-os e guarda o treino.",
+                  "Some challenges have no workout: open them and save the workout.")
+    return None
+
+
+def set_ready(db, eid: str) -> bool:
+    if can_ready(db, eid) is not None:
+        return False
+    db.conn.execute("UPDATE pg_events SET status = ? WHERE id = ?", (stg.READY, eid))
+    db.conn.commit()
+    return True
+
+
+def can_reopen(db, eid: str) -> bool:
+    """Voltar à configuração só enquanto nenhum desafio tiver sessões (depois é final)."""
+    ev = event(db, eid)
+    if ev is None:
+        return False
+    return not any(attempts(db, ev["sport"], c) for c in challenges(db, eid))
+
+
+def reopen(db, eid: str) -> bool:
+    if not can_reopen(db, eid):
+        return False
+    db.conn.execute("UPDATE pg_events SET status = ? WHERE id = ?", (stg.CONFIG, eid))
+    db.conn.commit()
+    return True
+
+
+def editable(db, eid: str) -> bool:
+    return not is_ready(event(db, eid))
 
 
 # ------------------------------------------------------------------- eventos
@@ -104,8 +158,10 @@ def challenge(db, cid: str) -> dict | None:
 
 
 def add_challenge(db, eid: str, name: str, kind: str, ref_id: str | None,
-                  length_m: float | None = None) -> str:
+                  length_m: float | None = None) -> str | None:
     ensure(db)
+    if not editable(db, eid):                     # Pronto: já não se mexe
+        return None
     no = 1 + (db.conn.execute("SELECT COALESCE(MAX(no), 0) AS m FROM pg_challenges"
                               " WHERE event_id = ?", (eid,)).fetchone()["m"] or 0)
     cid = new_id()
@@ -130,7 +186,7 @@ def set_ref(db, cid: str, ref_id: str, name: str | None = None) -> None:
 
 def remove_challenge(db, cid: str) -> None:
     c = challenge(db, cid)
-    if c is None:
+    if c is None or not editable(db, c["event_id"]):
         return
     _drop_ref(db, event(db, c["event_id"]) or {}, c)
     db.conn.execute("DELETE FROM pg_challenges WHERE id = ?", (cid,))
@@ -173,17 +229,19 @@ def own_route(db, rid: str) -> None:
     if rid not in owned:
         owned.append(rid)
         db.set(OWNED_KEY, owned)
+    db.set_route_kind(rid, "stage")             # (ronda 46) fora das listas de .gpx
+    db.conn.commit()
 
 
 def add_route_stages(db, eid: str, route_id: str, cuts: list[float], name: str) -> list[str]:
     """Um .gpx partido em etapas (como uma Volta): um desafio por etapa."""
     r = db.route(route_id)
-    if r is None:
+    if r is None or not editable(db, eid):
         return []
     spans = stg.spans(float(r["distance_m"]), cuts)
     if len(spans) <= 1:                      # sem cortes: o .gpx inteiro é um desafio
-        return [add_challenge(db, eid, name or r["name"], ROUTE, route_id,
-                              float(r["distance_m"]))]
+        c = add_challenge(db, eid, name or r["name"], ROUTE, route_id, float(r["distance_m"]))
+        return [c] if c else []
     out = []
     for k, (a, b) in enumerate(spans, 1):
         label = f"{name or r['name']} · {tr('Etapa', 'Stage')} {k}"
@@ -191,7 +249,9 @@ def add_route_stages(db, eid: str, route_id: str, cuts: list[float], name: str) 
         if rid is None:
             continue
         own_route(db, rid)
-        out.append(add_challenge(db, eid, label, ROUTE, rid, b - a))
+        c = add_challenge(db, eid, label, ROUTE, rid, b - a)
+        if c:
+            out.append(c)
     return out
 
 

@@ -17,16 +17,81 @@ from . import stages as stg
 
 
 def ensure(db) -> None:
+    if getattr(db, "_iron_ok", None) is db.conn:      # uma vez por base aberta
+        return
     db.conn.executescript("""
     CREATE TABLE IF NOT EXISTS iron_challenges (
       id TEXT PRIMARY KEY, name TEXT NOT NULL, sport TEXT NOT NULL DEFAULT 'cycling',
-      route_id TEXT, distance_m REAL, notes TEXT, created_at TEXT NOT NULL);
+      route_id TEXT, distance_m REAL, notes TEXT, created_at TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'config');
     CREATE TABLE IF NOT EXISTS iron_stages (
       challenge_id TEXT NOT NULL REFERENCES iron_challenges(id) ON DELETE CASCADE,
       no INTEGER NOT NULL, start_m REAL NOT NULL, end_m REAL NOT NULL, route_id TEXT,
       ascent_m REAL, PRIMARY KEY (challenge_id, no)) WITHOUT ROWID;
     """)
+    stg.add_status(db, "iron_challenges")               # (ronda 46) config → Pronto
+    stg.mark_stage_routes(db, [r[0] for r in db.conn.execute(
+        "SELECT route_id FROM iron_stages")])
     db.conn.commit()
+    try:
+        db._iron_ok = db.conn
+    except AttributeError:
+        pass
+
+
+# ------------------------------------------------------------------ estado (ronda 46)
+
+
+def is_ready(ch: dict | None) -> bool:
+    return bool(ch) and ch.get("status") == stg.READY
+
+
+def can_ready(db, cid: str) -> str | None:
+    """O que falta para ficar Pronto (None = pode)."""
+    if not stages(db, cid):
+        return tr("Traça as etapas primeiro.", "Set the stages first.")
+    return None
+
+
+def set_ready(db, cid: str) -> bool:
+    if can_ready(db, cid) is not None:
+        return False
+    db.conn.execute("UPDATE iron_challenges SET status = ? WHERE id = ?", (stg.READY, cid))
+    db.conn.commit()
+    return True
+
+
+def can_reopen(db, cid: str) -> bool:
+    """Voltar à configuração só enquanto nenhuma etapa tiver sessões (depois é final)."""
+    ch = get(db, cid)
+    if ch is None:
+        return False
+    return not any(stg.sessions_for(db, ch["sport"], route_id=s["route_id"])
+                   for s in stages(db, cid))
+
+
+def reopen(db, cid: str) -> bool:
+    if not can_reopen(db, cid):
+        return False
+    db.conn.execute("UPDATE iron_challenges SET status = ? WHERE id = ?", (stg.CONFIG, cid))
+    db.conn.commit()
+    return True
+
+
+def set_route(db, cid: str, route_id: str) -> bool:
+    """(Ronda 46, separador GPX) Troca o .gpx de um desafio em configuração; as etapas
+    recomeçam (as rotas das antigas saem)."""
+    ch = get(db, cid)
+    r = db.route(route_id)
+    if ch is None or r is None or is_ready(ch):
+        return False
+    for st in stages(db, cid):
+        stg.drop_route(db, st.get("route_id"))
+    db.conn.execute("DELETE FROM iron_stages WHERE challenge_id = ?", (cid,))
+    db.conn.execute("UPDATE iron_challenges SET route_id = ?, distance_m = ? WHERE id = ?",
+                    (route_id, float(r["distance_m"]), cid))
+    db.conn.commit()
+    return True
 
 
 def create(db, name: str, sport: str, route_id: str) -> str:
@@ -79,7 +144,7 @@ def set_stages(db, cid: str, cuts: list[float]) -> list[dict]:
     guarda a rota — e o que já fizeste nela; as outras são novas (as rotas antigas saem das
     Rotas, as sessões ficam no histórico)."""
     ch = get(db, cid)
-    if ch is None or not ch.get("route_id"):
+    if ch is None or not ch.get("route_id") or is_ready(ch):     # Pronto: já não se mexe
         return []
     r = db.route(ch["route_id"])
     if r is None:

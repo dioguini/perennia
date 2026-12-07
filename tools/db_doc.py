@@ -107,16 +107,28 @@ TABLES = {
     "devices": "Os aparelhos conhecidos (Bluetooth/ANT+): nome, perfis, prioridade, ligação automática.",
     "trainer_calibrations": "As calibrações do rolo.",
     "iron_challenges": "(Ronda 45) Iron Challenges: um .gpx enorme (ex.: a N2) feito por etapas — "
-                       "nome, desporto (ciclismo/corrida), a rota e a distância.",
+                       "nome, desporto (ciclismo/corrida), a rota e a distância. (Ronda 46) "
+                       "`status`: config (em configuração) ou ready (Pronto).",
     "iron_stages": "(Ronda 45) As etapas de cada Iron Challenge: início e fim (m) na rota original "
                    "e a rota própria da etapa (é nela que se faz a sessão).",
-    "pg_events": "(Ronda 45) Perennia Games: os eventos (nome e desporto).",
+    "pg_events": "(Ronda 45) Perennia Games: os eventos (nome e desporto). (Ronda 46) `status`: "
+                 "config (em configuração, edita-se) ou ready (Pronto: faz-se, já não se edita).",
+    "route_goals": "(Ronda 46) Os objetivos de cada .gpx (separador GPX), um por desporto: "
+                   "completar até uma data (`deadline`) e/ou em X tempo (`target_s`). Se "
+                   "está cumprido vem das sessões.",
     "pg_challenges": "(Ronda 45) Os desafios de cada evento: tipo (workout = treino escondido, "
                      "route = rota .gpx / etapa, conditioning = plano de Conditioning escondido) e "
                      "o id do treino, rota ou plano. Os resultados vêm das sessões.",
 }
 
 COLUMNS = {
+    "routes": {"active": "(ronda 46) 1 = aparece para escolher; 0 = desativado (só no "
+                         "separador GPX)",
+               "kind": "(ronda 46) gpx = um .gpx teu; stage = a etapa de um evento (cortada de "
+                       "um .gpx: não aparece nas listas)"},
+    "route_goals": {"route_id": "→ routes.id (sai com a rota)", "sport": "cycling | running",
+                    "deadline": "completar até (AAAA-MM-DD) ou vazio",
+                    "target_s": "completar em (segundos) ou vazio"},
     "iron_stages": {"challenge_id": "→ iron_challenges.id", "no": "o número da etapa (1…N)",
                     "start_m / end_m": "onde começa e acaba na rota original (m)",
                     "route_id": "→ routes.id (a rota da etapa)"},

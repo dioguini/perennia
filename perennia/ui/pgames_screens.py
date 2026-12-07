@@ -5,6 +5,9 @@
 - **PGAddPopup** — juntar um desafio: construir (Conditioning no ginásio; o construtor de
   treinos nos outros), copiar um dos teus treinos, ou um/vários .gpx (ciclismo e corrida).
 - **PGChallengePopup** — Começar (as vezes que quiseres), Editar, as tentativas, Tirar.
+
+Ronda 46: os eventos vivem no separador **Eventos** (`pg_items`) e têm um estado — em
+configuração (edita-se, não se começa) e **Pronto** (faz-se, já não se edita).
 - **PGEventEditor** — o nome do evento. **PGTourEditor** — um .gpx partido em etapas.
 """
 from __future__ import annotations
@@ -34,7 +37,7 @@ def standings_text(st: dict) -> str:
 
 
 def start_challenge(app, sport: str, c: dict) -> None:
-    """A sessão de um desafio — a preparação de sempre do desporto."""
+    """A sessão de um desafio — a preparação de sempre do desporto (um .gpx fica fixo)."""
     ref = c.get("ref_id")
     if not ref:
         app.message(tr("O desafio ainda não tem treino: «Editar».",
@@ -52,7 +55,8 @@ def start_challenge(app, sport: str, c: dict) -> None:
         return
     from perennia.ui.session_setup import SessionSetup
     if c["kind"] == pg.ROUTE:
-        app.push(SessionSetup(app, sport, kind="free", route_id=ref))
+        app.push(SessionSetup(app, sport, kind="free", route_id=ref, title=c.get("name"),
+                              locked_route=True))
     elif sport == "swimming":
         from perennia.ui.endurance_screens import start
         start(app, sport, ref)
@@ -79,34 +83,52 @@ def edit_challenge(app, sport: str, c: dict) -> None:
 # ================================================================ a lista
 
 
+def event_value(st: dict, ev: dict) -> str:
+    return standings_text(st) if pg.is_ready(ev) else tr("em configuração", "being set up")
+
+
+def pg_items(app, sport: str) -> list[Item]:
+    """(Ronda 46) A lista dos eventos de um desporto (no separador Eventos)."""
+    a = app
+    items = [Item(tr("+ Novo evento", "+ New event"), top=True,
+                  action=lambda: a.push(PGEventEditor(a, sport)), data="new_event")]
+    evs = pg.events(a.db, sport)
+    for ev in evs:
+        st = pg.standings(a.db, ev["id"])
+        if not pg.is_ready(ev):
+            n = len(st["rows"])
+            detail = tr("{n} desafios · «Pronto» para começar", "{n} challenges · «Ready» "
+                        "to start", n=n) if n != 1 else tr("1 desafio · «Pronto» para "
+                                                           "começar", "1 challenge · «Ready» "
+                                                           "to start")
+        elif st["done"] and not st["complete"]:
+            detail = tr("melhores somados: {t}", "best times added: {t}", t=hms(st["seconds"]))
+        else:
+            detail = ""
+        items.append(Item(ev["name"], value=event_value(st, ev), detail=detail,
+                          action=lambda e=ev["id"]: a.push(PGEventScreen(a, e)),
+                          data=ev["id"]))
+    if not evs:
+        items.append(Item(tr("Ainda não tens eventos", "No events yet"),
+                          detail=tr("«+ Novo evento»: dá-lhe um nome e junta os desafios",
+                                    "«+ New event»: name it and add the challenges"),
+                          enabled=False))
+    return items
+
+
 class PGamesListScreen(Screen):
+    """Os eventos de um desporto (sozinhos; no menu estão no separador Eventos)."""
+
     def __init__(self, app, sport: str):
         super().__init__(app)
         self.sport = sport
 
     def enter(self) -> None:
-        a = self.app
-        items = [Item(tr("+ Novo evento", "+ New event"), top=True,
-                      action=lambda: a.push(PGEventEditor(a, self.sport)))]
-        evs = pg.events(a.db, self.sport)
-        for ev in evs:
-            st = pg.standings(a.db, ev["id"])
-            items.append(Item(ev["name"], value=standings_text(st),
-                              detail=(tr("melhores somados: {t}", "best times added: {t}",
-                                         t=hms(st["seconds"])) if st["done"] and
-                                      not st["complete"] else ""),
-                              action=lambda e=ev["id"]: a.push(PGEventScreen(a, e)),
-                              data=ev["id"]))
-        if not evs:
-            items.append(Item(tr("Ainda não tens eventos", "No events yet"),
-                              detail=tr("«+ Novo evento»: dá-lhe um nome e junta os desafios",
-                                        "«+ New event»: name it and add the challenges"),
-                              enabled=False))
         self.chrome.set(f"Perennia Games · {sp.name(self.sport)}",
                         tr("O grande evento: vários desafios, quantas vezes quiseres",
                            "The big event: several challenges, as often as you like"),
                         self.footer())
-        self.list.set_items(items, keep_index=True)
+        self.list.set_items(pg_items(self.app, self.sport), keep_index=True)
 
 
 # ================================================================ o evento
@@ -124,11 +146,20 @@ class PGEventScreen(Screen):
             a.pop()
             return
         sport = ev["sport"]
-        items = [Item(tr("+ Desafio", "+ Challenge"), top=True,
-                      action=lambda: a.push(PGAddPopup(a, self.eid))),
-                 Item(tr("Editar", "Edit"), top=True,
-                      action=lambda: a.push(PGEventEditor(a, sport, ev))),
-                 Item(tr("Apagar", "Delete"), top=True, action=self._delete)]
+        ready = pg.is_ready(ev)
+        if ready:                               # Pronto: faz-se, já não se edita
+            items = [Item(tr("Apagar", "Delete"), top=True, action=self._delete)]
+            if pg.can_reopen(a.db, self.eid):
+                items.insert(0, Item(tr("Voltar a configurar", "Back to set-up"), top=True,
+                                     action=self._reopen, data="reopen"))
+        else:
+            items = [Item(tr("+ Desafio", "+ Challenge"), top=True, data="add",
+                          action=lambda: a.push(PGAddPopup(a, self.eid))),
+                     Item(tr("Editar", "Edit"), top=True, data="edit",
+                          action=lambda: a.push(PGEventEditor(a, sport, ev))),
+                     Item(tr("Pronto", "Ready"), top=True, primary=True, data="ready",
+                          action=self._ready),
+                     Item(tr("Apagar", "Delete"), top=True, action=self._delete)]
         st = pg.standings(a.db, self.eid)
         for c, best, n in st["rows"]:
             bits = [kind_text(c["kind"])]
@@ -152,8 +183,35 @@ class PGEventScreen(Screen):
         if st["done"] and not st["complete"]:
             sub += "  ·  " + tr("melhores somados: {t}", "best times added: {t}",
                                 t=hms(st["seconds"]))
+        if not ready:
+            sub = tr("Em configuração: junta os desafios e carrega em «Pronto» para começar",
+                     "Being set up: add the challenges and press «Ready» to start")
         self.chrome.set(f"{ev['name']} · {sp.name(sport)}", sub, self.footer())
         self.list.set_items(items, keep_index=True)
+
+    def _ready(self) -> None:
+        a = self.app
+        why = pg.can_ready(a.db, self.eid)
+        if why:
+            a.message(why)
+            return
+
+        def go() -> None:
+            pg.set_ready(a.db, self.eid)
+            a.message(tr("Pronto: já podes fazer os desafios",
+                         "Ready: you can do the challenges now"))
+            self.enter()
+        a.confirm(tr("Marcar como Pronto?", "Mark as Ready?"),
+                  tr("Pronto é o estado final: os desafios ficam fixos e começas a fazê-los. "
+                     "Enquanto nenhum tiver sessões ainda podes voltar a configurar.",
+                     "Ready is the final state: the challenges are fixed and you start doing "
+                     "them. While none has sessions you can still go back to set-up."),
+                  go, yes=tr("Pronto", "Ready"))
+
+    def _reopen(self) -> None:
+        if pg.reopen(self.app.db, self.eid):
+            self.app.message(tr("De volta à configuração", "Back to set-up"))
+        self.enter()
 
     def _delete(self) -> None:
         a = self.app
@@ -188,14 +246,21 @@ class PGChallengePopup(PopupMixin, Screen):
             a.pop()
             return
         sport = ev["sport"]
+        ready = pg.is_ready(ev)
         tries = pg.attempts(a.db, sport, c)
         best = stg.best(tries)
-        items = [Item(tr("▶ Começar", "▶ Start"), action=lambda: self._go(
-            lambda: start_challenge(a, sport, c)),
-            detail=tr("faz-se quantas vezes quiseres: fica o melhor",
-                      "do it as often as you like: the best one counts"))]
-        if c["kind"] in (pg.WORKOUT, pg.CONDITIONING):
-            items.append(Item(tr("Editar o treino", "Edit the workout"),
+        items = []
+        if ready:
+            items.append(Item(tr("▶ Começar", "▶ Start"), data="start", action=lambda: self._go(
+                lambda: start_challenge(a, sport, c)),
+                detail=tr("faz-se quantas vezes quiseres: fica o melhor",
+                          "do it as often as you like: the best one counts")))
+        else:
+            items.append(Item(tr("▶ Começar", "▶ Start"), data="start", enabled=False,
+                              detail=tr("primeiro «Pronto» no evento",
+                                        "first «Ready» on the event")))
+        if not ready and c["kind"] in (pg.WORKOUT, pg.CONDITIONING):
+            items.append(Item(tr("Editar o treino", "Edit the workout"), data="edit",
                               action=lambda: self._go(lambda: edit_challenge(a, sport, c))))
         if tries:
             items.append(Item(tr("Tentativas", "Attempts"), header=True))
@@ -204,8 +269,9 @@ class PGChallengePopup(PopupMixin, Screen):
                 items.append(Item(str(r["started_at"])[:16].replace("T", " "),
                                   value=("★ " if r is best else "") + hms(r["seconds"] or 0),
                                   detail=_km(a, d) if d else "", enabled=False))
-        items.append(Item(tr("Tirar do evento", "Remove from the event"), button=True,
-                          danger=True, action=self._remove))
+        if not ready:
+            items.append(Item(tr("Tirar do evento", "Remove from the event"), button=True,
+                              danger=True, action=self._remove, data="remove"))
         self.chrome.set(f"{c['no']}. {c['name']}",
                         f"{ev['name']} · {kind_text(c['kind'])}"
                         + (f" · {tr('melhor', 'best')} {hms(best['seconds'])}" if best else ""),

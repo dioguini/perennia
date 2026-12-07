@@ -1145,8 +1145,6 @@ class RowChallengeMenu(Screen):
                 else t(f"game.{k}.desc")
             items.append(Item(rw.game_title(k), detail=desc,
                               action=lambda kk=k: a.push(RowGameSetup(a, kk))))
-        from perennia.ui.challenge_screens import event_items
-        items += event_items(a, "rowing")           # (ronda 45) Perennia Games
         self.chrome.set("Challenge · " + t("home.rowing"),
                         tr("Tudo relativo à tua FTP do remo ({w} W)",
                            "All relative to your rowing FTP ({w} W)", w=rw.row_ftp(a.db)),

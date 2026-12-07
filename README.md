@@ -64,6 +64,13 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 46** — Separador **Eventos** em todos os desportos (Perennia Games e, no ciclismo e na
+  corrida, Iron Challenges), fora do Challenge; cada evento nasce **em configuração** e fica
+  **Pronto** quando é para fazer (estado final: já não se edita). Nas etapas dos eventos a **rota
+  fica fixa**. Separador **GPX** no ciclismo e na corrida: carregar, desativar, mudar o nome,
+  **objetivos** (até à data X e/ou em X tempo), associar a um evento em configuração, criar
+  segmentos, **converter para modo manual** (passadeira/rolo) e, ao lado da lista, o perfil, o
+  **mapa**, quantas vezes foi completado e a última.
 - **Ronda 45** — **Remo: ERG Adaptativo** (para remos só com níveis, como o Domyos 500B): remas a
   X watts e a Perennia sobe ou desce o nível até lá chegares, com **tolerância** (± %), média de
   10 s, espera depois de cada mudança e memória do nível de cada alvo — sessão livre ou tipo de

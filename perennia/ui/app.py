@@ -76,6 +76,7 @@ class Screen:
     OPAQUE = False        # janela por cima que tapa o ecrã de baixo (não o desenha)
     TABBED = False        # separadores por baixo do título (Tab / Shift+Tab)
     _pending_hub = None   # ver `hub`: o menu do desporto por cima deste ecrã
+    HUB_TAB = "stats"     # (ronda 46) o separador do menu do desporto que este ecrã é
     KEY_SCOPE: str | None = None   # o âmbito dos atalhos de teclado (ver keymap)
 
     def __init__(self, app: "App"):
@@ -97,7 +98,7 @@ class Screen:
         self.hub_tabs: TabBar | None = None
         if self.hub is not None:
             self.hub_tabs = TabBar(self.hub.tab_labels(), 48, h - 98, w - 96)
-            self.hub_tabs.select(self.hub.TAB_KEYS.index("stats"))
+            self.hub_tabs.select(self.hub.TAB_KEYS.index(self.HUB_TAB))
         if self.TABBED:
             self.tabs = TabBar(self.tab_labels(), 48, h - 98 - self._hub_dy(),
                                self._tabs_width(w))
@@ -167,6 +168,18 @@ class Screen:
 
     def on_tab(self) -> None:
         """Chamado ao mudar de separador (antes de `enter`)."""
+
+    def hub_step(self, step: int) -> bool:
+        """(Ronda 46) Num ecrã que é um separador do menu do desporto (Eventos, GPX): passa
+        ao separador vizinho do menu (Tab / Shift+Tab quando o ecrã não tem os seus)."""
+        hub = self.hub
+        if hub is None:
+            return False
+        keys = hub.TAB_KEYS
+        i = (keys.index(self.HUB_TAB) + step) % len(keys)
+        self.app.pop()
+        hub.set_tab(i)
+        return True
 
     def tab_named(self, text: str) -> bool:
         """Muda para o separador cujo nome contém `text` (rato, testes, atalhos)."""
@@ -454,6 +467,8 @@ class Screen:
         if self.tabs is not None and symbol == key.TAB:
             self.set_tab(self.tab + (-1 if modifiers & key.MOD_SHIFT else 1))
             return True
+        if self.tabs is None and self.hub is not None and symbol == key.TAB:
+            return self.hub_step(-1 if modifiers & key.MOD_SHIFT else 1)
         if self._text_field() is not None:
             # num campo de texto, letras e espaço escrevem — não navegam
             if symbol == key.BACKSPACE:
@@ -538,7 +553,7 @@ class Screen:
         if self.hub_tabs is not None:
             i = self.hub_tabs.hit(x, y)
             if i is not None:
-                if i != self.hub.TAB_KEYS.index("stats"):
+                if i != self.hub.TAB_KEYS.index(self.HUB_TAB):
                     hub = self.hub
                     self.app.pop()
                     hub.set_tab(i)
@@ -614,12 +629,23 @@ class SportHub(Screen):
     # O construtor de treinos já não é um separador: abre-se com «+ Novo treino»
     # na Lista de treinos (e com «Editar» na ficha de cada treino).
     # «Perfil»: como te posicionas neste desporto (tipo de ciclista, perfil de força…).
-    TAB_KEYS = ("train", "library", "history", "profile", "stats")
+    # (ronda 46) «Eventos» (Perennia Games e Iron Challenges) em todos os desportos e «GPX» (a
+    # gestão dos .gpx) no ciclismo e na corrida; os dois abrem um ecrã com os seus separadores
+    SCREEN_TABS = ("stats", "history", "events", "gpx")
+
+    @property
+    def TAB_KEYS(self) -> tuple[str, ...]:
+        keys = ["train", "library", "history", "events"]
+        if self.SPORT in ("cycling", "running"):
+            keys.append("gpx")
+        return tuple(keys + ["profile", "stats"])
 
     def tab_labels(self) -> list[str]:
-        return [tr("Treinar", "Train"), tr("Lista de treinos", "Workouts"),
-                tr("Histórico", "History"), tr("Perfil", "Profile"),
-                tr("Estatísticas", "Statistics")]
+        names = {"train": tr("Treinar", "Train"), "library": tr("Lista de treinos", "Workouts"),
+                 "history": tr("Histórico", "History"), "events": tr("Eventos", "Events"),
+                 "gpx": "GPX", "profile": tr("Perfil", "Profile"),
+                 "stats": tr("Estatísticas", "Statistics")}
+        return [names[k] for k in self.TAB_KEYS]
 
     def items_profile(self) -> list[Item]:
         from perennia.ui.profile_screens import profile_items
@@ -681,17 +707,39 @@ class SportHub(Screen):
                      action=lambda: self.app.push(_hubs().stats_screen(self.app, self.SPORT)))]
 
     def tab_is_screen(self, i: int) -> bool:
-        """Os separadores Estatísticas e Histórico (ronda 39) abrem um ecrã."""
-        return self.TAB_KEYS[i % len(self.TAB_KEYS)] in ("stats", "history")
+        """Os separadores Estatísticas e Histórico (ronda 39), Eventos e GPX (ronda 46) abrem
+        um ecrã."""
+        return self.TAB_KEYS[i % len(self.TAB_KEYS)] in self.SCREEN_TABS
 
     def _set_tab(self, i: int) -> None:
         if self.tab_is_screen(i):
-            if self.TAB_KEYS[i % len(self.TAB_KEYS)] == "history":
+            k = self.TAB_KEYS[i % len(self.TAB_KEYS)]
+            if k == "history":
                 self.open_history()
+            elif k == "events":
+                self.open_events()
+            elif k == "gpx":
+                self.open_gpx()
             else:
                 self.open_stats()
             return
         super().set_tab(i)
+
+    def _with_hub(self, make):
+        """Um ecrã com os separadores deste menu por cima (como as Estatísticas)."""
+        Screen._pending_hub = self
+        try:
+            return make()
+        finally:
+            Screen._pending_hub = None
+
+    def open_events(self) -> None:
+        from perennia.ui.events_screens import EventsScreen
+        self.app.push(self._with_hub(lambda: EventsScreen(self.app, self.SPORT)))
+
+    def open_gpx(self) -> None:
+        from perennia.ui.gpx_screens import GpxScreen
+        self.app.push(self._with_hub(lambda: GpxScreen(self.app, self.SPORT)))
 
     def open_history(self, view: str | None = None) -> None:
         """O Histórico do desporto: Calendário (por omissão) ou Lista."""
@@ -702,7 +750,7 @@ class SportHub(Screen):
         self.app.push(_hubs().stats_screen(self.app, self.SPORT, hub=self))
 
     def enter(self) -> None:
-        if self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] in ("stats", "history"):
+        if self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] in self.SCREEN_TABS:
             self.tab = 0
             if self.tabs is not None:
                 self.tabs.select(0)
