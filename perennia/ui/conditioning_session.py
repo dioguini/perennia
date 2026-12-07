@@ -32,8 +32,9 @@ from perennia.core.i18n import tr
 from perennia.core.units import hms
 from perennia.gfx import theme as _theme
 from perennia.gfx.compat import label as make_label
+from perennia.ui.session_panels import ArrangedPanels
 from perennia.ui.sport_screens import LapSessionScreen
-from perennia.ui.widgets import (BlockBar, Item, fit_text, item_button_width,
+from perennia.ui.widgets import (BlockBar, Item, LapPanel, fit_text, item_button_width,
                                  text_px)
 
 # os campos que se escrevem em cada tipo de volta (Tab passa ao seguinte; número + Enter grava)
@@ -52,7 +53,7 @@ INFO_FS = 14                # tempo total · bloco · próximo bloco
 FLOOR = 66                  # o corpo não desce abaixo disto (os botões / o rodapé)
 BOX_H_NOTE = 98             # a caixa do aparelho: título · valor · a seguir
 MAX_BLOCKS = 40
-MAX_TILES = 8
+MAX_TILES = 12              # (ronda 44) o remo tem até 12 quadrados por página
 MAX_EX_ROWS = 12
 STRIP_H = 50
 BTN_ROW = 150               # a linha dos botões (em cima, à direita): h − 150, por baixo do subtítulo
@@ -115,6 +116,20 @@ class _Tile:
         self.bg.opacity = 0
         self.bg.width = self.bg.height = 0
         self.cap.text = self.val.text = ""
+
+
+class _SportPanels(ArrangedPanels):
+    """(Ronda 44) A disposição de um desporto (Definições → Ecrã da sessão → Disposição) dentro
+    do corpo da sessão de Conditioning: onde ficam os quadrados, o estado, as voltas, o gráfico
+    ao vivo e as zonas. Um por desporto: o gráfico continua de um bloco para o outro."""
+
+    def __init__(self, app, sport: str):
+        self.app = app
+        self.area = (0.0, 0.0, 10.0, 10.0)
+        self.arr_load(sport)
+
+    def arr_area(self) -> tuple[float, float, float, float]:
+        return self.area
 
 
 class ConditioningSessionScreen(LapSessionScreen):
@@ -183,6 +198,16 @@ class ConditioningSessionScreen(LapSessionScreen):
         self.tbar.cfg = _bb.Config.from_db(app.db)
         self.tbar_label = make_label("", font_size=12, bold=True, color=txt, anchor_x="right",
                                      anchor_y="bottom", batch=b)
+        # (ronda 44) corrida e remo: a disposição desse desporto (ver _SportPanels)
+        self._arrs: dict[str, _SportPanels] = {}
+        self._arr_cur: _SportPanels | None = None
+        self._laps_rect = None
+        self._lap_counts: dict[str, int] = {}
+        self._reading = None
+        self.laps_panel = LapPanel()
+        self._row_page = 0                     # V muda a página dos quadrados do remo
+        self._racc = {"t": 0.0, "p_sum": 0.0, "p_max": 0, "spm_sum": 0.0, "best": None,
+                      "strokes": 0.0, "kcal": 0.0}
         self._btn_key = None
         self._pager_placed = True            # a linha dos botões usa a margem toda (ver abaixo)
         self.typed = ""                        # o número que se está a escrever
@@ -492,33 +517,25 @@ class ConditioningSessionScreen(LapSessionScreen):
         i = self.block_index()
         span = self.spans()[i] if i is not None and i < len(self.spans()) else 0.0
         el = self.block_elapsed() if i is not None else 0.0
+        reading = None
+        try:
+            reading = self.app.hub.reading()
+        except Exception:
+            reading = None
+        self._reading = reading
+        # (ronda 44) corrida e remo: o ecrã desse desporto tal e qual está nas Definições —
+        # a disposição (quadrados, estado, voltas, gráfico ao vivo, zonas) e as métricas
+        if sport in ("running", "rowing") and cur is not None:
+            self._body_arranged(x0, x1, top, sport, cur, el, span, i)
+            return
+        self._arr_off()
         hr = s.hr_bpm
         zone = s.hr_zone
         cells = [(tr("Tempo do bloco", "Block time"), hms(el)),
                  (tr("Falta no bloco", "Block left"), hms(max(0.0, span - el)) if span else "—"),
                  (tr("FC", "HR"), f"{hr}" if hr else "—"),
                  (tr("Zona de FC", "HR zone"), f"Z{zone}" if zone else "—")]
-        reading = None
-        try:
-            reading = self.app.hub.reading()
-        except Exception:
-            reading = None
-        # (ronda 43) corrida e remo: os quadrados do layout desse desporto (Definições)
-        lay: list = []
-        if sport == "running" and cur is not None:
-            lay = self.layout_cells("running", self._run_vals(cur, el))
-        elif sport == "rowing" and cur is not None:
-            lay = self.layout_cells("rowing", self._row_vals(cur, el, reading))
-        if lay:
-            cells = lay
-        elif sport == "running" and cur is not None:
-            cells += [(tr("Velocidade", "Speed"), _kmh(cur.speed_kmh)),
-                      (tr("Inclinação", "Incline"), f"{cur.incline_pct:.1f} %".replace(".", ",")
-                       if cur.incline_pct is not None else "—"),
-                      (tr("Distância", "Distance"), f"{cur.distance_km:.2f} km"
-                       if cur.distance_km else "—"),
-                      (tr("Tempo total", "Total time"), hms(s.t))]
-        elif sport == "cycling":
+        if sport == "cycling":
             step = s.current_step()
             pw = getattr(reading, "power_w", None) if reading is not None else None
             cad = getattr(reading, "cadence_rpm", None) if reading is not None else None
@@ -527,13 +544,6 @@ class ConditioningSessionScreen(LapSessionScreen):
                        if step and step[1].get("watts") else "—"),
                       (tr("Cadência", "Cadence"), f"{cad} rpm" if cad else "—"),
                       (tr("Tempo total", "Total time"), hms(s.t))]
-        elif sport == "rowing" and cur is not None:
-            from perennia.io.rower import pace_text
-            cells += [(tr("Distância", "Distance"), f"{(cur.distance_km or 0) * 1000:.0f} m"),
-                      (tr("Ritmo /500 m", "Pace /500 m"), pace_text(cur.pace_s)
-                       if cur.pace_s else "—"),
-                      (tr("Voga", "Rate"), f"{cur.spm:.0f} spm" if cur.spm else "—"),
-                      (tr("Resistência", "Resistance"), str(cur.resistance or "—"))]
         else:
             cells += [(tr("Tempo total", "Total time"), hms(s.t))]
         # quadrados mais baixos quando a janela é baixa: a barra, os passos e a caixa cabem
@@ -541,6 +551,99 @@ class ConditioningSessionScreen(LapSessionScreen):
         rows = -(-len(cells) // 4)
         need = rows * 76 + (rows - 1) * 10 + 48 + BOX_H_NOTE
         y = self._tiles(x0, x1, top, cells, th=76 if top - need >= FLOOR else 56)
+        self._status(x0, x1, y, sport, cur, span, el, i, FLOOR)
+
+    # ----------------------------- (ronda 44) a disposição do desporto (Definições)
+
+    def _arr_for(self, sport: str) -> _SportPanels:
+        arr = self._arrs.get(sport)
+        if arr is None:
+            arr = self._arrs[sport] = _SportPanels(self.app, sport)
+        return arr
+
+    def _arr_off(self) -> None:
+        """Um bloco sem disposição própria (ciclismo, descanso, ginásio): sem os painéis."""
+        self._arr_cur = None
+        self._laps_rect = None
+
+    def _body_arranged(self, x0, x1, top, sport, cur, el, span, i) -> None:
+        from perennia.core import layouts
+        arr = self._arr_for(sport)
+        area = (float(x0), float(FLOOR), float(x1 - x0), max(40.0, float(top - FLOOR)))
+        if area != arr.area or self._arr_cur is not arr:      # só quando muda (não a cada frame)
+            arr.area = area
+            arr.arr_layout_extras()
+            if arr.arr_rect("chart") is not None:
+                arr._draw_chart()
+            self._laps_rect = None
+        self._arr_cur = arr
+        vals = (self._run_vals(cur, el) if sport == "running"
+                else self._row_vals(cur, el, self._reading))
+        cells = self.layout_cells(sport, vals)
+        m = arr.arr_rect("metrics")
+        if m is not None and cells:
+            mx, my, mw, mh = m
+            cols, rows = layouts.grid_for(len(cells), sport)
+            gap = 10.0
+            th = max(56.0, min(116.0, (mh - gap * (rows - 1)) / rows))
+            self._tiles(mx, mx + mw, my + mh, cells, cols=cols, th=th)
+        else:
+            self._tiles(x0, x1, top, [])
+        st = arr.arr_rect("status")
+        if st is not None:
+            sx, sy, sw, sh = st
+            self._status(sx, sx + sw, sy + sh, sport, cur, span, el, i, sy)
+        else:
+            self._hide_steps()
+            self.tbar.hide()
+            self.tbar_label.text = ""
+        lp = arr.arr_rect("laps")
+        if lp is not None:
+            if lp != self._laps_rect:
+                lx, ly, lw, lh = lp
+                self.laps_panel.layout(lx, ly + lh, lw, ly)
+                self._laps_rect = lp
+            self.laps_panel.set(*self._lap_panel_data(sport, cur))
+        else:
+            self._laps_rect = None
+
+    def _lap_panel_data(self, sport: str, cur) -> tuple:
+        """As voltas desse desporto no painel das voltas (como na sessão do desporto)."""
+        from perennia.io.rower import pace_text
+        s = self.session
+        laps = self._sport_laps(cur)
+        secs = s.t - cur.start_t
+        hrs = [h for h in (cur.hr or []) if h]
+        avg_hr = sum(hrs) / len(hrs) if hrs else None
+        km = cur.distance_km or 0.0
+        if sport == "rowing":
+            pace = pace_text(cur.pace_s) if cur.pace_s else "—"
+            last = (tr("Voga", "Rate"), f"{cur.spm:.0f} spm" if cur.spm else "—")
+        else:
+            pace = hms(secs / km) + " /km" if km and secs else "—"
+            last = (tr("Velocidade", "Speed"), _kmh(cur.speed_kmh))
+        cells = [(tr("Tempo", "Time"), hms(secs)), (tr("Distância", "Distance"), _dist(km)),
+                 (tr("Ritmo", "Pace"), pace),
+                 (tr("FC média", "Avg HR"), f"{avg_hr:.0f} bpm" if avg_hr else "—"),
+                 (tr("FC máxima", "Max HR"), f"{max(hrs)} bpm" if hrs else "—"), last]
+        prev = []
+        done = [lp for lp in laps if not lp.open]
+        for k, x in reversed(list(enumerate(done, 1))):
+            d = x.distance_km or 0.0
+            if sport == "rowing":
+                p = pace_text(x.pace_s) if x.pace_s else ""
+            else:
+                p = hms(x.seconds / d) + " /km" if d and x.seconds else ""
+            bits = [f"{k}.", hms(x.seconds), _dist(d) if d else "", p,
+                    f"{x.avg_hr:.0f} bpm" if x.avg_hr else ""]
+            prev.append("  ".join(b for b in bits if b))
+        return (tr("Volta {n}", "Lap {n}", n=len(done) + 1), cells, prev,
+                tr("VOLTAS FEITAS", "LAPS DONE"))
+
+    def _status(self, x0, x1, y, sport, cur, span, el, i, floor) -> None:
+        """A barra do tempo, o passo (à esquerda) e a caixa do aparelho (à direita), de `y`
+        para baixo, sem descer abaixo de `floor`."""
+        s = self.session
         # a barra do tempo: o passo em curso (ou, sem passos, o bloco), a encolher
         steps = self.plan_steps()
         cur_step = s.current_step() if steps else None
@@ -588,13 +691,16 @@ class ConditioningSessionScreen(LapSessionScreen):
             nxt_step = None
         self.step_head.x, self.step_head.y = x0, by
         for k, lab in enumerate(self.step_lines):
-            lab.text = fit_text(lines[k], left_w - 10, 12)
-            lab.x, lab.y = x0, by - 26 - k * 22
+            ly = by - 26 - k * 22
+            lab.text = fit_text(lines[k], left_w - 10, 12) if ly - 16 >= floor else ""
+            lab.x, lab.y = x0, ly
         # a caixa: o que o aparelho deve ter agora → a seguir
         bx = x0 + left_w + 20
         bw = x1 - bx
-        # (ronda 43) título, valor e «a seguir» empilhados, sem se tocarem
-        bh = BOX_H_NOTE
+        # (ronda 43) título, valor e «a seguir» empilhados, sem se tocarem; (ronda 44) num
+        # painel baixo a caixa encolhe (sem a linha de baixo) e não passa do fundo
+        bh = max(56.0, min(float(BOX_H_NOTE), by - floor))
+        tall = bh >= 90
         self.box.x, self.box.y, self.box.width, self.box.height = bx, by - bh, bw, bh
         self.box_edge.x, self.box_edge.y, self.box_edge.width = bx, by - 3, bw
         self.box.opacity = self.box_edge.opacity = 255
@@ -610,9 +716,12 @@ class ConditioningSessionScreen(LapSessionScreen):
         else:
             main = now_txt
             note = tr("A seguir: {b}", "Next: {b}", b=nxt_name)
-        self.box_main.text = fit_text(main, bw - 30, 22, bold=True)
-        self.box_main.x, self.box_main.y = bx + bw / 2, by - 50
-        self.box_note.text = fit_text(note, bw - 30, 12)
+        size = 22 if tall else 16
+        self.box_main.font_size = size
+        self.box_main.text = fit_text(main, bw - 30, size, bold=True)
+        self.box_main.x = bx + bw / 2
+        self.box_main.y = by - 50 if tall else by - 26 - (bh - 26) / 2
+        self.box_note.text = fit_text(note, bw - 30, 12) if tall else ""
         self.box_note.x, self.box_note.y = bx + bw / 2, by - 82
 
     def _now_text(self, sport: str, cur, step: dict | None) -> str:
@@ -775,6 +884,37 @@ class ConditioningSessionScreen(LapSessionScreen):
              "hr": h["hr"], "avg_hr": h["avg_hr"], "max_hr": h["max_hr"], "zone": h["hr_zone"],
              "lap": f"{bm:.0f} m · {hms(el)}", "lap_time": hms(el), "lap_dist": f"{bm:.0f} m",
              "lap_pace": pace_text(el / bm * 500) if bm and el else "—"}
+        # (ronda 44) as outras métricas do layout do remo, das amostras deste remo
+        acc = self._racc
+        rt = acc["t"]
+        secs = sum(lp.seconds if not lp.open else s.t - lp.start_t for lp in laps)
+        avg_pace = secs / m * 500 if m > 5 and secs else None
+        avg_w = acc["p_sum"] / rt if rt and acc["p_sum"] else None
+        body = getattr(s.athlete, "weight_kg", None)
+        ftp = self.__dict__.get("_row_ftp")
+        if ftp is None:                          # lido uma vez (não a cada desenho)
+            from perennia.core import rowing as rw
+            ftp = self._row_ftp = rw.row_ftp(self.app.db)
+
+        def kmh(pace):
+            return _kmh(500.0 / pace * 3.6) if pace else "—"
+        done = [lp for lp in laps if not lp.open and lp.pace_s]
+        v.update({
+            "avg_pace": pace_text(avg_pace) if avg_pace else "—",
+            "best_pace": pace_text(acc["best"]) if acc["best"] else "—",
+            "avg_spm": f"{acc['spm_sum'] / rt:.1f}" if rt and acc["spm_sum"] else "—",
+            "avg_power": f"{avg_w:.0f} W" if avg_w else "—",
+            "max_power": f"{acc['p_max']:.0f} W" if acc["p_max"] else "—",
+            "pct_ftp": f"{pw / ftp * 100:.0f} %" if pw and ftp else "—",
+            "wkg": f"{pw / body:.2f}" if pw and body else "—",
+            "jps": f"{pw * 60.0 / cur.spm:.0f} J" if pw and cur.spm else "—",
+            "strokes": f"{acc['strokes']:.0f}",
+            "speed": kmh(cur.pace_s), "avg_speed": kmh(avg_pace), "max_speed": kmh(acc["best"]),
+            "dps": f"{m / acc['strokes']:.1f} m" if acc["strokes"] > 5 and m else "—",
+            "kcal": f"{acc['kcal']:.0f}",
+            "kcal_h": f"{4 * pw * 0.8604 + 300:.0f}" if pw else "—",
+            "last_lap_pace": pace_text(done[-1].pace_s) if done else "—",
+            "projected": hms(avg_pace * 4) if avg_pace else "—"})
         v.update(self._step_vals())
         return v
 
@@ -799,13 +939,15 @@ class ConditioningSessionScreen(LapSessionScreen):
             except Exception:
                 keys = []
             cache[sport] = keys
+        if sport == "rowing" and keys:          # (ronda 44) as páginas do remo (V muda)
+            sizes = layouts.page_sizes("rowing", len(keys))
+            pg = self._row_page % len(sizes)
+            a = sum(sizes[:pg])
+            keys = keys[a:a + sizes[pg]]
         out = []
-        for k in keys:
-            if k in vals:
-                cap = tr(*BLOCK_LABELS[k]) if k in BLOCK_LABELS else layouts.label(sport, k)
-                out.append((cap, vals[k]))
-            if len(out) >= MAX_TILES:
-                break
+        for k in keys[:MAX_TILES]:      # (ronda 44) todas, pela ordem do layout («—» sem dado)
+            cap = tr(*BLOCK_LABELS[k]) if k in BLOCK_LABELS else layouts.label(sport, k)
+            out.append((cap, vals.get(k, "—")))
         return out
 
     # ----------------------------------------------------------------- ciclo
@@ -815,6 +957,43 @@ class ConditioningSessionScreen(LapSessionScreen):
         self.list.y = -3000
         self._refresh_buttons()            # mudou o bloco, o passo ou a pausa: os botões também
         self._place()
+        self._sample(dt)
+
+    def _sample(self, dt: float) -> None:
+        """(Ronda 44) O gráfico ao vivo, as zonas e as médias do remo, como na sessão do
+        desporto: uma amostra por segundo, só com a sessão a andar."""
+        import time as _time
+        from types import SimpleNamespace
+        s, arr, cur = self.session, self._arr_cur, self.session.current
+        if arr is None or cur is None or not s.started or s.paused:
+            return
+        sport = arr.ARR_SPORT
+        n = len([lp for lp in s.laps if lp.kind == cur.kind])
+        if self._lap_counts.get(sport, n) != n:      # uma volta nova: um traço no gráfico
+            arr.arr_lap_mark()
+            self.laps_panel.pulse(_time.monotonic())
+        self._lap_counts[sport] = n
+        rd = self._reading
+        pw = getattr(rd, "power_w", None) if rd is not None else None
+        if sport == "rowing":
+            a = self._racc
+            a["t"] += dt
+            if pw:
+                a["p_sum"] += pw * dt
+                a["p_max"] = max(a["p_max"], pw)
+            if cur.spm:
+                a["spm_sum"] += cur.spm * dt
+                a["strokes"] += cur.spm * dt / 60.0
+            if cur.pace_s:
+                a["best"] = min(a["best"] or cur.pace_s, cur.pace_s)
+            a["kcal"] += (4 * (pw or 0) * 0.8604 + 300) * dt / 3600.0
+            src = SimpleNamespace(power_w=pw, pace_s=cur.pace_s, spm=cur.spm,
+                                  hr_bpm=s.hr_bpm, resistance=cur.resistance)
+        else:
+            src = SimpleNamespace(hr_bpm=s.hr_bpm, speed_kmh=cur.speed_kmh,
+                                  incline_pct=cur.incline_pct)
+        arr.arr_sample(dt, src, s.hr_zone_s)
+        self.laps_panel.update(_time.monotonic())
 
     def on_key(self, symbol: int, modifiers: int) -> bool:
         if self.confirming or self.pause_popup:
@@ -839,6 +1018,10 @@ class ConditioningSessionScreen(LapSessionScreen):
             return True
         if symbol == key.N:
             self._skip_whole()                   # «Saltar bloco completo»
+            return True
+        if symbol == key.V and self.sport_of(self.block_index()) == "rowing":
+            self._row_page += 1                  # (ronda 44) a página seguinte, como no remo
+            self._place()
             return True
         s = self.session
         lap = s.editable()
@@ -874,6 +1057,10 @@ class ConditioningSessionScreen(LapSessionScreen):
         self.chrome.set_footer_limit(self.list.buttons_left)
         self.chrome.draw()
         self.cbatch.draw()
+        if self._arr_cur is not None:            # (ronda 44) voltas, gráfico ao vivo, zonas
+            if self._laps_rect is not None:
+                self.laps_panel.draw()
+            self._arr_cur.arr_draw()
         self.list.draw()                         # só os botões (as linhas estão fora do ecrã)
         self.draw_finish()
 

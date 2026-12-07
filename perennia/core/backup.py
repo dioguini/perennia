@@ -143,14 +143,16 @@ COMPONENTS: tuple[Component, ...] = (
               "AdHoc, limites Não ERG dos aparelhos, forma e fadiga, a fórmula da Longevidade, "
               "as configurações sonoras (bips), os passos seguintes do treino, a contagem antes "
               "de começar, preferências de ligação, as cores do calendário por desporto, a "
-              "vista do Histórico (calendário ou lista), o Backspace carregado e as voltas "
-              "da Pista e dos Crits…",
+              "vista do Histórico (calendário ou lista), o Backspace carregado, as voltas "
+              "da Pista e dos Crits, os degraus das rampas no .fit e a pasta de treinos do "
+              "aparelho…",
               "units, theme, zones, General, Advanced (the tunable options: auto-pause, "
               "tolerances, agent tokens, AdHoc analysis…) and the saved AdHoc views, non-ERG "
               "device limits, form and fatigue, the Longevity formula, the sound settings "
               "(beeps), the next steps of the workout, the countdown before starting, "
               "connection preferences, the calendar colours per sport, the History view "
-              "(calendar or list), the held Backspace and the Track and Crit laps…",
+              "(calendar or list), the held Backspace, the Track and Crit laps, the ramp steps in "
+              "the .fit and the device workouts folder…",
               settings=_is_definicao),
     Component("atalhos", "Atalhos de teclado", "Keyboard shortcuts",
               "as teclas que mudaste (volta, pausa, terminar, começar sem contagem e saltar bloco "

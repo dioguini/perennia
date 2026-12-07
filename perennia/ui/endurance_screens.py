@@ -16,7 +16,6 @@ from perennia.ui.app import Screen, SportHub, StartOptions
 from perennia.ui.brief import BriefScreen, endurance_brief
 from perennia.ui.session_flow import FinishFlow
 from perennia.ui.session_radar import RadarSide
-from perennia.gfx.compat import scale_factor
 from perennia.ui.session_panels import OFF, ArrangedPanels
 from perennia.ui.widgets import (ACCENT, DIM, GOOD, HEADER, HEADER_TEXT, PANEL, TEXT, CountdownBadge,
                              Item, LapPanel)
@@ -272,33 +271,57 @@ class RunControls:
                                "value": value, "hint": hint, "btns": btns, "rects": {}})
         self.visible = False
 
-    def layout(self, cx: float, cy: float) -> None:
-        total = 2 * self.W + self.GAP
+    def layout(self, cx: float, cy: float, max_w: float | None = None) -> None:
+        """(Ronda 44) Os dois cartões cabem sempre em `max_w` (numa janela estreita
+        encolhem — os botões e o número também — em vez de saírem pela esquerda)."""
+        w_ = float(self.W)
+        if max_w is not None:
+            w_ = max(240.0, min(w_, (max_w - self.GAP) / 2))
+        k = w_ / self.W
+        bs = max(44.0, round(64 * k))                 # o lado dos botões − e +
+        self.card_w = w_
+        total = 2 * w_ + self.GAP
         left = cx - total / 2
         bottom = cy - self.H / 2
         for i, c in enumerate(self.cards):
-            x = left + i * (self.W + self.GAP)
+            x = left + i * (w_ + self.GAP)
             c["outline"].x, c["outline"].y = x - 1, bottom - 1
-            c["outline"].width, c["outline"].height = self.W + 2, self.H + 2
-            c["bg"].x, c["bg"].y, c["bg"].width, c["bg"].height = x, bottom, self.W, self.H
-            c["title"].x, c["title"].y = x + self.W / 2, bottom + self.H - 12
-            c["value"].x, c["value"].y = x + self.W / 2, bottom + self.H / 2 + 2
-            c["hint"].x, c["hint"].y = x + self.W / 2, bottom + 8
-            by = bottom + self.H / 2 - 32
+            c["outline"].width, c["outline"].height = w_ + 2, self.H + 2
+            c["bg"].x, c["bg"].y, c["bg"].width, c["bg"].height = x, bottom, w_, self.H
+            c["title"].x, c["title"].y = x + w_ / 2, bottom + self.H - 12
+            c["value"].x, c["value"].y = x + w_ / 2, bottom + self.H / 2 + 2
+            c["hint"].x, c["hint"].y = x + w_ / 2, bottom + 8
+            by = bottom + self.H / 2 - bs / 2
             for j, (bb, bl) in enumerate(c["btns"]):
-                bx = x + 14 if j == 0 else x + self.W - 14 - 64
-                bb.x, bb.y, bb.width, bb.height = bx, by, 64, 64
-                bl.x, bl.y = bx + 32, by + 32
-                c["rects"]["-" if j == 0 else "+"] = (bx, by, 64, 64)
+                bx = x + 14 if j == 0 else x + w_ - 14 - bs
+                bb.x, bb.y, bb.width, bb.height = bx, by, bs, bs
+                bl.x, bl.y = bx + bs / 2, by + bs / 2
+                bl.font_size = 30 if bs >= 60 else 22
+                c["rects"]["-" if j == 0 else "+"] = (bx, by, bs, bs)
 
     def set(self, speed_kmh: float, incline_pct: float, incline_step: float) -> None:
         self.cards[0]["title"].text = tr("VELOCIDADE", "SPEED")
         self.cards[0]["value"].text = f"{speed_kmh:.1f} km/h"
+        self.cards[1]["value"].text = f"{incline_pct:.1f} %"
+        self._fit_values()
         self.cards[0]["hint"].text = tr("passo 0,1 km/h · + / −", "step 0.1 km/h · + / −")
         self.cards[1]["title"].text = tr("INCLINAÇÃO", "INCLINE")
         self.cards[1]["value"].text = f"{incline_pct:.1f} %"
         self.cards[1]["hint"].text = tr(f"passo {incline_step:g} % · ↑ / ↓".replace(".", ","),
                                         f"step {incline_step:g} % · ↑ / ↓")
+
+    def _fit_values(self) -> None:
+        """(Ronda 44) O número cabe entre o − e o + (numa janela estreita, a letra encolhe)."""
+        from perennia.ui.widgets import text_px
+        w_ = getattr(self, "card_w", self.W)
+        for c in self.cards:
+            bs = c["rects"].get("-", (0, 0, 64, 64))[2]
+            room = w_ - 2 * (14 + bs) - 16
+            size = 32
+            while size > 14 and text_px(c["value"].text, size, True) > room:
+                size -= 2
+            if c["value"].font_size != size:
+                c["value"].font_size = size
 
     def hit(self, x: float, y: float) -> tuple[str, int] | None:
         """(«speed» ou «incline», ±1) se o clique foi num botão."""
@@ -451,7 +474,8 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
         low = self.arr_area()[1]
         cy = ((mt[1] + low) / 2 if mt is not None else self.app.window.height / 2)
         cx = (sx + sw / 2) if st is not None else self.app.window.width / 2
-        self.controls.layout(cx, cy)
+        self.controls.layout(cx, cy, (sw - 20) if st is not None
+                             else self.app.window.width - 96)
         if st is not None:      # no fundo do painel do estado, por baixo do plano do bloco
             self.guide_card.layout(cx, sy + 26 + GuideCard.H / 2, sw - 20)
         else:
@@ -462,22 +486,36 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
         super().on_resize(w, h)
         self._layout()
 
+    def limits(self) -> dict:
+        """Os limites dos aparelhos (Definições): lidos ao entrar, não a cada desenho."""
+        lim = self.__dict__.get("_limits")
+        if lim is None:
+            from perennia.core import workout_meta as wm
+            lim = self._limits = wm.device_limits(self.app.db)
+        return lim
+
     def footer(self) -> str:
+        """(Ronda 44) «Espaço começa» só antes de começar; o passo da inclinação é o das
+        Definições (não um 0,5 escrito à mão)."""
         e = self.engine
+        go = "" if e.started else tr("Espaço começa · ", "Space starts · ")
         if e.sport == "running":
             if not e.manual_laps:
-                return tr("Espaço começa · +/− velocidade · P pausa · F10 terminar e guardar",
-                          "Space starts · +/− speed · P pause · F10 stop and save")
-            return tr("Espaço começa · +/− velocidade (0,1) · ↑/↓ inclinação (0,5) · T total do "
-                      "visor · L volta · P pausa · F10 terminar e guardar",
-                      "Space starts · +/− speed (0.1) · ↑/↓ incline (0.5) · T display total · "
-                      "L lap · P pause · F10 stop and save")
-        return tr("Espaço começa · + piscina (− corrige) · L volta · P pausa · "
-                  "F10 terminar e guardar", "Space starts · + length (− corrects) · L lap · "
-                  "P pause · F10 stop and save")
+                return go + tr("+/− velocidade · P pausa · F10 terminar e guardar",
+                               "+/− speed · P pause · F10 stop and save")
+            inc = self.limits()["treadmill_incline_step"]
+            return go + tr("+/− velocidade (0,1) · ↑/↓ inclinação ({i}) · T total do visor · "
+                           "L volta · P pausa · F10 terminar e guardar",
+                           "+/− speed (0.1) · ↑/↓ incline ({i}) · T display total · L lap · "
+                           "P pause · F10 stop and save",
+                           i=tr(f"{inc:g}".replace(".", ","), f"{inc:g}"))
+        return go + tr("+ piscina (− corrige) · L volta · P pausa · F10 terminar e guardar",
+                       "+ length (− corrects) · L lap · P pause · F10 stop and save")
 
     def enter(self) -> None:
         e = self.engine
+        self._limits = None                    # de volta das Definições: lê de novo
+        self._footer_started = e.started
         self.list.y = -1000
         self.refresh_buttons(force=True)                  # − + Pausa Terminar, em baixo
         self.chrome.set(e.title, "", self.footer())
@@ -509,6 +547,8 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
             return (hms(cur) + unit) if cur else "—"
         if k == "speed":
             return f"{e.speed_kmh:.1f} km/h"
+        if k == "incline":                        # (ronda 44) faltava: aparecia «—»
+            return f"{e.incline_pct:.1f} %" if e.sport == "running" else "—"
         if k == "hr":
             return str(e.hr_bpm) if e.hr_bpm else "—"
         if k == "hr_zone":
@@ -565,7 +605,9 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
                 val.color = TEXT
             # o valor tem de caber no quadrado (≈ 0,62 da letra por carácter)
             size = 26
-            while size > 12 and len(v) * size * scale_factor() * 0.66 > bg.width - 20:
+            # (ronda 44) medido com a letra a sério (a estimativa deixava «6:00/km» sair)
+            from perennia.ui.widgets import text_px
+            while size > 12 and text_px(v, size, True) > bg.width - 24:
                 size -= 2
             val.font_size = size
         self.refresh_buttons()
@@ -574,9 +616,11 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
         if free_run != self.controls.visible:
             self.controls.show(free_run)
         if free_run:
-            from perennia.core import workout_meta as wm
             self.controls.set(e.speed_kmh, e.incline_pct,
-                              wm.device_limits(self.app.db)["treadmill_incline_step"])
+                              self.limits()["treadmill_incline_step"])
+        if getattr(self, "_footer_started", None) != e.started:     # já começou: sem «Espaço»
+            self._footer_started = e.started
+            self.chrome.set(e.title, "", self.footer())
         status = {"waiting": tr("ESPAÇO PARA COMEÇAR", "SPACE TO START"),
                   "paused": tr("EM PAUSA (P)", "PAUSED (P)")}.get(e.status, "")
         if self.typing is not None:
@@ -763,8 +807,8 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
             self._guide_speed(0)
         elif kind == "step":
             self._guide_speed(int(data.get("idx") or 0))
-        msg = {"started": tr("A contar!", "Go!"),
-               "lap": tr("Volta {n} marcada", "Lap {n} marked", n=data.get("no")),
+        # (ronda 44) sem «A contar!» ao começar: a sessão começa e pronto
+        msg = {"lap": tr("Volta {n} marcada", "Lap {n} marked", n=data.get("no")),
                "workout_done": tr("Treino concluído!", "Workout done!"),
                "recovered": t("recover.toast")}.get(kind)
         if kind == "step" and data.get("cue"):
@@ -815,11 +859,7 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
             self.typing = ""
             return True
         if symbol == key.L:
-            if not e.manual_laps:
-                self.toast = tr("Num treino, cada bloco é uma volta (voltas à mão só na sessão livre)", "In a workout each block is a lap (manual laps only in a free session)")
-                self._toast_until = time.monotonic() + 4.0
-                return True
-            e.lap("manual")
+            self._manual_lap()
             return True
         if symbol == key.N:                        # saltar o bloco em curso
             self._skip_block()
@@ -860,6 +900,25 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
                 {"load": s.get("load"), "moving_s": s.get("moving_s"),
                  "elapsed_s": s.get("elapsed_s")})
 
+    def _manual_lap(self) -> None:
+        """L ou o botão **Volta**: marca uma volta à mão (só na sessão livre)."""
+        e = self.engine
+        if not e.manual_laps:
+            self.toast = tr("Num treino, cada bloco é uma volta (voltas à mão só na sessão livre)", "In a workout each block is a lap (manual laps only in a free session)")
+            self._toast_until = time.monotonic() + 4.0
+            return
+        if e.lap("manual") is None:
+            self.toast = tr("Volta muito curta (menos de 1 s)", "Lap too short (under 1 s)")
+            self._toast_until = time.monotonic() + 2.0
+
+    def _flow_extra(self) -> list:
+        """(Ronda 44) Na sessão livre sem volta automática há um botão **Volta** (ou a tecla L)."""
+        e = self.engine
+        if not e.manual_laps or e.autolap.on:
+            return []
+        return [Item(tr("Volta", "Lap"), button=True, data="lap", icon="flag",
+                     action=self._manual_lap)]
+
     def _flow_has_adjust(self) -> bool:
         """Na corrida livre a velocidade e a inclinação têm os botões ao meio do ecrã; os − + de
         baixo ficam para a natação (piscinas) e para os treinos."""
@@ -898,8 +957,7 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
         e = self.engine
         if e.sport != "running" or e.speed_locked:
             return
-        from perennia.core import workout_meta as wm
-        unit = wm.device_limits(self.app.db)["treadmill_incline_step"]
+        unit = self.limits()["treadmill_incline_step"]
         e.set_incline(e.incline_pct + unit * step * mult)
 
     def _flow_toggle_pause(self) -> None:
