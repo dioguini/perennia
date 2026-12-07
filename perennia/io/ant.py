@@ -11,6 +11,7 @@ são funções puras com testes; a conversa com o rádio está isolada em baixo.
 from __future__ import annotations
 
 import struct
+import sys
 import threading
 import time
 from dataclasses import dataclass
@@ -390,6 +391,31 @@ def find_stick() -> Any:
         return None
 
 
+def explain_usb_error(e: BaseException, platform: str | None = None) -> str:
+    """O erro da USB ao abrir a antena, em português simples e com o que fazer. O mesmo
+    «[Errno 13] Access denied» quer dizer coisas diferentes: no Windows (WinUSB) só um programa
+    de cada vez pode ter a antena aberta; no Linux é a permissão (a regra udev)."""
+    platform = platform or sys.platform
+    code = getattr(e, "errno", None)
+    text = str(e).lower()
+    raw = f" [{type(e).__name__}: {e}]"
+    if code == 13 or "access denied" in text or "permission" in text:
+        if platform.startswith("linux"):
+            return ("sem permissão para usar a antena: falta a regra udev (RUN.md, secção ANT+)"
+                    + raw)
+        return ("a antena está a ser usada por outro programa — outra janela da Perennia "
+                "(também escondida, pythonw.exe), Zwift, Garmin Express, TrainerRoad…: fecha-o, "
+                "ou desliga e volta a ligar a antena" + raw)
+    if code == 16 or "busy" in text:
+        return ("a antena está ocupada por outro programa (Perennia, Zwift, Garmin Express…): "
+                "fecha-o, ou desliga e volta a ligar a antena" + raw)
+    if isinstance(e, NotImplementedError) or "not supported" in text \
+            or "not implemented" in text:
+        return ("o driver da antena não é o WinUSB: troca-o com o Zadig (RUN.md, secção ANT+)"
+                + raw)
+    return "não foi possível abrir a antena" + raw
+
+
 def diagnose() -> str:
     """Explica porque é que a antena não aparece (ou não abre), em português simples. Se a
     antena abrir bem, diz que está tudo bem com ela."""
@@ -418,6 +444,8 @@ def diagnose() -> str:
             stick.close()
         except Exception:
             pass
+    if stick.last_error:                    # (o erro verdadeiro, explicado)
+        return "A antena existe mas não abriu: " + stick.last_error
     return ("A antena existe mas não abriu: no Windows, instala o driver WinUSB "
             "com o Zadig; no Linux, falta a regra udev (RUN.md, secção ANT+). "
             "Fecha também outras aplicações que a estejam a usar (Zwift, Garmin Express).")
@@ -540,6 +568,7 @@ class AntStick:
         self._notes: dict[int, str] = {}
         self._reopening: set[int] = set()
         self._on_event = on_event or (lambda kind, data: None)
+        self.last_error = ""                # porque é que não abriu (explicado)
 
     # ---------------------------------------------------------------- abrir
 
@@ -562,9 +591,13 @@ class AntStick:
                 intf, custom_match=lambda e: usb.util.endpoint_direction(
                     e.bEndpointAddress) == usb.util.ENDPOINT_IN)
             if self._ep_in is None or self._ep_out is None:
+                self.last_error = "a antena não tem os pontos de leitura/escrita esperados"
+                self._release()
                 return False
         except Exception as e:
-            self._on_event("ant_error", {"error": f"não foi possível abrir a antena: {e}"})
+            self.last_error = explain_usb_error(e)
+            self._release()                 # não fica com nada preso
+            self._on_event("ant_error", {"error": self.last_error})
             return False
 
         self._send(MSG_RESET, bytes((0,)))
@@ -577,6 +610,9 @@ class AntStick:
         return True
 
     def close(self) -> None:
+        """Fecha os canais e **liberta a antena**. Antes ficava aberta até o objeto
+        desaparecer: no Windows (WinUSB só deixa abrir a antena uma vez) a abertura seguinte —
+        «Procurar ANT+» depois da ligação automática — falhava com «Access denied»."""
         self._running = False
         for ch in list(self._channels):
             try:
@@ -587,7 +623,22 @@ class AntStick:
             self._send(MSG_RESET, bytes((0,)))
         except Exception:
             pass
-        self._thread = None
+        th, self._thread = self._thread, None
+        if th is not None and th is not threading.current_thread() and th.is_alive():
+            th.join(timeout=1.5)            # a leitura acaba ao fim do seu tempo (1 s)
+        self._release()
+
+    def _release(self) -> None:
+        """Devolve a antena ao sistema (liberta a interface e fecha o acesso à USB)."""
+        dev, self.dev = self.dev, None
+        self._ep_in = self._ep_out = None
+        if dev is None:
+            return
+        try:
+            import usb.util
+            usb.util.dispose_resources(dev)
+        except Exception:
+            pass
 
     # -------------------------------------------------------------- envio
 
@@ -692,8 +743,11 @@ class AntStick:
     def _read_loop(self) -> None:
         errors = 0
         while self._running:
+            ep = self._ep_in
+            if ep is None:                  # fechada (liberta) entretanto
+                break
             try:
-                raw = self._ep_in.read(64, timeout=1000)
+                raw = ep.read(64, timeout=1000)
             except Exception as e:
                 if self._is_timeout(e):
                     errors = 0
