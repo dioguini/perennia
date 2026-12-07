@@ -64,6 +64,14 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 45** — **Remo: ERG Adaptativo** (para remos só com níveis, como o Domyos 500B): remas a
+  X watts e a Perennia sobe ou desce o nível até lá chegares, com **tolerância** (± %), média de
+  10 s, espera depois de cada mudança e memória do nível de cada alvo — sessão livre ou tipo de
+  treino. **Iron Challenges** (ciclismo e corrida): um .gpx enorme (ex.: a N2) partido em etapas
+  (N iguais, de X em X km ou nos km que escreveres), feitas quando quiseres, até o .gpx ficar
+  completo. **Perennia Games** (todos os desportos): eventos com nome e vários desafios —
+  Conditioning no ginásio, treinos do construtor, ou um/vários .gpx como um Tour — repetíveis,
+  com o melhor tempo e a classificação geral.
 - **Ronda 43** — **Saúde**: «Tomei suplementação?» e, se sim, quais (escolha múltipla cuja
   lista cresce com «+ Novo suplemento»). **Ciclismo → Pista** (velódromo de 250 m): rolar,
   treinos de pista (etiqueta `Track`), jogos contra bots — Sprint 200 m, Quilómetro,

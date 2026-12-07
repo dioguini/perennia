@@ -106,9 +106,25 @@ TABLES = {
     "glossary": "O glossário geral.",
     "devices": "Os aparelhos conhecidos (Bluetooth/ANT+): nome, perfis, prioridade, ligação automática.",
     "trainer_calibrations": "As calibrações do rolo.",
+    "iron_challenges": "(Ronda 45) Iron Challenges: um .gpx enorme (ex.: a N2) feito por etapas — "
+                       "nome, desporto (ciclismo/corrida), a rota e a distância.",
+    "iron_stages": "(Ronda 45) As etapas de cada Iron Challenge: início e fim (m) na rota original "
+                   "e a rota própria da etapa (é nela que se faz a sessão).",
+    "pg_events": "(Ronda 45) Perennia Games: os eventos (nome e desporto).",
+    "pg_challenges": "(Ronda 45) Os desafios de cada evento: tipo (workout = treino escondido, "
+                     "route = rota .gpx / etapa, conditioning = plano de Conditioning escondido) e "
+                     "o id do treino, rota ou plano. Os resultados vêm das sessões.",
 }
 
 COLUMNS = {
+    "iron_stages": {"challenge_id": "→ iron_challenges.id", "no": "o número da etapa (1…N)",
+                    "start_m / end_m": "onde começa e acaba na rota original (m)",
+                    "route_id": "→ routes.id (a rota da etapa)"},
+    "pg_challenges": {"event_id": "→ pg_events.id", "no": "a ordem no evento (1…N)",
+                      "ref_id": "→ o treino (workout), a rota (route) ou o plano (conditioning)",
+                      "length_m": "o comprimento da etapa (rotas)"},
+    "strength_sessions": {"plan_id": "(ronda 45) → lap_plans.id: o plano de Conditioning "
+                                     "(resultados dos Perennia Games)"},
     "synced_activities": {
         "id": "chave: «garmin:<id>», «tp:<hash>», «up:<sha>», …",
         "source": "de onde veio: garmindb | trainingpeaks | strava | garmin | upload",

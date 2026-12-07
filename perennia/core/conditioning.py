@@ -60,7 +60,8 @@ def block_color(sport: str) -> tuple[int, int, int]:
 
 
 def control_name(control: str) -> str:
-    return "ERG" if control == "erg" else tr("Manual", "Manual")
+    from .workout_meta import control_name as _name      # o mesmo nome em todo o lado
+    return _name(control)
 
 
 # ------------------------------------------------------------------- blocos

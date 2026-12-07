@@ -121,24 +121,35 @@ def delete_workout(app, sport: str, wid: str, name: str, then=None) -> None:
                 tr(*DELETE_SUB), gone, yes=tr("Apagar", "Delete"))
 
 
-def new_workout(app, sport: str) -> None:
+def new_workout(app, sport: str, on_saved=None) -> None:
     """«+ Novo treino»: primeiro pergunta o tipo (ERG ou Manual) — no ciclismo,
     no remo e na corrida; a natação é sempre manual — e depois abre o
-    construtor já com as vistas desse tipo."""
+    construtor já com as vistas desse tipo. `on_saved(id, nome)` (ronda 45): chamado ao
+    guardar (um desafio dos Perennia Games liga-se assim ao treino)."""
+    def builder(control: str):
+        b = BlockBuilder(app, sport, None, control=control)
+        b.on_saved = on_saved
+        return b
     if sport not in wm.ASKS_TYPE:
-        app.push(BlockBuilder(app, sport, None, control="manual"))
+        app.push(builder("manual"))
         return
     from perennia.ui.app import ConfirmScreen
 
     def pick(control: str) -> None:
         app.pop()
-        app.push(BlockBuilder(app, sport, None, control=control))
+        app.push(builder(control))
+    choices = [(tr("Cancelar", "Cancel"), app.pop), (tr("Manual", "Manual"),
+                                                       lambda: pick("manual")),
+               ("ERG", lambda: pick("erg"))]
+    text = tr("ERG: {e}.  Manual: {m}.", "ERG: {e}.  Manual: {m}.",
+              e=wm.control_help(sport, "erg"), m=wm.control_help(sport, "manual"))
+    if sport == "rowing":                  # (ronda 45) o remo só com níveis (ex.: Domyos 500B)
+        choices.append((wm.control_name("erg_adaptive"), lambda: pick("erg_adaptive")))
+        text += "  " + tr("ERG Adaptativo: {a}.", "Adaptive ERG: {a}.",
+                          a=wm.control_help(sport, "erg_adaptive"))
     app.push(ConfirmScreen(
-        app, tr("Que tipo de treino?", "Which kind of workout?"),
-        tr("ERG: {e}.  Manual: {m}.", "ERG: {e}.  Manual: {m}.",
-           e=wm.control_help(sport, "erg"), m=wm.control_help(sport, "manual")),
-        [(tr("Cancelar", "Cancel"), app.pop), (tr("Manual", "Manual"), lambda: pick("manual")),
-         ("ERG", lambda: pick("erg"))], default=2, buttons=True, cancel=app.pop))
+        app, tr("Que tipo de treino?", "Which kind of workout?"), text, choices, default=2,
+        buttons=True, cancel=app.pop))
 
 
 class BlockBuilder(EditScreen):
@@ -1323,6 +1334,9 @@ class BlockBuilder(EditScreen):
         if self.plan_day is not None:
             from perennia.ui.day_popups import plan_it
             plan_it(self.app, self.plan_day, self.sport, self.wid, self.name.strip())
+        on_saved = getattr(self, "on_saved", None)
+        if on_saved is not None:              # (ronda 45) um desafio dos Perennia Games
+            on_saved(self.wid, self.name.strip())
         self.enter()
         self.app.workout_saved(self.name.strip(), self)
 

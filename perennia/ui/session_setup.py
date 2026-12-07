@@ -172,8 +172,17 @@ class SessionModePopup(PopupMixin, Screen):
                                    "treadmill, with or without a route (.gpx)"),
                      "rowing": tr("remo sem plano, com voltas", "row with no plan, with laps")
                      }.get(sport, "")
+        adaptive = [Item(tr("ERG Adaptativo", "Adaptive ERG"),
+                         detail=tr("dizes os watts e a Perennia muda o nível da máquina até lá "
+                                   "chegares (Domyos 500B, FTMS)", "you say the watts and "
+                                   "Perennia changes the machine level until you get there "
+                                   "(Domyos 500B, FTMS)"),
+                         action=self._after(lambda: a.push(SessionSetup(a, sport,
+                                                                        kind="adaptive"))),
+                         data="adaptive")] if sport == "rowing" else []
         return [
-            Item(tr("Livre", "Free"), detail=free_help, action=self._after(free), data="free"),
+            Item(tr("Livre", "Free"), detail=free_help, action=self._after(free),
+                 data="free")] + adaptive + [
             Item(tr("Carregar treino", "Load workout"),
                  detail=tr("a lista de treinos de {s}", "the {s} workout list", s=sp.name(sport)),
                  action=lambda: self.open_level("workouts"), data="workouts"),
@@ -481,6 +490,12 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
         self.control = meta["control"] if meta else None
         self.erg = (self.control == "erg") if meta else True
         self.speed_kmh = 10.0
+        # (ronda 45) remo · ERG Adaptativo: o alvo (watts) e a tolerância, por omissão das
+        # Definições → Avançado → Remo · ERG Adaptativo
+        self.adaptive = sport == "rowing" and (kind == "adaptive"
+                                               or self.control == "erg_adaptive")
+        self.target_w = int(opt_mod.get(app.db, "row_adaptive_target_w"))
+        self.tolerance = float(opt_mod.get(app.db, "row_adaptive_tolerance_pct"))
         # Challenge do ciclismo
         self.game_key = game_key
         self.game_cls = None
@@ -554,6 +569,8 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
                 return name
         if self.ftp_protocol:
             return t("menu.ftp_test")
+        if self.kind == "adaptive":
+            return tr("ERG Adaptativo · Remo", "Adaptive ERG · Rowing")
         return tr("Sessão livre", "Free session") + f" · {sp.name(self.sport)}"
 
     def _workout_name(self) -> str:
@@ -575,6 +592,10 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
         if self.workout_id and self.control:
             return tr("Treino {c} · {h}", "{c} workout · {h}", c=wm.control_name(self.control),
                       h=wm.control_help(self.sport, self.control))
+        if self.kind == "adaptive":
+            return tr("remas à potência alvo e a Perennia sobe ou desce o nível da máquina até "
+                      "lá chegares (com tolerância)", "you row at the target power and Perennia "
+                      "moves the machine level up or down until you get there (with tolerance)")
         if self.needs_route:
             return tr("Aparelhos, rota (.gpx), modo e auto lap — tudo aqui",
                       "Devices, route (.gpx), mode and auto lap — all here")
@@ -705,9 +726,12 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
                              dropdown=Dropdown([t("common.on"), t("common.off")],
                                                0 if self.erg else 1,
                                                lambda k: setattr(self, "erg", k == 0))))
-        elif self.workout_id and self.control == "manual":
-            rows.append(Item(tr("Tipo do treino", "Workout kind"), value=tr("Manual", "Manual"),
-                             detail=wm.control_help(self.sport, "manual"), enabled=False))
+        elif self.workout_id and self.control in ("manual", "erg_adaptive"):
+            rows.append(Item(tr("Tipo do treino", "Workout kind"),
+                             value=wm.control_name(self.control),
+                             detail=wm.control_help(self.sport, self.control), enabled=False))
+        if self.adaptive:
+            rows += self.adaptive_items()
         if self.game_cls is not None:
             if self.game_cls.has_duration:
                 ds = list(self.game_cls.durations)
@@ -741,6 +765,51 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
                                  min(range(len(speeds)), key=lambda i: abs(speeds[i] - self.speed_kmh)),
                                  lambda k, sp=speeds: setattr(self, "speed_kmh", sp[k]))))
         return rows
+
+    def target_choices(self) -> list[int]:
+        o = opt_mod.BY_KEY["row_adaptive_target_w"]
+        return list(range(int(o.lo), int(o.hi) + 1, int(o.step)))
+
+    def tolerance_choices(self) -> list[float]:
+        o = opt_mod.BY_KEY["row_adaptive_tolerance_pct"]
+        out, v = [], float(o.lo)
+        while v <= float(o.hi) + 1e-9:
+            out.append(round(v, 1))
+            v += float(o.step)
+        return out
+
+    def adaptive_items(self) -> list[Item]:
+        """(Ronda 45) O alvo (só na sessão livre de ERG Adaptativo: num treino vem dos blocos) e
+        a tolerância — listas pendentes, sem andar às setas."""
+        rows = []
+        if self.kind == "adaptive":
+            ws = self.target_choices()
+            rows.append(Item(tr("Potência alvo", "Target power"), value=f"{self.target_w} W",
+                             detail=tr("Enter abre a lista · remas a isto e a Perennia muda o "
+                                       "nível", "Enter opens the list · you row at this and "
+                                       "Perennia changes the level"), data="target_w",
+                             dropdown=Dropdown([f"{w} W" for w in ws], min(
+                                 range(len(ws)), key=lambda i: abs(ws[i] - self.target_w)),
+                                 lambda k, ws=ws: setattr(self, "target_w", ws[k]))))
+        ts = self.tolerance_choices()
+        rows.append(Item(tr("Tolerância", "Tolerance"), value=f"± {self.tolerance:g} %",
+                         detail=tr("dentro dela o nível não muda; fora dela ({h} s seguidos) "
+                                   "sobe ou desce um", "inside it the level stays; outside it "
+                                   "({h} s in a row) it goes up or down one",
+                                   h=int(opt_mod.get(self.app.db, "row_adaptive_hold_s"))),
+                         data="tolerance",
+                         dropdown=Dropdown([f"± {v:g} %" for v in ts], min(
+                             range(len(ts)), key=lambda i: abs(ts[i] - self.tolerance)),
+                             lambda k, ts=ts: setattr(self, "tolerance", ts[k]))))
+        return rows
+
+    def adaptive_cfg(self) -> dict | None:
+        if not self.adaptive:
+            return None
+        cfg = {"tolerance_pct": self.tolerance}
+        if self.kind == "adaptive":
+            cfg["target_w"] = int(self.target_w)
+        return cfg
 
     def buttons(self) -> list[Item]:
         start = Item(t("mode.start"), action=self._start, button=True, primary=True,
@@ -808,6 +877,11 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
             bs = list(self.BOT_OPTIONS)
             i = bs.index(self.bots) if self.bots in bs else 0
             self.bots = bs[(i + step) % len(bs)]
+        elif field in ("target_w", "tolerance"):
+            vals = self.target_choices() if field == "target_w" else self.tolerance_choices()
+            cur = getattr(self, field)
+            i = min(range(len(vals)), key=lambda j: abs(vals[j] - cur))
+            setattr(self, field, vals[max(0, min(len(vals) - 1, i + step))])
         elif field == "speed":
             top = float(opt_mod.get(self.app.db, "treadmill_start_speed_max_kmh"))
             self.speed_kmh = max(0.0, min(top, self.speed_kmh + 0.5 * step))
@@ -914,7 +988,8 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
                 return
             from perennia.ui.rowing_screens import RowingSessionScreen
             a.replace(RowingSessionScreen(a, workout_id=self.workout_id, protocol=self.protocol,
-                                          game_spec=self.game_spec or None, autolap=autolap))
+                                          game_spec=self.game_spec or None, autolap=autolap,
+                                          adaptive=self.adaptive_cfg()))
 
 
 class GameSetup(SessionSetup):

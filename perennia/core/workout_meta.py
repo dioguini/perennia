@@ -21,12 +21,13 @@ import json
 
 from .i18n import tr
 
-CONTROLS = ("erg", "manual")
+CONTROLS = ("erg", "manual", "erg_adaptive")    # (ronda 45) ERG Adaptativo: só no remo
 # que vistas (alvos) cada desporto tem em cada tipo
 MODES = {
     ("cycling", "erg"): ("power",),
     ("cycling", "manual"): ("hr", "rpe", "level"),
     ("rowing", "erg"): ("power", "pace"),
+    ("rowing", "erg_adaptive"): ("power", "pace"),
     ("rowing", "manual"): ("power", "pace", "hr", "rpe"),
     ("running", "erg"): ("pace",),
     ("running", "manual"): ("pace", "hr", "rpe"),
@@ -81,10 +82,16 @@ def modes(sport: str, control: str) -> tuple[str, ...]:
 
 
 def control_name(control: str) -> str:
+    if control == "erg_adaptive":
+        return tr("ERG Adaptativo", "Adaptive ERG")
     return "ERG" if control == "erg" else tr("Manual", "Manual")
 
 
 def control_help(sport: str, control: str) -> str:
+    if control == "erg_adaptive":
+        return tr("remas aos watts do bloco e a Perennia sobe ou desce o nível da máquina até lá "
+                  "chegares (com tolerância)", "you row at the block's watts and Perennia raises "
+                  "or lowers the machine level until you get there (with a tolerance)")
     if control == "erg":
         return {"cycling": tr("o rolo põe os watts de cada bloco (precisa de um rolo ligado)",
                               "the trainer sets each block's watts (needs a trainer connected)"),
