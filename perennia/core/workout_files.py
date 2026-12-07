@@ -187,7 +187,45 @@ def _read_fit(path: Path, ftp_w: int | None, threshold_mps: float | None) -> Loa
         steps.append(FileStep(FIT_INTENSITY.get(f.get(7, 0), "active"), kind_d,
                               max(1.0, dur), lo, hi, False, None,
                               f.get(8) or f.get(0) or ""))
-    return Loaded(name, "", steps, "fit")
+    return Loaded(name, "", merge_ramps(steps), "fit")
+
+
+RAMP_PIECE_MAX_S = 60.0       # degraus até 1 min, iguais e a subir (ou a descer) por igual
+
+
+def merge_ramps(steps: list[FileStep]) -> list[FileStep]:
+    """(Ronda 44) Uma rampa que veio em degraus curtos e planos (é assim que o .fit as leva —
+    da Perennia, do TrainingPeaks, do intervals.icu…) volta a ser uma rampa: 3 ou mais degraus
+    seguidos, com a mesma duração (até 1 min), o mesmo tipo e o alvo a mudar sempre o mesmo."""
+    def piece(x: FileStep) -> bool:
+        return (x.dur_type == "time" and x.dur <= RAMP_PIECE_MAX_S and x.lo is not None
+                and x.hi is None and not x.ramp)
+    def linear(run: list[FileStep]) -> bool:
+        a, b, m = run[0].lo, run[-1].lo, len(run) - 1
+        deltas = [y.lo - x.lo for x, y in zip(run, run[1:])]
+        mono = all(d >= 0 for d in deltas) or all(d <= 0 for d in deltas)
+        return mono and all(abs(x.lo - (a + (b - a) * k / m)) <= 1.1 for k, x in enumerate(run))
+    out: list[FileStep] = []
+    i, n = 0, len(steps)
+    while i < n:
+        j = i
+        if piece(steps[i]):
+            while (j + 1 < n and piece(steps[j + 1])
+                   and abs(steps[j + 1].dur - steps[i].dur) <= 1.0
+                   and steps[j + 1].kind == steps[i].kind and linear(steps[i:j + 2])):
+                j += 1
+        if j - i + 1 >= 3 and abs(steps[j].lo - steps[i].lo) >= 2.0:
+            a, b = steps[i], steps[j]
+            delta = (b.lo - a.lo) / (j - i)
+            cue = a.cue if not a.cue.lower().startswith(("rampa", "ramp")) else ""
+            out.append(FileStep(a.kind, "time", sum(x.dur for x in steps[i:j + 1]),
+                                round(a.lo - delta / 2, 1), round(b.lo + delta / 2, 1), True,
+                                a.cadence, cue))
+            i = j + 1
+        else:
+            out.append(steps[i])
+            i += 1
+    return out
 
 
 # ---------------------------------------------------------------- gravar

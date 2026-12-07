@@ -82,6 +82,11 @@ class FinishFlow:
         aparece. Por omissão, nenhum."""
         return []
 
+    def _flow_extra(self) -> list[Item]:
+        """(Ronda 44) Botões próprios do ecrã, antes de Pausa — ex.: **Volta** na sessão livre
+        sem volta automática. Por omissão, nenhum."""
+        return []
+
     def _flow_top_min_x(self) -> float:
         """Até onde os botões de cima podem ir para a esquerda (sem tapar o relógio)."""
         return self.app.window.width / 2 + 115 + 12
@@ -105,10 +110,11 @@ class FinishFlow:
         if not steppers and self._flow_has_adjust():
             items += [Item("−", button=True, action=lambda: self._flow_adjust(-1)),
                       Item("+", button=True, action=lambda: self._flow_adjust(1))]
+        items += self._flow_extra()
         items += [Item(tr("Retomar", "Resume") if paused else tr("Pausa", "Pause"), button=True,
-                       action=self._flow_toggle_pause),
+                       action=self._flow_toggle_pause, data="pause"),
                   Item(tr("Terminar", "Finish"), button=True, danger=True,
-                       action=self.ask_finish)]
+                       action=self.ask_finish, data="finish")]
         return items
 
     def place_session_buttons(self) -> None:
@@ -122,6 +128,15 @@ class FinishFlow:
         total = sum(item_button_width(i) for i in btns) + 10 * max(0, len(btns) - 1)
         right = w - 36
         clock_right = self._flow_top_min_x()
+        if btns and right - total < clock_right:
+            # (ronda 44) janela estreita: Volta, Pausa e Terminar só com o ícone (como na
+            # Conditioning) — os botões ficam em cima em vez de descerem para cima do rodapé
+            from perennia.gfx import icons
+            for it in btns:
+                if it.data in ("lap", "pause", "finish") and it.label:
+                    it.icon = it.icon or icons.button_icon(it.label)
+                    it.label = ""
+            total = sum(item_button_width(i) for i in btns) + 10 * max(0, len(btns) - 1)
         if btns and right - total >= clock_right:
             lst.bar_right, lst.bar_y = right, h - 108
         else:
@@ -131,7 +146,8 @@ class FinishFlow:
     def refresh_buttons(self, force: bool = False) -> None:
         """Põe os botões na lista (escondida); refaz-se só quando muda a pausa."""
         sig = (self._flow_paused(), self.confirming, self._flow_has_adjust(),
-               tuple(v for v, *_x in self._flow_steppers()))
+               tuple(v for v, *_x in self._flow_steppers()),
+               tuple(i.label for i in self._flow_extra()))
         if sig == self._btn_sig and not force:
             return
         self._btn_sig = sig

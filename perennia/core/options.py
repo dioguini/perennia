@@ -239,6 +239,27 @@ OPTIONS: tuple[Opt, ...] = (
        hint_pt="os formatos .erg/.mrc não têm blocos livres: pedala-se a esta % do FTP",
        hint_en=".erg/.mrc have no free blocks: you ride at this % of FTP",
        binds=(("perennia.core.workout_export", "FREERIDE_PCT"),)),
+    # (ronda 44) as rampas no .fit (Garmin Edge, Wahoo ELEMNT): degraus curtos e planos
+    _o("fit_ramp_step_s", "workouts", "Exportar .fit: degrau das rampas",
+       "Export .fit: ramp step", INT, 15, lo=5, hi=120, step=5, unit="s",
+       hint_pt="o .fit não tem rampas: cada rampa vai em degraus planos desta duração (sobem "
+               "suaves no Edge e no ELEMNT)",
+       hint_en=".fit has no ramps: each ramp goes as flat steps of this length (they climb "
+               "smoothly on the Edge and the ELEMNT)",
+       binds=(("perennia.core.workout_export", "FIT_RAMP_STEP_S"),)),
+    _o("fit_max_steps", "workouts", "Exportar .fit: máximo de passos",
+       "Export .fit: most steps", INT, 100, lo=20, hi=250, step=10, unit="",
+       hint_pt="os aparelhos aceitam um número limitado de passos: se as rampas passarem "
+               "disto, os degraus alongam-se",
+       hint_en="devices accept a limited number of steps: if the ramps go over this, the "
+               "steps get longer",
+       binds=(("perennia.core.workout_export", "FIT_MAX_STEPS"),)),
+    _o("device_workouts_dir", "workouts", "Pasta de treinos do aparelho",
+       "Device workouts folder", TEXT, "",
+       hint_pt="ex.: E:\\Garmin\\NewFiles (Edge ligado por USB) · vazio = sem «Enviar para o "
+               "aparelho»",
+       hint_en="e.g. E:\\Garmin\\NewFiles (Edge plugged in by USB) · empty = no «Send to "
+               "the device»"),
     _o("gpx_resample_step_m", "workouts", "Rotas GPX: distância entre pontos",
        "GPX routes: spacing between points", FLOAT, 5.0, lo=1.0, hi=50.0, step=1.0, unit="m",
        hint_pt="as rotas importadas são reamostradas a esta distância (vale para as novas)",

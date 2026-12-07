@@ -591,9 +591,8 @@ class RowingSessionScreen(FinishFlow, ArrangedPanels, Screen):
         return 0.0
 
     def _event(self, kind: str, data: dict) -> None:
-        msg = {
+        msg = {                          # (ronda 44) sem «A remar!» ao começar
             "recovered": t("recover.toast"),
-            "started": tr("A remar!", "Rowing!"),
             "auto_pause": tr("Pausa automática", "Auto pause"),
             "resistance": tr("Resistência {n}", "Resistance {n}", n=data.get("level")),
             "resistance_hint": tr("Põe a resistência no {n}", "Set the resistance to {n}",
@@ -623,6 +622,24 @@ class RowingSessionScreen(FinishFlow, ArrangedPanels, Screen):
 
     # ------------------------------------------------------------- teclas
 
+    def _manual_lap(self) -> None:
+        """L ou o botão **Volta**: uma volta à mão (só na sessão livre)."""
+        e = self.engine
+        if not e.manual_laps:
+            self.toast = tr("Num treino, cada bloco é uma volta (voltas à mão só na sessão livre)", "In a workout each block is a lap (manual laps only in a free session)")
+            self._toast_until = time.monotonic() + 4.0
+            return
+        if e.lap("manual") is not None:
+            self.laps_panel.pulse(time.monotonic())
+
+    def _flow_extra(self) -> list[Item]:
+        """(Ronda 44) Como na corrida: na sessão livre sem volta automática, o botão **Volta**."""
+        e = self.engine
+        if not e.manual_laps or e.autolap.on:
+            return []
+        return [Item(tr("Volta", "Lap"), button=True, data="lap", icon="flag",
+                     action=self._manual_lap)]
+
     def on_key(self, symbol: int, modifiers: int) -> bool:
         if self.confirming or self.pause_popup:   # o diálogo de terminar e o popup «PAUSA»
             return self.finish_key(symbol)
@@ -634,12 +651,7 @@ class RowingSessionScreen(FinishFlow, ArrangedPanels, Screen):
             e.adjust_resistance(-1)
             return True
         if symbol == key.L:
-            if not e.manual_laps:
-                self.toast = tr("Num treino, cada bloco é uma volta (voltas à mão só na sessão livre)", "In a workout each block is a lap (manual laps only in a free session)")
-                self._toast_until = time.monotonic() + 4.0
-                return True
-            if e.lap("manual") is not None:
-                self.laps_panel.pulse(time.monotonic())
+            self._manual_lap()
             return True
         if symbol == key.V:
             self.page = (self.page + 1) % self.pages

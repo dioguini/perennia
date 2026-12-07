@@ -29,6 +29,8 @@ FORMAT_LABELS = {
     "fit": ".fit — Garmin, Wahoo (treino estruturado)",
 }
 FREERIDE_PCT = 50.0          # formatos sem «livre» (.erg/.mrc): pedalar leve
+FIT_RAMP_STEP_S = 15         # (ronda 44) .fit: cada rampa em degraus planos de 15 s
+FIT_MAX_STEPS = 100          # os aparelhos aceitam um número limitado de passos
 
 
 def pct_of(step: Step, which: str, ftp_w: int) -> float | None:
@@ -126,11 +128,34 @@ def to_mrc(wk: Workout, ftp_w: int) -> str:
 # -------------------------------------------------------------------- .fit
 
 
-def fit_steps(wk: Workout, ftp_w: int) -> list[dict]:
-    """Passos para o .fit. As rampas não existem no formato: partem-se em
-    degraus de pelo menos 1 minuto (no máximo 10 por rampa)."""
+def ramp_step_s(wk: Workout, ftp_w: int, step_s: int | None = None,
+                max_steps: int | None = None) -> int:
+    """(Ronda 44) A duração dos degraus das rampas no .fit: `FIT_RAMP_STEP_S` (curtos, para
+    subirem suaves no Edge e no ELEMNT) — mais longos só se o treino passasse de
+    `FIT_MAX_STEPS` passos."""
+    step_s = max(1, int(step_s or FIT_RAMP_STEP_S))
+    max_steps = max(2, int(max_steps or FIT_MAX_STEPS))
+    ramps, flat = [], 0
+    for st in wk.steps:
+        lo, hi = pct_of(st, "lo", ftp_w), pct_of(st, "hi", ftp_w)
+        if st.kind == "ramp" and lo is not None and hi is not None and abs(hi - lo) > 0.5:
+            ramps.append(int(st.duration_s))
+        else:
+            flat += 1
+    while ramps and step_s < 3600 and \
+            flat + sum(max(1, d // step_s) for d in ramps) > max_steps:
+        step_s += 5
+    return step_s
+
+
+def fit_steps(wk: Workout, ftp_w: int, step_s: int | None = None,
+              max_steps: int | None = None) -> list[dict]:
+    """Passos para o .fit. As rampas não existem no formato: (ronda 44) vão em degraus curtos
+    e planos (`ramp_step_s`), que sobem suaves no Edge e no ELEMNT, cada um no valor do meio
+    do seu bocado de rampa."""
     out: list[dict] = []
     n = len(wk.steps)
+    piece_s = ramp_step_s(wk, ftp_w, step_s, max_steps)
     for i, st in enumerate(wk.steps):
         lo, hi = pct_of(st, "lo", ftp_w), pct_of(st, "hi", ftp_w)
         if lo is None:
@@ -148,13 +173,15 @@ def fit_steps(wk: Workout, ftp_w: int) -> list[dict]:
         else:
             intensity = "active"
         if st.kind == "ramp" and abs(hi - lo) > 0.5:
-            pieces = max(1, min(10, st.duration_s // 60))
-            base = st.duration_s // pieces
+            # degraus de `piece_s` (no máximo um por 1 % da FTP: o .fit guarda % inteiras),
+            # com durações que diferem no máximo 1 s e o alvo no meio de cada bocado
+            dur = int(st.duration_s)
+            pieces = max(1, min(dur // piece_s, math.ceil(abs(hi - lo))))
             for k in range(pieces):
-                secs = base if k < pieces - 1 else st.duration_s - base * (pieces - 1)
-                mid = lo + (hi - lo) * (k + 0.5) / pieces
+                secs = dur * (k + 1) // pieces - dur * k // pieces
+                mid = math.floor(lo + (hi - lo) * (k + 0.5) / pieces + 0.5)
                 out.append({"name": f"Rampa {k + 1}/{pieces}", "seconds": secs,
-                            "low": mid - 2.5, "high": mid + 2.5, "unit": "pct",
+                            "low": mid - 1, "high": mid + 1, "unit": "pct",
                             "intensity": intensity, "notes": st.text_cue or ""})
             continue
         name = st.text_cue or f"{lo:.0f} % FTP"
@@ -185,6 +212,16 @@ def export(wk: Workout, fmt: str, folder: str | Path, ftp_w: int) -> Path:
     else:
         raise ValueError(f"formato desconhecido: {fmt}")
     return path
+
+
+def send_to_device(wk: Workout, folder: str | Path, ftp_w: int) -> Path:
+    """(Ronda 44) Grava o .fit diretamente na pasta de treinos do aparelho ligado por USB (ex.:
+    `E:\\Garmin\\NewFiles` num Edge): no arranque seguinte, o aparelho mete-o nos treinos e
+    passa a comandar o rolo (ERG) sem telemóvel nem computador. Sem nuvem."""
+    folder = Path(folder)
+    if not folder.is_dir():
+        raise FileNotFoundError(str(folder))
+    return export(wk, "fit", folder, ftp_w)
 
 
 def duration_text(seconds: float) -> str:

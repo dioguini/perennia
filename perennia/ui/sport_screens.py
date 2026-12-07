@@ -2578,6 +2578,13 @@ class ExportScreen(Screen):
         items = [Item(wx.FORMAT_LABELS[f], action=lambda f=f: self._export([f]))
                  for f in wx.FORMATS]
         items.append(Item(t("bld.export_all"), action=lambda: self._export(list(wx.FORMATS))))
+        # (ronda 44) o .fit diretamente no aparelho ligado por USB (Definições → Treinos e
+        # importação → Pasta de treinos do aparelho): o Edge comanda o rolo sozinho
+        dev = str(a.db.get("device_workouts_dir", "") or "").strip()
+        if dev:
+            items.append(Item(tr("Enviar para o aparelho (.fit) → {p}",
+                                 "Send to the device (.fit) → {p}", p=dev),
+                              action=self._send_device, data="device"))
         self.chrome.set(f"{t('bld.export')} · {row['name']}",
                         t("bld.export_where", path=_shown(self.folder(), self.app.data_dir)),
                         self.footer())
@@ -2599,6 +2606,27 @@ class ExportScreen(Screen):
         a.message(t("bld.exported", files=", ".join(p.name for p in out)))
         self.last_exported = out
         return out
+
+    def _send_device(self) -> Path | None:
+        a = self.app
+        row = a.db.workout(self.workout_id)
+        wk = workouts.Workout(row["name"], _steps_from_db(a.db, self.workout_id),
+                              row["description"], row["source_format"])
+        folder = str(a.db.get("device_workouts_dir", "") or "").strip()
+        try:
+            path = wx.send_to_device(wk, folder, a.db.athlete().ftp_w)
+        except FileNotFoundError:
+            a.message(tr("O aparelho não está ligado (não há a pasta {p})",
+                         "The device is not plugged in (no folder {p})", p=folder))
+            return None
+        except OSError as e:
+            a.message(f"{t('common.error')}: {e}")
+            return None
+        a.message(tr("Enviado para o aparelho: {f} — desliga-o e liga-o para aparecer nos "
+                     "treinos", "Sent to the device: {f} — unplug it and turn it on to see it "
+                     "in the workouts", f=path.name))
+        self.last_exported = [path]
+        return path
 
 
 # ============================================================ recuperação

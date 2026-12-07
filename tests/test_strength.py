@@ -410,12 +410,19 @@ class TestWorkoutExport(unittest.TestCase):
         self.assertEqual(wkt[8], self.wk.name)
         total_ms = sum(s[2] for s in steps)
         self.assertEqual(total_ms, self.wk.total_seconds * 1000)
-        self.assertEqual(len(steps), 10 + 1 + 1 + 1 + 5)       # rampas partidas por minuto
+        # (ronda 44) as rampas em degraus curtos e planos (15 s), não de 1 min
+        plan = wx.fit_steps(self.wk, 250)
+        self.assertEqual(len(steps), len(plan))
+        n_ramp = sum(1 for p in plan if p["name"].startswith("Rampa 1/"))
+        self.assertEqual(n_ramp, 2)
+        first_n = int(plan[0]["name"].split("/")[1])
+        self.assertEqual(first_n, min(600 // wx.FIT_RAMP_STEP_S, 25))   # 1 degrau por 1 %
+        self.assertEqual({s[2] for s in steps[:first_n]}, {24000})       # todos iguais
         first = steps[0]
         self.assertEqual(first[7], fit.INTENSITY["warmup"])
-        steady = steps[10]
+        steady = steps[first_n]
         self.assertEqual((steady[5], steady[6]), (88, 92))     # 90 % ± 2,5
-        free = steps[12]
+        free = steps[first_n + 2]
         self.assertEqual(free[3], fit.WKT_TARGET_OPEN)
 
     def test_unique_names(self):

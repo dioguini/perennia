@@ -2639,6 +2639,73 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 44: Volta na sessão livre, declive, Conditioning como nas Definições, rampas no .fit
+
+**Corrida e remo: a sessão começa sem aviso.** Já não aparece «A contar!» (corrida) nem «A
+remar!» (remo) quando a sessão começa. O rodapé deixa de dizer «Espaço começa» depois de
+começares, e o passo da inclinação que lá aparece é o das Definições (já não um «0,5» fixo).
+
+**Botão Volta na sessão livre.** Numa sessão **livre** de corrida, natação ou remo **sem volta
+automática**, há um botão **Volta** (com a bandeira) em cima à direita, ao lado de Pausa e
+Terminar — faz o mesmo que a tecla **L**. Com a volta automática ligada (por tempo ou distância)
+o botão não aparece; num treino, cada bloco continua a ser uma volta.
+
+**Corrida manual: o Declive aparece.** A métrica **Declive** (inclinação da passadeira) mostrava
+sempre «—»: agora mostra o valor que escolheste com os − / + (ou ↑ / ↓), tal como a Velocidade.
+
+**Conditioning: corrida e remo tal e qual estão nas Definições.** Num bloco de passadeira ou de
+remo, o corpo do ecrã segue a **disposição** desse desporto (Definições → Sessões → Ecrã da
+sessão → Disposição): os **quadrados de métricas**, o **estado e plano** (o passo, a barra do
+tempo e a caixa do aparelho), o painel das **voltas**, o **gráfico ao vivo** e o **tempo em cada
+zona de FC** — no sítio e no tamanho que lhes deste. O gráfico ao vivo usa as métricas escolhidas
+para esse desporto e continua de um bloco para o outro do mesmo desporto (cada volta deixa um
+traço). No remo, os quadrados vão até 12 por página e **V** muda de página, como na sessão de
+remo; as médias (potência, voga, melhor ritmo, kcal, metros por remada…) contam-se no bloco.
+Ciclismo, ginásio e descanso ficam como estavam.
+
+**Gráficos: as legendas do tempo já não se encavalitam.** Num gráfico estreito (ex.: o gráfico
+ao vivo num painel pequeno) o eixo de baixo mostra só as legendas que cabem lado a lado.
+
+**Janela estreita.** Na corrida e no remo, se os botões não cabem em cima, a **Volta**, a
+**Pausa** e o **Terminar** ficam só com o ícone (como na Conditioning) em vez de descerem para
+cima do rodapé; os cartões de **Velocidade** e **Inclinação** encolhem para caber (o número
+também) e os valores dos quadrados são medidos com a letra a sério (já não saem do quadrado).
+
+**Ciclismo: treinos para o Edge / ELEMNT (o post do Reddit).** O que a Perennia já fazia, e o
+que muda:
+- **Importar** — já lia **.zwo** (Zwift / WhatsOnZwift), **.erg** e **.mrc** (TrainingPeaks,
+  intervals.icu, Golden Cheetah) e **.fit** de treino (Garmin Connect, TrainingPeaks,
+  intervals.icu): Ciclismo → Treinos → Importar (ficheiros em `data/in/treinos`). **Novo:** as
+  rampas que vêm num .fit em degraus curtos (é assim que esses programas as exportam) voltam a
+  ser **rampas**.
+- **Exportar** — já gravava .zwo, .erg, .mrc e .fit. **Novo:** no .fit as **rampas vão em
+  degraus curtos e planos** (15 s por omissão, no máximo um por 1 % da FTP, porque o .fit guarda %
+  inteiras), para subirem suaves no Edge e no ELEMNT — antes eram degraus de 1 minuto. Se o
+  treino passasse do máximo de passos que os aparelhos aceitam, os degraus alongam-se.
+- **O aparelho comanda o rolo** — um treino .fit em % da FTP, no Edge, comanda o rolo em ERG
+  sem telemóvel nem computador. **Novo:** em Definições → Treinos e importação → **Pasta de
+  treinos do aparelho** escreves a pasta do Edge ligado por USB (ex.: `E:\Garmin\NewFiles`);
+  em Exportar aparece **Enviar para o aparelho (.fit)**, que grava lá o .fit. Desliga o Edge e
+  liga-o: o treino aparece nos Treinos. (O ELEMNT e os Edge mais recentes que ligam por MTP não
+  aparecem como pasta: copia o .fit de `data/out/treinos` com a app do aparelho.)
+- **Sincronizar com o Garmin Connect ou a Wahoo «num clique»** — isso é pela internet (as APIs
+  deles): fica para quando ligarmos as componentes online. Por agora, sem nuvem.
+
+**Opções novas** (Definições → **Treinos e importação**): `fit_ramp_step_s` (Exportar .fit:
+degrau das rampas, 15 s), `fit_max_steps` (Exportar .fit: máximo de passos, 100) e
+`device_workouts_dir` (Pasta de treinos do aparelho, vazio).
+
+**Outras correções:** o ecrã da Conditioning lê a FTP do remo uma vez (não a cada desenho); a
+sessão de corrida lê os limites dos aparelhos ao entrar (e de novo ao voltar das Definições), em
+vez de a cada desenho; a disposição da Conditioning só se refaz quando muda o tamanho do corpo.
+
+*Rebuild:* **não há módulos nem pacotes novos**. A correr do projeto (`Perennia.bat`,
+`./perennia.sh`, `python main.py`) basta o `git pull`; com o executável, refá-lo com `build.sh` /
+`build_windows.bat` e voltar a correr `criar_atalho_windows.bat`.
+
+**Base de dados:** nada a fazer. Não há tabelas nem colunas novas: as três opções novas vão para
+`settings` (os backups levam-nas com as «Definições»).
+
 ### Ronda 43: suplementação, Pista e Crits, notas do bloco, velocidades dos blocos
 
 **Saúde: a suplementação.** No Diário há duas perguntas novas (grupo da alimentação):
@@ -5198,7 +5265,14 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42 e 43)
+### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43 e 44)
+
+Ronda 44: revisto o código novo (o botão Volta, a disposição na Conditioning, as rampas no .fit,
+o «Enviar para o aparelho»). A única escrita nova em disco é o .fit na pasta que escreves nas
+Definições, e só quando carregas em «Enviar para o aparelho»: a pasta tem de existir (não se cria
+nada fora dela) e o nome do ficheiro é limpo (`naming.clean`) e nunca substitui um que já lá
+esteja. Nada de palavras-passe, rede ou comandos externos novos; `.claude/`, `data/` e `.env*`
+continuam no `.gitignore`.
 
 Ronda 43: revisto o código novo (a suplementação, a Pista e os Crits, as rotas geradas, as notas do
 bloco, as velocidades dos blocos). Os nomes novos de suplementos são limpos (espaços) e limitados a
@@ -5297,7 +5371,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1664 testes a passar).
+**Verificado com testes automáticos nesta versão** (1681 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,

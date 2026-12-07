@@ -981,6 +981,15 @@ class Chart:
             m.opacity = 0
         self._place_static()
 
+
+    def _label_step(self, n: int, labels: list[str]) -> int:
+        """(Ronda 44) De quantos em quantos pontos vai uma legenda do eixo de baixo: nunca mais
+        do que as que cabem lado a lado (num gráfico estreito, «0:00 0:03 …» encavalitava-se)."""
+        slots = len(self._labels)
+        widest = max((text_px(t, 9) for t in labels[:n] if t), default=0.0)
+        if widest > 0:
+            slots = max(2, min(slots, int(self.width // (widest + 12)) + 1))
+        return max(1, -(-n // slots))
     def _place_static(self) -> None:
         x, y, w, h = self.x, self.y, self.width, self.height
         self._bg.x, self._bg.y, self._bg.width, self._bg.height = x, y, w, h
@@ -1064,7 +1073,7 @@ class Chart:
             self.points.append((bar.x + bar.width / 2, self.y + bar.height))
         self._ticks(0.0, peak, fmt)
         if labels:
-            step = max(1, -(-n // len(self._labels)))
+            step = self._label_step(n, labels)
             for j, lab in enumerate(self._labels):
                 i = j * step
                 if i < n and i < len(labels):
@@ -1102,7 +1111,7 @@ class Chart:
             ln.x2, ln.y2 = self.points[i + 1]
         self._ticks(floor, floor + span, fmt)
         if labels:
-            step = max(1, -(-n // len(self._labels)))
+            step = self._label_step(n, labels)
             for j, lab in enumerate(self._labels):
                 i = j * step
                 if i < n and i < len(labels):
@@ -1200,7 +1209,7 @@ class Chart:
         self.set_marks(markers)
         self._ticks(floor, floor + span, fmt)
         if labels:
-            step = max(1, -(-n // len(self._labels)))
+            step = self._label_step(n, labels)
             for j, lab in enumerate(self._labels):
                 i = j * step
                 if i < n and i < len(labels):
@@ -1241,7 +1250,7 @@ class Chart:
             self.points.append((self.x + i * bar_w + bar_w / 2, y))
         self._ticks(0.0, peak, fmt)
         if labels:
-            step = max(1, -(-n // len(self._labels)))
+            step = self._label_step(n, labels)
             for j, lab in enumerate(self._labels):
                 i = j * step
                 if i < n and i < len(labels):
@@ -1284,7 +1293,7 @@ class Chart:
             self.points.append((self.x + i * group_w + group_w / 2, self.y + top))
         self._ticks(0.0, peak, fmt)
         if labels:
-            step = max(1, -(-n // len(self._labels)))
+            step = self._label_step(n, labels)
             for j, lab in enumerate(self._labels):
                 i = j * step
                 if i < n and i < len(labels):
