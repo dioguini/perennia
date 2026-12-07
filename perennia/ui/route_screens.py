@@ -109,9 +109,10 @@ class ProfileChart:
         for k, lab in enumerate(self.km_labs):
             d = total * k / last
             lab.text = f"{d / 1000:.1f} km"
-            # (ronda 46) o último encosta à direita: não sai do gráfico
-            lab.anchor_x = "right" if k == last else "center"
-            lab.x, lab.y = (x + w - 4) if k == last else cx + cw * k / last, cy - 2
+            # (ronda 46) o primeiro encosta à esquerda e o último à direita: não saem do gráfico
+            lab.anchor_x = "left" if k == 0 else "right" if k == last else "center"
+            lab.x = x + 4 if k == 0 else (x + w - 4) if k == last else cx + cw * k / last
+            lab.y = cy - 2
         bands = list(bands or [])[:self.BANDS]
         top = cy + ch + 4
         for k, (rect, strip, lab) in enumerate(zip(self.bands, self.strips, self.band_labels)):

@@ -330,6 +330,7 @@ class TestInclineInTheDatabaseAndBackups(unittest.TestCase):
                         " dist_m REAL, speed_mps REAL, hr_bpm INTEGER)")        # o formato antigo
         db.conn.commit()
         from perennia.core import endurance
+        db._endurance_ok = None          # (ronda 46) prepara-se uma vez por base aberta: «reabre»
         endurance.ensure(db)
         endurance.ensure(db)                                   # e não falha a segunda vez
         self.assertIn("incline_pct", bk.columns(db, "endurance_samples"))

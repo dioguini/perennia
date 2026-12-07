@@ -841,8 +841,9 @@ class TestProfileUI(tg.GuiCase):
         for cls in (app_mod.MainMenu, gs.GymHub):
             self.app.push(cls(self.app))
             hub = self.screen()
+            gpx = ["GPX"] if hub.SPORT in ("cycling", "running") else []     # (ronda 46)
             self.assertEqual(hub.tab_labels(), ["Treinar", "Lista de treinos", "Histórico",
-                                                "Perfil", "Estatísticas"])
+                                                "Eventos"] + gpx + ["Perfil", "Estatísticas"])
             self.assertTrue(hub.tab_named("Perfil"))
             self.assertTrue(hub.list.detail_below)
             self.assertIn("Capacidades para a vida → Longevidade",
