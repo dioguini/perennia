@@ -2,7 +2,7 @@
 
 Gerado por `python tools/db_doc.py`. É uma base **SQLite** num só ficheiro: `data/perennia.db` (ver RUN.md, «A base de dados»). Ao lado ficam `perennia.db-wal` e `perennia.db-shm` (o modo WAL): para copiar a base, fecha a Perennia antes.
 
-92 tabelas descritas.
+93 tabelas descritas.
 
 ## `athlete`
 
@@ -478,7 +478,7 @@ Os separadores personalizados da Saúde.
 
 ## `iron_challenges`
 
-(Ronda 45) Iron Challenges: um .gpx enorme (ex.: a N2) feito por etapas — nome, desporto (ciclismo/corrida), a rota e a distância.
+(Ronda 45) Iron Challenges: um .gpx enorme (ex.: a N2) feito por etapas — nome, desporto (ciclismo/corrida), a rota e a distância. (Ronda 46) `status`: config (em configuração) ou ready (Pronto).
 
 | coluna | tipo | o que é |
 |---|---|---|
@@ -489,6 +489,7 @@ Os separadores personalizados da Saúde.
 | `distance_m` | REAL | metros |
 | `notes` | TEXT | notas |
 | `created_at` | TEXT | quando foi criado |
+| `status` | TEXT | estado (recording, completed, aborted… ou active/deleted) |
 
 ## `iron_stages`
 
@@ -701,7 +702,7 @@ Segmentos definidos por ti numa rota (km de início e fim).
 
 ## `pg_events`
 
-(Ronda 45) Perennia Games: os eventos (nome e desporto).
+(Ronda 45) Perennia Games: os eventos (nome e desporto). (Ronda 46) `status`: config (em configuração, edita-se) ou ready (Pronto: faz-se, já não se edita).
 
 | coluna | tipo | o que é |
 |---|---|---|
@@ -710,6 +711,7 @@ Segmentos definidos por ti numa rota (km de início e fim).
 | `sport` | TEXT | desporto |
 | `notes` | TEXT | notas |
 | `created_at` | TEXT | quando foi criado |
+| `status` | TEXT | estado (recording, completed, aborted… ou active/deleted) |
 
 ## `program_days`
 
@@ -889,6 +891,18 @@ Esforços completos numa rota (tempo, potência, FC).
 | `avg_cadence` | REAL |  |
 | `np_w` | REAL | watts |
 
+## `route_goals`
+
+(Ronda 46) Os objetivos de cada .gpx (separador GPX), um por desporto: completar até uma data (`deadline`) e/ou em X tempo (`target_s`). Se está cumprido vem das sessões.
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `route_id` | TEXT | → routes.id (sai com a rota) |
+| `sport` | TEXT | cycling | running |
+| `deadline` | TEXT | completar até (AAAA-MM-DD) ou vazio |
+| `target_s` | REAL | completar em (segundos) ou vazio |
+| `created_at` | TEXT | quando foi criado |
+
 ## `route_points`
 
 Os pontos de cada rota (reamostrados): posição, elevação, inclinação, rumo.
@@ -928,6 +942,8 @@ Rotas importadas (.gpx): distância, subida, inclinações, elevação.
 | `imported_at` | TEXT | data e hora (ISO) |
 | `times_ridden` | INTEGER |  |
 | `favorite` | INTEGER |  |
+| `active` | INTEGER | (ronda 46) 1 = aparece para escolher; 0 = desativado (só no separador GPX) |
+| `kind` | TEXT | (ronda 46) gpx = um .gpx teu; stage = a etapa de um evento (cortada de um .gpx: não aparece nas listas) |
 
 ## `row_laps`
 

@@ -68,6 +68,7 @@ GROUPS: dict[str, tuple[str, str]] = {
     "track": ("Pista e Crits", "Track and Crits"),
     "rowadapt": ("Remo · ERG Adaptativo", "Rowing · Adaptive ERG"),
     "events": ("Iron Challenges e Perennia Games", "Iron Challenges and Perennia Games"),
+    "gpx": ("Separador GPX (ciclismo e corrida)", "GPX tab (cycling and running)"),
 }
 
 
@@ -908,6 +909,23 @@ OPTIONS: tuple[Opt, ...] = (
        unit="", hint_pt="por Iron Challenge ou por .gpx de um evento",
        hint_en="per Iron Challenge or per event .gpx",
        binds=(("perennia.core.stages", "MAX_STAGES"),)),
+    # (ronda 46) o separador GPX do ciclismo e da corrida (ver ui/gpx_screens.py)
+    _o("gpx_map_points", "gpx", "Mapa: pontos do traçado", "Map: trace points", INT, 300,
+       lo=50, hi=2000, step=50, unit="",
+       hint_pt="quantos pontos do .gpx desenham o mapa ao lado da lista (mais = mais fino, "
+       "mais lento num .gpx enorme)", hint_en="how many .gpx points draw the map next to the "
+       "list (more = finer, slower on a huge .gpx)"),
+    _o("gpx_list_pct", "gpx", "Largura da lista", "List width", INT, 48, lo=30, hi=70, step=2,
+       unit="%", hint_pt="o resto é o painel com o perfil, o mapa e as contas do .gpx",
+       hint_en="the rest is the panel with the profile, the map and the .gpx numbers"),
+    _o("gpx_goal_step_min", "gpx", "Objetivo de tempo: de quanto em quanto",
+       "Time goal: in steps of", INT, 5, lo=1, hi=60, step=1, unit="min",
+       hint_pt="os tempos que a lista do objetivo propõe (completar em X tempo)",
+       hint_en="the times the goal list offers (finish within X time)"),
+    _o("gpx_goal_max_h", "gpx", "Objetivo de tempo: até", "Time goal: up to", INT, 48,
+       lo=2, hi=200, step=1, unit="h",
+       hint_pt="o tempo mais longo que a lista do objetivo propõe",
+       hint_en="the longest time the goal list offers"),
     _o("key_repeat_delay_ms", "notes", "Teclado: Backspace carregado começa a repetir ao fim de",
        "Keyboard: held Backspace starts repeating after", INT, 450, lo=150, hi=1500, step=50,
        unit="ms", hint_pt="ao escrever, manter o Backspace carregado apaga seguido (como num "

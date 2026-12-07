@@ -654,6 +654,10 @@ class Database:
             "rides": [(f"avg_{k}", "REAL") for k in PEDAL_KEYS] + [("name", "TEXT")],
             # ativo (na lista) · apagado · só de uma sessão (ver session_workouts)
             "workouts": [("status", "TEXT NOT NULL DEFAULT 'active'")],
+            # (ronda 46) separador GPX: um .gpx pode ser desativado (sai das listas de escolha);
+            # «stage» = a rota de uma etapa de um evento (não aparece no separador GPX)
+            "routes": [("active", "INTEGER NOT NULL DEFAULT 1"),
+                       ("kind", "TEXT NOT NULL DEFAULT 'gpx'")],
         }
         for table, columns in additions.items():
             cols = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
@@ -780,11 +784,30 @@ class Database:
             pass
         return rid
 
-    def routes(self) -> list[sqlite3.Row]:
+    def routes(self, everything: bool = False) -> list[sqlite3.Row]:
+        """As rotas para escolher: os .gpx ativos (sem as etapas dos eventos nem os .gpx
+        desativados). `everything=True`: todos os .gpx, também os desativados (o separador
+        GPX), mas nunca as etapas."""
+        where = "r.kind = 'gpx'" if everything else "r.kind = 'gpx' AND r.active = 1"
         return self.conn.execute(
             "SELECT r.*, (SELECT COUNT(*) FROM climbs c WHERE c.route_id = r.id) AS climb_count"
-            " FROM routes r ORDER BY r.favorite DESC, r.imported_at DESC"
+            f" FROM routes r WHERE {where} ORDER BY r.favorite DESC, r.imported_at DESC"
         ).fetchall()
+
+    def set_route_active(self, route_id: str, active: bool) -> None:
+        self.conn.execute("UPDATE routes SET active = ? WHERE id = ?", (int(bool(active)),
+                                                                        route_id))
+        self.conn.commit()
+
+    def rename_route(self, route_id: str, name: str) -> None:
+        name = (name or "").strip()[:80]
+        if name:
+            self.conn.execute("UPDATE routes SET name = ? WHERE id = ?", (name, route_id))
+            self.conn.commit()
+
+    def set_route_kind(self, route_id: str, kind: str) -> None:
+        self.conn.execute("UPDATE routes SET kind = ? WHERE id = ?",
+                          ("stage" if kind == "stage" else "gpx", route_id))
 
     def route(self, route_id: str) -> sqlite3.Row | None:
         return self.conn.execute("SELECT * FROM routes WHERE id = ?", (route_id,)).fetchone()
@@ -795,6 +818,19 @@ class Database:
             " FROM route_points WHERE route_id = ? ORDER BY idx", (route_id,)
         ).fetchall()
         return [RoutePoint(*tuple(r)) for r in rows]
+
+    def route_xy(self, route_id: str, max_points: int = 300) -> list[tuple[float, float]]:
+        """(Ronda 46) O traçado da rota para o mapa (x, y em metros), com no máximo
+        ~`max_points` pontos: escolhidos na base, sem ler os pontos todos de um .gpx enorme."""
+        n = self.conn.execute("SELECT COUNT(*) FROM route_points WHERE route_id = ?",
+                              (route_id,)).fetchone()[0]
+        if not n:
+            return []
+        step = max(1, -(-int(n) // max(2, int(max_points))))
+        rows = self.conn.execute(
+            "SELECT x_m, y_m FROM route_points WHERE route_id = ? AND (idx % ? = 0 OR idx = ?)"
+            " ORDER BY idx", (route_id, step, int(n) - 1)).fetchall()
+        return [(float(r[0] or 0.0), float(r[1] or 0.0)) for r in rows]
 
     def climbs(self, route_id: str) -> list[Climb]:
         rows = self.conn.execute(

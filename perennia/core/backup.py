@@ -8,7 +8,7 @@ ficheiro por tabela:
       manifest.json             o que está lá dentro (versão, data, contagens)
       LEIA-ME.txt
       01-perfil/athlete.jsonl
-      07-rotas/routes.jsonl, route_points.jsonl, climbs.jsonl
+      07-rotas/routes.jsonl, route_points.jsonl, climbs.jsonl, route_goals.jsonl
       11-sessoes/rides.jsonl, ride_samples.jsonl, …
       11-sessoes/ficheiros/out/sessoes/ciclismo/<sessão>.fit
       …
@@ -173,10 +173,13 @@ COMPONENTS: tuple[Component, ...] = (
               "dispositivos emparelhados e calibrações", "paired devices and calibrations",
               tables=("devices", "trainer_calibrations")),
     Component("rotas", "Rotas", "Routes",
-              "os .gpx: pontos, perfil e subidas (e as rotas geradas: o velódromo e o Crit "
-              "Indoor)", "the .gpx: points, profile and climbs (and the generated routes: the "
-              "velodrome and the Indoor Crit)",
-              tables=("routes", "route_points", "climbs")),
+              "os .gpx: pontos, perfil e subidas, ativos ou desativados, e os objetivos de "
+              "cada .gpx (separador GPX); também as rotas geradas (o velódromo, o Crit Indoor "
+              "e as etapas dos eventos)",
+              "the .gpx: points, profile and climbs, enabled or disabled, and each .gpx's goals "
+              "(GPX tab); also the generated routes (the velodrome, the Indoor Crit and the "
+              "event stages)",
+              tables=("routes", "route_points", "climbs", "route_goals")),
     Component("segmentos", "Segmentos", "Segments",
               "os da Perennia, os do Strava e a biblioteca de segmentos do Strava (com os teus "
               "esforços importados)",
@@ -226,10 +229,12 @@ COMPONENTS: tuple[Component, ...] = (
               tables=("session_feedback", "ride_peaks", "ride_power_curve")),
     Component("desafios", "Desafios", "Challenges",
               "os teus desafios e as tentativas, os Iron Challenges (as etapas de cada .gpx) e "
-              "os eventos dos Perennia Games (os desafios de cada evento) — as rotas das etapas "
+              "os eventos dos Perennia Games (os desafios de cada evento), com o estado de cada "
+              "evento (em configuração ou Pronto) — as rotas das etapas "
               "vão nas Rotas, os treinos dos desafios nos Treinos e os resultados nas Sessões",
               "your challenges and attempts, the Iron Challenges (each .gpx's stages) and the "
-              "Perennia Games events (each event's challenges) — the stage routes go with Routes, "
+              "Perennia Games events (each event's challenges), with each event's state (being "
+              "set up or Ready) — the stage routes go with Routes, "
               "the challenge workouts with Workouts and the results with Sessions",
               tables=("challenges", "challenge_attempts", "iron_challenges", "iron_stages",
                       "pg_events", "pg_challenges")),
@@ -292,7 +297,7 @@ ENSURE_MODULES = ("calendar_view", "endurance", "feedback", "fitness_tests", "ga
                   "objectives", "peaks", "rowing", "segments", "session_workouts",
                   "muscles", "strength_builder", "tags", "workout_meta", "bp", "health_tabs",
                   "coach", "programs", "glossary", "block_log", "complexes", "indexes",
-                  "lab_glossary", "iron", "pgames")
+                  "lab_glossary", "iron", "pgames", "route_goals")
 
 
 def prepare(db) -> None:
@@ -890,6 +895,19 @@ def _after(db) -> None:
         db.conn.commit()
     except Exception:
         pass
+    # (ronda 46) as etapas dos eventos de um backup antigo (sem a coluna «kind» nas rotas)
+    # voltam a ser etapas: as preparações em cache correm outra vez
+    for attr in ("_iron_ok", "_pg_ok", "_route_goals_ok", "_endurance_ok"):
+        try:
+            setattr(db, attr, None)
+        except AttributeError:
+            pass
+    for mod_name in ("iron", "pgames"):
+        try:
+            import importlib
+            importlib.import_module(f"perennia.core.{mod_name}").ensure(db)
+        except Exception:
+            pass
 
 
 # ================================================================ linha de comandos

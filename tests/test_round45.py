@@ -277,11 +277,11 @@ class TestIronCore(tg.GuiCase):
 
 class TestIronScreens(tg.GuiCase):
     def test_menu_editor_detail_and_start(self):
-        from perennia.ui.iron_screens import IronDetailScreen, IronEditor, IronListScreen
-        self.app.push(__import__("perennia.ui.sport_screens", fromlist=["x"]).ChallengeMenu(
-            self.app))
-        self.pick("Iron Challenges")
-        self.assertIsInstance(self.screen(), IronListScreen)
+        from perennia.ui.events_screens import EventsScreen
+        from perennia.ui.iron_screens import IronDetailScreen, IronEditor
+        self.screen().tab_named("Eventos")              # (ronda 46) no separador Eventos
+        self.assertIsInstance(self.screen(), EventsScreen)
+        self.screen().tab_named("Iron")
         self.pick("+ Novo")
         ed = self.screen()
         self.assertIsInstance(ed, IronEditor)
@@ -297,6 +297,9 @@ class TestIronScreens(tg.GuiCase):
         stages = [i for i in det.list.items if isinstance(i.data, tuple)]
         self.assertEqual(len(stages), 2)
         self.app._on_draw()
+        self.assertTrue(iron.set_ready(self.app.db, det.cid))   # (ronda 46) Pronto primeiro
+        det.enter()
+        stages = [i for i in det.list.items if isinstance(i.data, tuple)]
         stages[0].action()                         # prepara a sessão na etapa 1
         from perennia.ui.session_setup import SessionSetup
         self.assertIsInstance(self.screen(), SessionSetup)
@@ -387,14 +390,15 @@ class TestGamesCore(tg.GuiCase):
 
 
 class TestGamesScreens(tg.GuiCase):
-    def test_every_sport_menu_has_the_events(self):
+    def test_the_events_left_the_challenge_menus(self):
+        # (ronda 46) os eventos passaram para o separador Eventos de cada desporto
         from perennia.ui.challenge_screens import challenge_menu
         for sport in ("cycling", "running", "swimming", "rowing", "gym"):
             self.app.push(challenge_menu(self.app, sport))
             self.screen().enter()
             labels = [i.label for i in self.screen().list.items]
-            self.assertIn("Perennia Games", labels, sport)
-            self.assertEqual("Iron Challenges" in labels, sport in stg.ROUTE_SPORTS, sport)
+            self.assertNotIn("Perennia Games", labels, sport)
+            self.assertNotIn("Iron Challenges", labels, sport)
             self.app._on_draw()
             self.app.pop()
 
@@ -423,6 +427,7 @@ class TestGamesScreens(tg.GuiCase):
         from perennia.core import session_workouts as sw
         self.assertEqual(sw.status(self.app.db, "cycling", cs[0]["ref_id"]), sw.SESSION)
         self.assertNotIn(cs[0]["ref_id"], [r["id"] for r in self.app.db.workouts()])
+        self.assertTrue(pg.set_ready(self.app.db, ev.eid))     # (ronda 46) Pronto primeiro
         self.screen().enter()
         self.app._on_draw()
         # abrir o desafio e começar

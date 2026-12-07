@@ -105,10 +105,14 @@ class ProfileChart:
         self.top_lab.x, self.top_lab.y = x + 6, y + h - 4
         self.low_lab.text = f"{lo:.0f} m"
         self.low_lab.x, self.low_lab.y = x + 6, cy
+        last = len(self.km_labs) - 1
         for k, lab in enumerate(self.km_labs):
-            d = total * k / (len(self.km_labs) - 1)
+            d = total * k / last
             lab.text = f"{d / 1000:.1f} km"
-            lab.x, lab.y = cx + cw * k / (len(self.km_labs) - 1), cy - 2
+            # (ronda 46) o primeiro encosta à esquerda e o último à direita: não saem do gráfico
+            lab.anchor_x = "left" if k == 0 else "right" if k == last else "center"
+            lab.x = x + 4 if k == 0 else (x + w - 4) if k == last else cx + cw * k / last
+            lab.y = cy - 2
         bands = list(bands or [])[:self.BANDS]
         top = cy + ch + 4
         for k, (rect, strip, lab) in enumerate(zip(self.bands, self.strips, self.band_labels)):

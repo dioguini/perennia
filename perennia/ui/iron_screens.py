@@ -1,7 +1,9 @@
 """Iron Challenges (ronda 45): uma rota .gpx enorme feita por etapas, quando quiseres.
 
-- **IronListScreen** — os teus Iron Challenges desse desporto (ciclismo ou corrida), com o
-  progresso de cada um; «+ Novo» em cima.
+- **iron_items** — os teus Iron Challenges desse desporto (ciclismo ou corrida), com o
+  progresso de cada um; «+ Novo» em cima. Ronda 46: vivem no separador **Eventos** do menu.
+- **Estado** (ronda 46): em configuração edita-se (Editar, etapas); **Pronto** é o estado final
+  — só então se fazem as etapas, e a rota de cada etapa fica fixa na preparação da sessão.
 - **IronEditor** — nome, rota (.gpx: das tuas Rotas ou um novo) e as etapas: N iguais, de X
   em X km, ou nos km que escreveres. Mostra logo como ficam (quantas, a mais curta, a mais
   longa).
@@ -31,7 +33,9 @@ def _km(app, m: float) -> str:
     return f"{v:.1f} {u}" if v < 100 else f"{v:.0f} {u}"
 
 
-def progress_text(app, p: dict) -> str:
+def progress_text(app, p: dict, ch: dict | None = None) -> str:
+    if ch is not None and not iron.is_ready(ch):
+        return tr("em configuração", "being set up")
     if not p["stages"]:
         return tr("etapas por traçar", "stages not set yet")
     if p["complete"]:
@@ -39,45 +43,50 @@ def progress_text(app, p: dict) -> str:
     return tr("{d}/{n} etapas", "{d}/{n} stages", d=p["done"], n=p["stages"])
 
 
-def start_stage(app, sport: str, route_id: str) -> None:
-    """A preparação da sessão (a janela de sempre) já com a rota da etapa."""
+def start_stage(app, sport: str, route_id: str, title: str | None = None) -> None:
+    """A preparação da sessão (a janela de sempre) já com a rota da etapa — que fica fixa
+    (ronda 46: não se escolhe outro .gpx)."""
     from perennia.ui.session_setup import SessionSetup
-    app.push(SessionSetup(app, sport, kind="free", route_id=route_id))
+    app.push(SessionSetup(app, sport, kind="free", route_id=route_id, title=title,
+                          locked_route=True))
+
+
+def iron_items(app, sport: str) -> list[Item]:
+    """(Ronda 46) A lista dos Iron Challenges de um desporto (no separador Eventos)."""
+    a = app
+    items = [Item(tr("+ Novo Iron Challenge", "+ New Iron Challenge"), top=True,
+                  action=lambda: a.push(IronEditor(a, sport)), data="new_iron")]
+    rows = iron.challenges(a.db, sport)
+    for ch in rows:
+        p = iron.progress(a.db, ch["id"])
+        items.append(Item(ch["name"], value=progress_text(a, p, ch),
+                          detail=tr("{d} de {t} feitos", "{d} of {t} done",
+                                    d=_km(a, p["km_done"] * 1000),
+                                    t=_km(a, p["km_total"] * 1000)),
+                          action=lambda c=ch["id"]: a.push(IronDetailScreen(a, c)),
+                          data=ch["id"]))
+    if not rows:
+        items.append(Item(tr("Ainda não tens Iron Challenges", "No Iron Challenges yet"),
+                          detail=tr("«+ Novo»: um .gpx (ex.: a N2) partido em etapas",
+                                    "«+ New»: a .gpx cut into stages"), enabled=False))
+    return items
 
 
 # ================================================================== a lista
 
 
 class IronListScreen(Screen):
-    """Os Iron Challenges de um desporto."""
+    """Os Iron Challenges de um desporto (sozinhos; no menu estão no separador Eventos)."""
 
     def __init__(self, app, sport: str = "cycling"):
         super().__init__(app)
         self.sport = sport if sport in stg.ROUTE_SPORTS else "cycling"
 
     def enter(self) -> None:
-        a = self.app
-        items = [Item(tr("+ Novo", "+ New"), top=True,
-                      action=lambda: a.push(IronEditor(a, self.sport)))]
-        rows = iron.challenges(a.db, self.sport)
-        for ch in rows:
-            p = iron.progress(a.db, ch["id"])
-            items.append(Item(ch["name"], value=progress_text(a, p),
-                              detail=tr("{d} de {t} feitos", "{d} of {t} done",
-                                        d=_km(a, p["km_done"] * 1000),
-                                        t=_km(a, p["km_total"] * 1000)),
-                              action=lambda c=ch["id"]: a.push(IronDetailScreen(a, c)),
-                              data=ch["id"]))
-        if not rows:
-            items.append(Item(tr("Ainda não tens Iron Challenges", "No Iron Challenges yet"),
-                              detail=tr("«+ Novo»: carrega um .gpx (a N2, de Chaves a Faro, por "
-                                        "exemplo) e traça as etapas",
-                                        "«+ New»: load a .gpx (a coast-to-coast road, say) "
-                                        "and set the stages"), enabled=False))
         self.chrome.set(f"Iron Challenges · {sp.name(self.sport)}",
                         tr("Uma rota enorme, por etapas, quando quiseres",
                            "One huge route, in stages, whenever you like"), self.footer())
-        self.list.set_items(items, keep_index=True)
+        self.list.set_items(iron_items(self.app, self.sport), keep_index=True)
 
 
 # ================================================================ o detalhe
@@ -97,9 +106,18 @@ class IronDetailScreen(Screen):
         if ch is None:                         # apagado entretanto
             a.pop()
             return
-        items = [Item(tr("Editar", "Edit"), top=True,
-                      action=lambda: a.push(IronEditor(a, ch["sport"], ch))),
-                 Item(tr("Apagar", "Delete"), top=True, action=self._delete)]
+        ready = iron.is_ready(ch)
+        if ready:                               # Pronto: faz-se, já não se edita
+            items = [Item(tr("Apagar", "Delete"), top=True, action=self._delete)]
+            if iron.can_reopen(a.db, self.cid):
+                items.insert(0, Item(tr("Voltar a configurar", "Back to set-up"), top=True,
+                                     action=self._reopen, data="reopen"))
+        else:
+            items = [Item(tr("Editar", "Edit"), top=True,
+                          action=lambda: a.push(IronEditor(a, ch["sport"], ch)), data="edit"),
+                     Item(tr("Pronto", "Ready"), top=True, primary=True, action=self._ready,
+                          data="ready"),
+                     Item(tr("Apagar", "Delete"), top=True, action=self._delete)]
         nxt = None
         for st in iron.stages(a.db, self.cid):
             res = iron.stage_result(a.db, ch, st)
@@ -115,9 +133,12 @@ class IronDetailScreen(Screen):
                               + f"{_km(a, st['start_m'])} → {_km(a, st['end_m'])}",
                               value=f"✓ {hms(res['seconds'])}" if res else "—",
                               detail=" · ".join(bits),
-                              action=lambda r=st["route_id"]: start_stage(a, ch["sport"], r),
+                              action=(lambda r=st["route_id"], k=st["no"]: start_stage(
+                                  a, ch["sport"], r, f"{ch['name']} · "
+                                  + tr("Etapa {k}", "Stage {k}", k=k))) if ready
+                              else self._not_ready,
                               data=("stage", st["no"])))
-        if len(items) == 2:
+        if not iron.stages(a.db, self.cid):
             items.append(Item(tr("Sem etapas", "No stages"),
                               detail=tr("«Editar» traça as etapas", "«Edit» sets the stages"),
                               enabled=False))
@@ -127,11 +148,41 @@ class IronDetailScreen(Screen):
                                                   t=_km(a, p["km_total"] * 1000))
         if p["done"] and not p["complete"]:
             sub += "  ·  " + hms(p["seconds"])
+        if not ready:
+            sub = tr("Em configuração: edita as etapas e carrega em «Pronto» para começar",
+                     "Being set up: edit the stages and press «Ready» to start")
         self.chrome.set(f"{ch['name']} · {sp.name(ch['sport'])}", sub, self.footer())
         self.list.set_items(items, keep_index=not self._first)
         if self._first and nxt is not None:          # a próxima etapa por fazer
             self.list.select_data(("stage", nxt))
         self._first = False
+
+    def _not_ready(self) -> None:
+        self.app.message(tr("Ainda em configuração: carrega em «Pronto» para começar as etapas.",
+                            "Still being set up: press «Ready» to start the stages."))
+
+    def _ready(self) -> None:
+        a = self.app
+        why = iron.can_ready(a.db, self.cid)
+        if why:
+            a.message(why)
+            return
+
+        def go() -> None:
+            iron.set_ready(a.db, self.cid)
+            a.message(tr("Pronto: já podes fazer as etapas", "Ready: you can do the stages now"))
+            self.enter()
+        a.confirm(tr("Marcar como Pronto?", "Mark as Ready?"),
+                  tr("Pronto é o estado final: as etapas ficam fixas e começas a fazê-las. "
+                     "Enquanto nenhuma etapa tiver sessões ainda podes voltar a configurar.",
+                     "Ready is the final state: the stages are fixed and you start doing them. "
+                     "While no stage has sessions you can still go back to set-up."),
+                  go, yes=tr("Pronto", "Ready"))
+
+    def _reopen(self) -> None:
+        if iron.reopen(self.app.db, self.cid):
+            self.app.message(tr("De volta à configuração", "Back to set-up"))
+        self.enter()
 
     def _delete(self) -> None:
         a = self.app

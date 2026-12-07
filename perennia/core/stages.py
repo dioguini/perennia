@@ -1,9 +1,9 @@
 """Etapas de uma rota e resultados de sessões (ronda 45) — a base dos **Iron Challenges** e dos
 **Perennia Games**.
 
-- `cut_route` parte uma rota (.gpx importado) em etapas: cada etapa é uma rota própria (fica
-  nas Rotas, com o nome «Desafio · Etapa N»), que se faz numa sessão normal de ciclismo ou de
-  corrida.
+- `cut_route` parte uma rota (.gpx importado) em etapas: cada etapa é uma rota própria («Desafio
+  · Etapa N», do tipo «stage»: não aparece no separador GPX nem nas listas de escolha), que se
+  faz numa sessão normal de ciclismo ou de corrida, a partir do evento.
 - `sessions_for` lê as sessões concluídas de um treino, de uma rota ou de um plano de
   Conditioning — é daí que vêm os resultados (nada a registar à parte: o que fizeste está nas
   sessões, e o desafio só olha para elas).
@@ -17,6 +17,25 @@ MIN_STAGE_KM = 1.0       # nenhuma etapa com menos do que isto (opção)
 MAX_STAGES = 60          # no máximo, etapas por desafio (opção)
 
 ROUTE_SPORTS = ("cycling", "running")      # os desportos que se fazem numa rota (.gpx)
+
+# (ronda 46) o estado de um evento (Iron Challenge ou Perennia Games): em configuração pode
+# mudar-se tudo; «Pronto» é o estado final — só então se fazem as sessões
+CONFIG, READY = "config", "ready"
+
+
+def mark_stage_routes(db, ids) -> None:
+    """As rotas das etapas que já existiam (ronda 45) passam a ser do tipo «stage»."""
+    ids = [i for i in ids if i]
+    if ids:
+        db.conn.executemany("UPDATE routes SET kind = 'stage' WHERE id = ? AND kind != 'stage'",
+                            [(i,) for i in ids])
+
+
+def add_status(db, table: str) -> None:
+    """A coluna `status` (config/ready) numa tabela de eventos que já existia."""
+    cols = {r["name"] for r in db.conn.execute(f"PRAGMA table_info({table})")}
+    if cols and "status" not in cols:
+        db.conn.execute(f"ALTER TABLE {table} ADD COLUMN status TEXT NOT NULL DEFAULT 'config'")
 
 
 # --------------------------------------------------------------------- cortes
@@ -83,7 +102,10 @@ def stage_route(db, route_id: str, start_m: float, end_m: float, name: str) -> s
     pts = slice_points(db.route_points(route_id), start_m, end_m)
     if len(pts) < 2:
         return None
-    return db.insert_route(name, pts, climbs_mod.detect(pts))
+    rid = db.insert_route(name, pts, climbs_mod.detect(pts))
+    db.set_route_kind(rid, "stage")       # (ronda 46) fora do separador GPX e das escolhas
+    db.conn.commit()
+    return rid
 
 
 def cut_route(db, route_id: str, cuts: list[float], prefix: str) -> list[dict]:

@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1713 testes
+python -m unittest discover -s tests -t .       # 1733 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -64,6 +64,13 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 46** — Separador **Eventos** em todos os desportos (Perennia Games e, no ciclismo e na
+  corrida, Iron Challenges), fora do Challenge; cada evento nasce **em configuração** e fica
+  **Pronto** quando é para fazer (estado final: já não se edita). Nas etapas dos eventos a **rota
+  fica fixa**. Separador **GPX** no ciclismo e na corrida: carregar, desativar, mudar o nome,
+  **objetivos** (até à data X e/ou em X tempo), associar a um evento em configuração, criar
+  segmentos, **converter para modo manual** (passadeira/rolo) e, ao lado da lista, o perfil, o
+  **mapa**, quantas vezes foi completado e a última.
 - **Ronda 45** — **Remo: ERG Adaptativo** (para remos só com níveis, como o Domyos 500B): remas a
   X watts e a Perennia sobe ou desce o nível até lá chegares, com **tolerância** (± %), média de
   10 s, espera depois de cada mudança e memória do nível de cada alvo — sessão livre ou tipo de
@@ -689,7 +696,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1713 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1733 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

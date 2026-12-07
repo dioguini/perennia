@@ -466,9 +466,13 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
                  route_id: str | None = None, workout_id: str | None = None,
                  ftp_protocol: str | None = None, chase_level: str | None = None,
                  game_key: str | None = None, game_spec: dict | None = None,
-                 protocol: str | None = None, title: str | None = None):
+                 protocol: str | None = None, title: str | None = None,
+                 locked_route: bool = False):
         super().__init__(app)
         self.AUTOLAP_SPORT = sport
+        # (ronda 46) a etapa de um evento (Iron Challenge, Perennia Games): a rota é a da
+        # etapa e não se escolhe outra
+        self.locked_route = bool(locked_route and route_id)
         self.sport = sport
         self.kind = kind
         # um treino ou um teste: a volta fecha-se em cada bloco (sem auto lap)
@@ -511,6 +515,7 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
             if getattr(self.game_cls, "route_key", None):   # (ronda 43) o Crit Indoor
                 from perennia.core import track_games as tg_
                 self.route_id = tg_.ensure_route(app.db, self.game_cls.route_key)
+                self.locked_route = True            # (ronda 46) o circuito é o do jogo
         # Strava
         self.job = None
         self.strava_note = ""
@@ -635,8 +640,15 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
         else:
             detail += tr(" · opcional: no treino a estrada é paisagem",
                          " · optional: in a workout the road is scenery")
-        rows = [Item(tr("Rota (.gpx)", "Route (.gpx)"), value=value, detail=detail, data="route",
-                     action=self._pick_route)]
+        if self.locked_route:                 # (ronda 46) a rota da etapa / do jogo: fixa
+            rows = [Item(tr("Rota (.gpx)", "Route (.gpx)"), value=value, data="route_locked",
+                         detail=tr("fixa: é a rota desta etapa", "fixed: this stage's route")
+                         if self.game_cls is None else tr("fixa: é o circuito do jogo",
+                                                          "fixed: the game's circuit"),
+                         enabled=False)]
+        else:
+            rows = [Item(tr("Rota (.gpx)", "Route (.gpx)"), value=value, detail=detail,
+                         data="route", action=self._pick_route)]
         if self.route_id is not None:
             from perennia.core import segments as seg_mod
             mine = seg_mod.load(self.app.db, self.route_id, sources=("perennia",))
@@ -853,6 +865,8 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
 
     def adjust(self, field: str, step: int) -> bool:
         if field == "route":
+            if self.locked_route:
+                return True
             rs = self.routes()
             if not rs:
                 return True
@@ -903,6 +917,8 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
 
     def _pick_route(self) -> None:
         """A lista das rotas numa janela — escolhe-se ali, sem andar às setas."""
+        if self.locked_route:
+            return
         self.app.push(RoutePickerPopup(self.app, self._route_chosen,
                                        optional=not self.needs_route, current=self.route_id))
 

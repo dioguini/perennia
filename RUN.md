@@ -2639,6 +2639,79 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 46: separador Eventos (com «Pronto»), rota fixa nas etapas, separador GPX
+
+**Separador «Eventos» (todos os desportos).** Os **Perennia Games** e os **Iron Challenges**
+saíram do Challenge: agora estão no separador **Eventos** do menu de cada desporto (entre
+Histórico e Perfil), e é lá que se gerem. Por baixo há dois separadores: **Perennia Games** e
+**Iron Challenges** (este só no ciclismo e na corrida). **Tab** passa de um para o outro e, no
+último, segue para o separador seguinte do menu (Shift+Tab volta).
+
+**Cada evento tem um estado.** Nasce **em configuração**: juntas e tiras desafios, traças as
+etapas, mudas o nome — mas ainda não se faz (Enter numa etapa só avisa; «▶ Começar» está
+desligado). Quando está pronto a ser feito, carregas em **Pronto** (pergunta antes). **Pronto é o
+estado final**: já não se junta, tira nem retraça nada, e as etapas/desafios fazem-se quantas
+vezes quiseres. Enquanto nenhuma etapa/desafio tiver sessões ainda aparece **Voltar a
+configurar**; depois da primeira sessão, fica Pronto para sempre (só **Apagar**). Para ficar
+Pronto, um Iron Challenge precisa das etapas traçadas e um evento dos Perennia Games de pelo
+menos um desafio, todos com treino.
+
+**A rota fica fixa.** Ao começar uma etapa de um Iron Challenge ou um desafio .gpx dos Perennia
+Games, a preparação da sessão mostra a rota como **fixa** («fixa: é a rota desta etapa»): não se
+escolhe outro .gpx. Revi as outras entradas: o Crit Indoor (o circuito do jogo) também fica fixo;
+os treinos dos desafios já vinham fixos (a preparação não deixa trocar o treino).
+
+**Separador «GPX» (ciclismo e corrida).** A gestão dos teus .gpx:
+- **+ Carregar .gpx** (em cima, à direita) — os .gpx de `data/in/gpx`.
+- A lista mostra todos os .gpx, também os **desativados**; ao lado do escolhido: o **perfil
+  altimétrico**, o **traçado no mapa** (início a verde, fim a vermelho), **quantas vezes foi
+  completado** e a **última vez**, o melhor tempo de cada desporto, o **objetivo** e os
+  **eventos** onde está.
+- **+ Segmento** cria um segmento no .gpx escolhido.
+- **Enter** num .gpx abre as ações: **▶ Começar** (sessão livre), **Mudar o nome**, **Objetivo**
+  (completar **até à data X** — o calendário — e/ou **em X tempo** — lista pendente; um por
+  desporto; mostra «em curso», «✓ cumprido» ou «✗ falhado»), **Associar a um evento** (um Iron
+  Challenge ou um evento dos Perennia Games **ainda em configuração**, ou um **Novo Iron Challenge
+  com este .gpx**), **Criar um segmento**, **Converter para modo manual**, **Abrir a rota**
+  (subidas, segmentos, sessões), **Desativar/Ativar** e **Apagar**.
+- **Converter para modo manual** abre o construtor de um treino **manual** com o conversor já
+  neste .gpx: na corrida a inclinação vai até à **inclinação máxima da passadeira**, no ciclismo
+  usa os **níveis do rolo** (os dois nas Definições → Desportos). Guardas o treino como outro
+  qualquer.
+- Um .gpx **desativado** deixa de aparecer para escolher (sessões, eventos, conversor), mas
+  continua no separador GPX (marcado). As **etapas dos eventos** (rotas cortadas de um .gpx) já não
+  aparecem nas listas de .gpx nem no menu Rotas — vivem só no evento.
+- «Completado» = uma sessão que foi até ao fim do .gpx (ou ≥ 95 % da distância, a opção
+  `stage_done_pct`). Vem das sessões: nada se regista à parte.
+
+**Opções novas** (Definições → Avançado → «Separador GPX»): `gpx_map_points` (pontos do traçado
+no mapa, 300), `gpx_list_pct` (largura da lista, 48 %), `gpx_goal_step_min` (os tempos do
+objetivo de 5 em 5 min) e `gpx_goal_max_h` (até 48 h).
+
+**Mais rápido:** as contas por rota (completado, eventos, tempos) e o mapa leem só o que precisam:
+o traçado escolhe os pontos na base (sem ler os milhares de pontos de um .gpx enorme), há índices
+novos nas sessões de corrida/natação (por rota e por treino) e as preparações das tabelas dos
+eventos, da corrida/natação e dos objetivos correm uma vez por base aberta (antes, sempre que se
+abria uma lista).
+
+**Correções:** a última distância por baixo do perfil já não sai do gráfico; nos separadores do
+menu que abrem um ecrã (Eventos, GPX), Tab/Shift+Tab mudam para o separador vizinho.
+
+*Rebuild:* módulos novos — `perennia/core/route_goals.py`, `perennia/ui/events_screens.py` e
+`perennia/ui/gpx_screens.py` — mas **nenhum pacote novo**. A correr do projeto (`Perennia.bat`,
+`./perennia.sh`, `python main.py`) basta o `git pull`; com o executável, refá-lo com `build.sh` /
+`build_windows.bat` e voltar a correr `criar_atalho_windows.bat`.
+
+**Base de dados:** nada a fazer à mão — tudo se junta sozinho ao abrir:
+- `routes` ganha `active` (1 = aparece para escolher) e `kind` (`gpx` ou `stage`); as rotas das
+  etapas dos eventos que já existiam são marcadas `stage` sozinhas.
+- `iron_challenges` e `pg_events` ganham `status` (`config`/`ready`). **Os eventos que já tinhas
+  ficam em configuração**: abre-os e carrega em «Pronto» para os voltares a fazer.
+- Tabela nova `route_goals` (os objetivos de cada .gpx). Índices novos `ix_endurance_route` e
+  `ix_endurance_workout` em `endurance_sessions`.
+- Os backups levam tudo: `route_goals` vai com as «Rotas»; o estado dos eventos com os
+  «Desafios». Repor um backup antigo volta a marcar as etapas como etapas.
+
 ### Ronda 45: ERG Adaptativo no remo, Iron Challenges, Perennia Games
 
 **Remo: ERG Adaptativo (para o Domyos 500B e outros remos só com níveis).** O remo não sabe
@@ -4147,14 +4220,14 @@ Copia-o para uma pen ou para a nuvem.
 | Atalhos de teclado | as teclas que mudaste (volta, pausa, terminar, começar sem contagem e saltar bloco são as mesmas em todos os desportos). Um backup antigo, com um atalho por desporto, **volta já unificado** |
 | Ecrã da sessão | disposição do ecrã e métricas de sessão disponíveis em cada desporto |
 | Aparelhos | dispositivos emparelhados e calibrações |
-| Rotas | os .gpx: pontos, perfil, subidas |
+| Rotas | os .gpx: pontos, perfil, subidas, ativos/desativados e os **objetivos** de cada .gpx (separador GPX) |
 | Segmentos | os da Perennia e os do Strava |
 | Treinos | as listas de treinos de todos os desportos (com definição, objetivos, planos de voltas e as cópias das sessões) |
 | Ginásio e exercícios | exercícios, treinos de força e as suas estruturas, **os planos de X semanas que importaste e os planos em curso** (as sessões no calendário vão com o Calendário) |
 | Inventário de artigos | bicicletas, sapatilhas, peças, com data e preço de compra |
 | Histórico de sessões | todas as sessões, com amostras, voltas, tempos em subidas e segmentos, jogos, importadas (Garmin, TrainingPeaks, com a TSS) — e os `.fit` |
 | Análises e feedback | o feedback e a análise de cada sessão, picos e curvas de potência |
-| Desafios | desafios e tentativas, os **Iron Challenges** (as etapas) e os eventos dos **Perennia Games** (os desafios) |
+| Desafios | desafios e tentativas, os **Iron Challenges** (as etapas) e os eventos dos **Perennia Games** (os desafios), com o estado (em configuração / Pronto) |
 | Testes de aptidão | testes, resultados, testes de FTP |
 | Saúde | valores diários (HRV4Training incluído), métricas, análises clínicas com os comentários do médico, **as medições da pressão arterial** e **os separadores que criaste, com as notas** |
 | Calendário | treinos planeados, notas do dia e **os eventos do Treinador** (com as respostas) |
@@ -5351,7 +5424,18 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43, 44 e 45)
+### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43, 44, 45 e 46)
+
+Ronda 46: revisto o código novo (os separadores Eventos e GPX, o estado «Pronto», os objetivos
+dos .gpx). Tudo se grava com consultas com parâmetros; o nome de um .gpx é limpo e limitado a 80
+caracteres; as datas dos objetivos só aceitam AAAA-MM-DD (outra coisa é recusada); as colunas
+novas entram com `ALTER TABLE` de nomes fixos no código. O estado «Pronto» é verificado no núcleo
+(não só nos ecrãs): um evento Pronto não aceita desafios nem etapas novas, mesmo chamado de outro
+sítio. Apagar e trocar o .gpx de um Iron Challenge pedem confirmação. Nenhuma leitura de
+ficheiros nova além do seletor de .gpx de sempre (analisador XML seguro), nada de rede,
+palavras-passe ou comandos externos novos; `.claude/`, `data/` e `.env*` continuam no
+`.gitignore`. Onde podem estar falhas (sem mudança nesta ronda): a base `data/perennia.db` não é
+cifrada e os backups `.zip` com credenciais também não — ver «O que deves saber», abaixo.
 
 Ronda 45: revisto o código novo (o ERG Adaptativo, os Iron Challenges, os Perennia Games). O ERG
 Adaptativo só manda ao remo o comando de resistência que já existia (nível 1…máximo da máquina,
@@ -5469,7 +5553,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1713 testes a passar).
+**Verificado com testes automáticos nesta versão** (1733 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,

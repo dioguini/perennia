@@ -132,33 +132,6 @@ def challenge_detail(sport: str) -> str:
                       "Surprise workout, EMOM, Tabata and pyramids")}.get(sport, "")
 
 
-def event_items(app, sport: str) -> list[Item]:
-    """(Ronda 45) No fim do Challenge de cada desporto: os **Perennia Games** (o grande evento)
-    e, no ciclismo e na corrida, os **Iron Challenges** (uma rota .gpx enorme, por etapas)."""
-    from perennia.core import iron
-    from perennia.core import pgames as pg
-    from perennia.core import stages as stg
-    a = app
-    items = [Item(tr("Eventos", "Events"), header=True)]
-    n = len(pg.events(a.db, sport))
-    from perennia.ui.pgames_screens import PGamesListScreen
-    items.append(Item("Perennia Games", value=(tr("{n} eventos", "{n} events", n=n) if n > 1 else
-                             tr("1 evento", "1 event")) if n else "",
-                      detail=tr("O grande evento: vários desafios, repetíveis",
-                                "The big event: several repeatable challenges"),
-                      action=lambda: a.push(PGamesListScreen(a, sport)), data="pgames"))
-    if sport in stg.ROUTE_SPORTS:
-        from perennia.ui.iron_screens import IronListScreen
-        n = len(iron.challenges(a.db, sport))
-        items.append(Item("Iron Challenges",
-                          value=(tr("{n} desafios", "{n} challenges", n=n) if n > 1 else
-                                 tr("1 desafio", "1 challenge")) if n else "",
-                          detail=tr("Um .gpx enorme (ex.: a N2), por etapas",
-                                    "One huge .gpx, in stages"),
-                          action=lambda: a.push(IronListScreen(a, sport)), data="iron"))
-    return items
-
-
 def challenge_menu(app, sport: str):
     if sport == "cycling":
         from perennia.ui.sport_screens import ChallengeMenu
@@ -240,7 +213,6 @@ class EnduranceChallengeMenu(Screen):
             items.append(Item(tr(pt, en_), value=result_text(best[0], measure) if best else "—",
                               detail=tr(dpt, den),
                               action=lambda w=wid: self._start(w), data=(key_, wid)))
-        items += event_items(a, self.sport)
         self.chrome.set(f"{t('menu.challenge')} · {sp.name(self.sport)}",
                         tr("Contra o relógio e contra ti mesmo",
                            "Against the clock and against yourself"), self.footer())
@@ -276,7 +248,6 @@ class GymChallengeMenu(Screen):
                               detail=tr(dpt, den),
                               action=lambda p=plan, k=key_: gs.start_laps(
                                   a, "conditioning", [dict(x) for x in p], challenge=k)))
-        items += event_items(a, "gym")
         self.chrome.set(f"{t('menu.challenge')} · {sp.name('gym')}",
                         tr("Para quando te apetece ser surpreendido",
                            "For when you want to be surprised"), self.footer())
