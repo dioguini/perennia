@@ -174,16 +174,17 @@ COMPONENTS: tuple[Component, ...] = (
               tables=("devices", "trainer_calibrations")),
     Component("rotas", "Rotas", "Routes",
               "os .gpx: pontos, perfil e subidas, ativos ou desativados, e os objetivos de "
-              "cada .gpx (separador GPX); também as rotas geradas (o velódromo, o Crit Indoor "
+              "cada .gpx (menu Rotas); também as rotas geradas (o velódromo, o Crit Indoor "
               "e as etapas dos eventos)",
               "the .gpx: points, profile and climbs, enabled or disabled, and each .gpx's goals "
-              "(GPX tab); also the generated routes (the velodrome, the Indoor Crit and the "
+              "(Routes menu); also the generated routes (the velodrome, the Indoor Crit and the "
               "event stages)",
               tables=("routes", "route_points", "climbs", "route_goals")),
     Component("segmentos", "Segmentos", "Segments",
               "os da Perennia, os do Strava e a biblioteca de segmentos do Strava (com os teus "
-              "esforços importados)",
-              "Perennia's, Strava's and the Strava segment library (with your imported efforts)",
+              "esforços importados), nos separadores do menu Rotas",
+              "Perennia's, Strava's and the Strava segment library (with your imported efforts), "
+              "in the Routes menu tabs",
               tables=("perennia_segments", "strava_segments", "strava_library",
                       "strava_library_efforts")),
     Component("treinos", "Treinos", "Workouts",

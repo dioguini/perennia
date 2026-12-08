@@ -170,7 +170,7 @@ class Screen:
         """Chamado ao mudar de separador (antes de `enter`)."""
 
     def hub_step(self, step: int) -> bool:
-        """(Ronda 46) Num ecrã que é um separador do menu do desporto (Eventos, GPX): passa
+        """(Ronda 46) Num ecrã que é um separador do menu do desporto (Eventos): passa
         ao separador vizinho do menu (Tab / Shift+Tab quando o ecrã não tem os seus)."""
         hub = self.hub
         if hub is None:
@@ -629,21 +629,15 @@ class SportHub(Screen):
     # O construtor de treinos já não é um separador: abre-se com «+ Novo treino»
     # na Lista de treinos (e com «Editar» na ficha de cada treino).
     # «Perfil»: como te posicionas neste desporto (tipo de ciclista, perfil de força…).
-    # (ronda 46) «Eventos» (Perennia Games e Iron Challenges) em todos os desportos e «GPX» (a
-    # gestão dos .gpx) no ciclismo e na corrida; os dois abrem um ecrã com os seus separadores
-    SCREEN_TABS = ("stats", "history", "events", "gpx")
-
-    @property
-    def TAB_KEYS(self) -> tuple[str, ...]:
-        keys = ["train", "library", "history", "events"]
-        if self.SPORT in ("cycling", "running"):
-            keys.append("gpx")
-        return tuple(keys + ["profile", "stats"])
+    # (ronda 46) «Eventos» (Perennia Games e Iron Challenges) em todos os desportos: abre um
+    # ecrã com os seus separadores. Os .gpx geres-se no menu Rotas do ecrã inicial.
+    SCREEN_TABS = ("stats", "history", "events")
+    TAB_KEYS = ("train", "library", "history", "events", "profile", "stats")
 
     def tab_labels(self) -> list[str]:
         names = {"train": tr("Treinar", "Train"), "library": tr("Lista de treinos", "Workouts"),
                  "history": tr("Histórico", "History"), "events": tr("Eventos", "Events"),
-                 "gpx": "GPX", "profile": tr("Perfil", "Profile"),
+                 "profile": tr("Perfil", "Profile"),
                  "stats": tr("Estatísticas", "Statistics")}
         return [names[k] for k in self.TAB_KEYS]
 
@@ -707,8 +701,8 @@ class SportHub(Screen):
                      action=lambda: self.app.push(_hubs().stats_screen(self.app, self.SPORT)))]
 
     def tab_is_screen(self, i: int) -> bool:
-        """Os separadores Estatísticas e Histórico (ronda 39), Eventos e GPX (ronda 46) abrem
-        um ecrã."""
+        """Os separadores Estatísticas e Histórico (ronda 39) e Eventos (ronda 46) abrem um
+        ecrã."""
         return self.TAB_KEYS[i % len(self.TAB_KEYS)] in self.SCREEN_TABS
 
     def _set_tab(self, i: int) -> None:
@@ -718,8 +712,6 @@ class SportHub(Screen):
                 self.open_history()
             elif k == "events":
                 self.open_events()
-            elif k == "gpx":
-                self.open_gpx()
             else:
                 self.open_stats()
             return
@@ -736,10 +728,6 @@ class SportHub(Screen):
     def open_events(self) -> None:
         from perennia.ui.events_screens import EventsScreen
         self.app.push(self._with_hub(lambda: EventsScreen(self.app, self.SPORT)))
-
-    def open_gpx(self) -> None:
-        from perennia.ui.gpx_screens import GpxScreen
-        self.app.push(self._with_hub(lambda: GpxScreen(self.app, self.SPORT)))
 
     def open_history(self, view: str | None = None) -> None:
         """O Histórico do desporto: Calendário (por omissão) ou Lista."""
@@ -1059,7 +1047,7 @@ class HomeScreen(Screen):
              ("home.running", "runner", ""), ("home.swimming", "swimmer", ""),
              ("home.gym", "kettlebell", ""), ("home.health", "heart", ""),
              ("home.coach", "target", ""),
-             ("home.routes", "road", ""), ("home.segments", "flag", ""),
+             ("home.routes", "road", ""),
              ("home.stats", "stats", ""),
              ("home.inventory", "box", ""), ("home.exercises", "checklist", ""),
              ("home.longevity", "recover", ""))
@@ -1105,8 +1093,7 @@ class HomeScreen(Screen):
                 lambda: a.push(hub.SportHub(a, "gym")),
                 lambda: a.push(_extra_health().HealthMenu(a)),
                 lambda: a.push(_coach_ui().CoachMenu(a)),
-                lambda: a.push(_routes().RoutesScreen(a)),
-                lambda: a.push(_segments_ui().SegmentsScreen(a)),
+                lambda: a.push(_routes().RoutesScreen(a)),     # (ronda 46) rotas e segmentos
                 lambda: a.push(hub.stats_screen(a, None)),
                 lambda: a.push(hub.InventoryScreen(a)),
                 lambda: a.push(hub.ExerciseInventory(a)),
@@ -1455,22 +1442,32 @@ class GpxPicker(Screen):
 
     def _import(self, path: Path) -> None:
         a = self.app
-        try:
-            name, points = gpx.import_gpx(path)
-            found = climbs_mod.detect(points, climbs_mod.Thresholds(
-                min_length_m=float(a.db.get("climb_min_length_m", 500.0)),
-                min_avg_grade=float(a.db.get("climb_min_avg_grade", 3.0)),
-                min_gain_m=float(a.db.get("climb_min_gain_m", 60.0))))
-            route_id = a.db.insert_route(name, points, found, path.name)
-            a.message(f"«{name}» importada — {points[-1].dist_m / 1000.0:.1f} km, "
-                      f"{len(found)} subidas")
-            a.pop()
-            if self.on_pick is not None:
-                self.on_pick(route_id)
-            else:
-                a.push(RouteDetail(a, route_id))
-        except Exception as e:
-            a.message(f"{t('common.error')}: {e}")
+        route_id = import_gpx_file(a, path)
+        if route_id is None:
+            return
+        a.pop()
+        if self.on_pick is not None:
+            self.on_pick(route_id)
+        else:
+            a.push(RouteDetail(a, route_id))
+
+
+def import_gpx_file(app: "App", path: Path) -> str | None:
+    """Lê um .gpx (do seletor ou arrastado para a janela) e junta-o às rotas (menu Rotas).
+    Devolve o id da rota nova, ou None (com o aviso do erro)."""
+    try:
+        name, points = gpx.import_gpx(path)
+        found = climbs_mod.detect(points, climbs_mod.Thresholds(
+            min_length_m=float(app.db.get("climb_min_length_m", 500.0)),
+            min_avg_grade=float(app.db.get("climb_min_avg_grade", 3.0)),
+            min_gain_m=float(app.db.get("climb_min_gain_m", 60.0))))
+        route_id = app.db.insert_route(name, points, found, path.name)
+        app.message(f"«{name}» importada — {points[-1].dist_m / 1000.0:.1f} km, "
+                    f"{len(found)} subidas")
+        return route_id
+    except Exception as e:
+        app.message(f"{t('common.error')}: {e}")
+        return None
 
 
 def RouteDetail(app: "App", route_id: str):        # noqa: N802 — compatibilidade
@@ -5278,18 +5275,39 @@ class App:
 
     def _on_file_drop(self, x: int, y: int, paths) -> None:
         """Arrastar um ficheiro para a janela: um backup (.zip) abre a reposição;
-        uma atividade (.fit ou .tcx) abre o upload manual."""
+        uma atividade (.fit ou .tcx) abre o upload manual; (ronda 46) uma rota (.gpx) entra no
+        menu Rotas — e, na preparação de uma sessão, fica a rota da sessão."""
         try:
+            if self.drop_gpx(list(paths or [])):
+                return
             from perennia.ui import upload_screens
             if upload_screens.open_dropped(self, list(paths or [])):
                 return
             if not _backups().open_dropped(self, list(paths or [])):
-                self.message(tr("Arrasta um backup (.zip) para o repor, ou uma atividade "
-                                "(.fit, .tcx) para a carregar",
-                                "Drag a backup (.zip) to restore it, or an activity "
-                                "(.fit, .tcx) to upload it"))
+                self.message(tr("Arrasta um backup (.zip) para o repor, uma atividade "
+                                "(.fit, .tcx) para a carregar ou uma rota (.gpx)",
+                                "Drag a backup (.zip) to restore it, an activity "
+                                "(.fit, .tcx) to upload it or a route (.gpx)"))
         except Exception as e:
             self.message(f"{t('common.error')}: {e}")
+
+    def drop_gpx(self, paths: list) -> bool:
+        """Os .gpx arrastados para a janela: juntam-se às rotas; o ecrã de cima (o menu Rotas,
+        a preparação da sessão) recebe o último em `on_gpx_imported`."""
+        gpxs = [Path(str(p)) for p in paths if str(p).lower().endswith(".gpx")]
+        if not gpxs:
+            return False
+        if getattr(self.current, "IN_SESSION", False):
+            self.message(tr("Termina a sessão antes de carregar uma rota",
+                            "Finish the session before loading a route"))
+            return True
+        last = None
+        for p in gpxs:
+            last = import_gpx_file(self, p) or last
+        hook = getattr(self.current, "on_gpx_imported", None)
+        if last is not None and callable(hook):
+            hook(last)
+        return True
 
     def after_restore(self) -> None:
         """Depois de repor um backup: as definições repostas aplicam-se já
@@ -6463,11 +6481,6 @@ def _connect():
 def _routes():
     from perennia.ui import route_screens
     return route_screens
-
-
-def _segments_ui():
-    from perennia.ui import segment_screens
-    return segment_screens
 
 
 def _backups():

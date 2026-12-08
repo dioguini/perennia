@@ -260,8 +260,12 @@ class TestLibraryAndImport(GuiCase):
         picker = self.screen()
         picker._import(GPX)
         self.assertEqual(len(self.app.db.routes()), before + 1)
+        # (ronda 46) volta ao menu Rotas com a rota nova escolhida
         from perennia.ui import route_screens
-        self.assertIsInstance(self.screen(), route_screens.RouteOverview)
+        scr = self.screen()
+        self.assertIsInstance(scr, route_screens.RoutesScreen)
+        self.assertNotEqual(scr.list.selected.data, self.route_id)
+        self.assertIsNotNone(self.app.db.route(scr.list.selected.data))
 
     def test_import_of_a_broken_file_shows_an_error(self):
         self.open_routes()
@@ -274,6 +278,7 @@ class TestLibraryAndImport(GuiCase):
     def test_route_detail_lists_the_climb_and_its_board(self):
         self.open_routes()
         self.pick("Serra de Teste")
+        self.pick("Abrir a rota")                    # (ronda 46) Enter abre as ações da rota
         from perennia.ui import route_screens
         self.assertIsInstance(self.screen(), route_screens.RouteOverview)
         labels = self.labels()
@@ -282,13 +287,11 @@ class TestLibraryAndImport(GuiCase):
     def test_favourite_and_delete_keys(self):
         self.open_routes()
         view = self.screen().list
-        view.index = 1                      # a rota
-        view._sync()
+        view.select_data(self.route_id)     # a rota
         self.press(key.F)
         self.assertEqual(self.app.db.route(self.route_id)["favorite"], 1)
         view = self.screen().list
-        view.index = 1
-        view._sync()
+        view.select_data(self.route_id)
         self.press(key.DELETE)
         self.press(key.ENTER)                          # confirma na janela
         self.assertEqual(len(self.app.db.routes()), 0)
@@ -1512,6 +1515,7 @@ class TestBoardsEverywhere(GuiCase):
         self.assertEqual(scr.head.text, "Serra de Teste")          # o perfil à direita
         self.assertTrue(any(b.opacity for b in scr.chart.bars))
         self.pick("Serra de Teste")
+        self.pick("Abrir a rota")                    # (ronda 46) Enter abre as ações da rota
         self.app._on_draw()
         self.assertIn("Serra de Teste", self.screen().chrome.title.text)
         self.assertTrue(any(b.opacity for b in self.screen().chart.bars))
@@ -1545,18 +1549,18 @@ class TestHomeScreen(GuiCase):
         titles = [tile.title_text for tile in home.tiles]
         self.assertEqual(titles[:7], ["Ciclismo", "Remo", "Corrida", "Natação", "Ginásio",
                                       "Saúde", "Treinador"])
-        self.assertEqual(titles[7:], ["Rotas", "Segmentos", "Estatísticas gerais",
+        # (ronda 46) Rotas e Segmentos num só cartão
+        self.assertEqual(titles[7:], ["Rotas", "Estatísticas gerais",
                                       "Inventário de artigos", "Exercícios", "Longevidade"])
         self.assertTrue(all(tile.icon is not None for tile in home.tiles))
         # os desportos em cima, o resto em baixo — todos do mesmo tamanho
         self.assertGreater(home.tiles[0].bg.y, home.tiles[7].bg.y)
         self.assertEqual(home.tiles[0].bg.y, home.tiles[6].bg.y)      # o Treinador em cima
-        # a segunda fila (seis cartões) fica ao centro, por baixo dos sete de cima
+        # a segunda fila (cinco cartões) fica ao centro, por baixo dos sete de cima
         self.assertGreater(home.tiles[7].bg.x, home.tiles[0].bg.x)
-        self.assertLess(home.tiles[7].bg.x, home.tiles[1].bg.x)
-        self.assertLess(home.tiles[12].bg.x + home.tiles[12].bg.width,
+        self.assertLess(home.tiles[11].bg.x + home.tiles[11].bg.width,
                         home.tiles[6].bg.x + home.tiles[6].bg.width)
-        self.assertEqual(len(home.tiles), 13)
+        self.assertEqual(len(home.tiles), 12)
         sizes = {(round(tl.bg.width), round(tl.bg.height)) for tl in home.tiles}
         self.assertEqual(len(sizes), 1, sizes)
         for tl in home.tiles:                        # o título não fica por baixo do ícone
@@ -1599,7 +1603,7 @@ class TestHomeScreen(GuiCase):
         self.pick("Corrida")
         hub = self.screen()
         self.assertEqual(hub.tab_labels(), ["Treinar", "Lista de treinos", "Histórico",
-                                            "Eventos", "GPX", "Perfil", "Estatísticas"])
+                                            "Eventos", "Perfil", "Estatísticas"])
         b = hub.back_button.bg
         self.app._on_mouse_press(int(b.x + 5), int(b.y + 5), 1, 0)
         self.assertIsInstance(self.screen(), app_mod.HomeScreen)
@@ -1609,7 +1613,7 @@ class TestHomeScreen(GuiCase):
         home = self.screen()
         self.press(key.DOWN)                        # para a fila de baixo
         self.assertTrue(home.tiles[7].selected)
-        self.press(key.RIGHT, key.RIGHT, key.ENTER)
+        self.press(key.RIGHT, key.ENTER)
         self.assertIsInstance(self.screen(), app_mod.StatsScreen)    # as gerais
         self.assertEqual(type(self.screen()).__name__, "GeneralStatsScreen")
         self.press(key.ESCAPE)

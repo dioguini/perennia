@@ -185,7 +185,7 @@ class StravaClient:
             if e.status in (401, 403):
                 raise StravaError(
                     f"{e} — a tua app do Strava pode não ter acesso à pesquisa por rota; "
-                    "importa os segmentos por ID ou pelos favoritos (menu Segmentos)",
+                    "importa os segmentos por ID ou pelos favoritos (menu Rotas → Biblioteca)",
                     e.status) from e
             raise
         return list((body or {}).get("segments") or [])

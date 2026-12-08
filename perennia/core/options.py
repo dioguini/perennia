@@ -68,7 +68,7 @@ GROUPS: dict[str, tuple[str, str]] = {
     "track": ("Pista e Crits", "Track and Crits"),
     "rowadapt": ("Remo · ERG Adaptativo", "Rowing · Adaptive ERG"),
     "events": ("Iron Challenges e Perennia Games", "Iron Challenges and Perennia Games"),
-    "gpx": ("Separador GPX (ciclismo e corrida)", "GPX tab (cycling and running)"),
+    "gpx": ("Menu Rotas (.gpx)", "Routes menu (.gpx)"),
 }
 
 

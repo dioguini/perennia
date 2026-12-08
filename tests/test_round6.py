@@ -436,9 +436,10 @@ class TestRoutesMenu(tg.GuiCase):
         scr = self.screen()
         self.assertIsInstance(scr, route_screens.RoutesScreen)
         row = next(i for i in scr.list.items if i.label == "Serra de Teste")
-        self.assertIn("ainda não feita", row.detail)
+        self.assertIn("nunca completado", row.detail)        # (ronda 46)
         self.assertIn("+ Carregar .gpx", [i.label for i in scr.list.items])
         self.pick("Serra de Teste")
+        self.pick("Abrir a rota")                    # (ronda 46) Enter abre as ações da rota
         ov = self.screen()
         self.assertIsInstance(ov, route_screens.RouteOverview)
         labels = [i.label for i in ov.list.items]
@@ -468,8 +469,8 @@ class TestRoutesMenu(tg.GuiCase):
         segs = seg_mod.load(self.app.db, self.route_id, ("perennia",))
         self.assertEqual([s.name for s in segs], ["Muro"])
         self.assertAlmostEqual(segs[0].start_m, 100, delta=1)
-        # na visão geral (menu Segmentos), com o tempo e a rota
-        self.app.push(segment_screens.SegmentsScreen(self.app))
+        # na visão geral (menu Rotas → Segmentos), com o tempo e a rota
+        self.app.push(route_screens.RoutesScreen(self.app, tab="all"))
         scr = self.screen()
         labels = [i.label for i in scr.list.items]
         self.assertIn("Serra de Teste", labels)                 # o título da rota

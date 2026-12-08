@@ -394,10 +394,10 @@ arrancar sozinha.
 
 ### O ecrã inicial
 
-Treze cartões, **todos do mesmo tamanho** e com ícones discretos: na primeira fila os cinco desportos
+Doze cartões, **todos do mesmo tamanho** e com ícones discretos: na primeira fila os cinco desportos
 (**Ciclismo**, **Remo**, **Corrida**, **Natação** e **Ginásio**), a
-**Saúde** e o **Treinador**; na segunda, **Rotas**, **Segmentos**, **Estatísticas
-gerais**, **Inventário de artigos**, **Exercícios** e **Longevidade**. O Calendário deixou
+**Saúde** e o **Treinador**; na segunda, **Rotas** (os .gpx e os segmentos, desde a ronda 47),
+**Estatísticas gerais**, **Inventário de artigos**, **Exercícios** e **Longevidade**. O Calendário deixou
 de ser um cartão: **está no próprio ecrã inicial** (ver abaixo), e os
 **Backups e Sincronização** estão na barra do topo. Um título que não caiba numa linha parte-se em
 duas (a letra nunca fica abaixo de 12 px). O título fica sempre por baixo do ícone, com a
@@ -2639,6 +2639,46 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 47: um só menu Rotas (os .gpx e os segmentos), .gpx do computador na sessão
+
+**Rotas e Segmentos juntaram-se num só cartão: Rotas.** O ecrã inicial passa a ter doze cartões.
+O menu Rotas tem os separadores **Rotas (.gpx)**, **Segmentos**, **Perennia**, **Strava** e
+**Biblioteca** (Tab/Shift+Tab mudam). Tudo o que era do separador GPX do ciclismo e da corrida
+(ronda 46) mudou-se para aqui e **deixou de estar ligado a um desporto**:
+- **Enter numa rota** abre as ações, agora com **▶ Começar no ciclismo** e **▶ Começar na
+  corrida** (desligados se a rota estiver desativada), **Mudar o nome**, **Objetivo** (escolhes o
+  desporto na janela: há um objetivo por desporto), **Associar a um evento** (os eventos em
+  configuração dos dois desportos, com o desporto entre parênteses, e «Novo Iron Challenge de
+  ciclismo/corrida com esta rota»), **Criar um segmento**, **Converter para modo manual**
+  (pergunta ciclismo ou corrida), **Abrir a rota**, **Desativar/Ativar** e **Apagar**.
+- Ao lado da lista: o perfil, o traçado no mapa, quantas vezes foi completada e a última, o
+  melhor tempo de cada desporto, os objetivos, os eventos e a distância/subida/inclinação máxima.
+- Os menus do ciclismo e da corrida ficam só com Treinar, Lista de treinos, Histórico, Eventos,
+  Perfil e Estatísticas.
+
+**Ao preparar uma sessão com rota** (ciclismo ou corrida) há duas linhas: **Rota (.gpx)** — uma
+das rotas que já estão na Perennia — e **Carregar .gpx do computador** — o .gpx que puseste em
+`data/in/gpx` (ou arrasta o ficheiro para a janela). A Perennia **junta logo essa rota à lista do
+menu Rotas** e escolhe-a para a sessão. Nas etapas dos eventos (rota fixa) a segunda linha não
+aparece e um .gpx arrastado não troca a rota.
+
+**Arrastar um .gpx para a janela** funciona em qualquer ecrã (exceto durante uma sessão): a rota
+entra na lista; se estiveres no menu Rotas, ele salta para o separador das rotas com a nova
+escolhida; se estiveres a preparar uma sessão, fica a rota da sessão.
+
+**Opções:** o grupo «Separador GPX» chama-se agora **«Menu Rotas (.gpx)»** (as mesmas opções:
+`gpx_map_points`, `gpx_list_pct`, `gpx_goal_step_min`, `gpx_goal_max_h`).
+
+**Correções:** havia duas definições da ficha de um segmento da biblioteca no código e valia a
+mais antiga — atualizar um segmento da biblioteca a partir do Strava volta a correr em segundo
+plano (como na ronda 35), sem prender a janela. A ajuda dizia que se podia arrastar um .gpx para a
+janela mas a Perennia só tratava os ficheiros de treino: agora trata os .gpx. Textos cortados nas
+ações da rota e na janela da sessão encurtados.
+
+*Base de dados:* nada muda (as mesmas tabelas da ronda 46). *Rebuild:* sem pacotes nem módulos
+novos (`perennia/ui/gpx_screens.py` passa a ter o menu Rotas; `route_screens.RoutesScreen` continua
+a funcionar como nome antigo).
+
 ### Ronda 46: separador Eventos (com «Pronto»), rota fixa nas etapas, separador GPX
 
 **Separador «Eventos» (todos os desportos).** Os **Perennia Games** e os **Iron Challenges**
@@ -2684,7 +2724,7 @@ os treinos dos desafios já vinham fixos (a preparação não deixa trocar o tre
 - «Completado» = uma sessão que foi até ao fim do .gpx (ou ≥ 95 % da distância, a opção
   `stage_done_pct`). Vem das sessões: nada se regista à parte.
 
-**Opções novas** (Definições → Avançado → «Separador GPX»): `gpx_map_points` (pontos do traçado
+**Opções novas** (Definições → Avançado → «Separador GPX», que na ronda 47 passou a «Menu Rotas (.gpx)»): `gpx_map_points` (pontos do traçado
 no mapa, 300), `gpx_list_pct` (largura da lista, 48 %), `gpx_goal_step_min` (os tempos do
 objetivo de 5 em 5 min) e `gpx_goal_max_h` (até 48 h).
 
@@ -4220,8 +4260,8 @@ Copia-o para uma pen ou para a nuvem.
 | Atalhos de teclado | as teclas que mudaste (volta, pausa, terminar, começar sem contagem e saltar bloco são as mesmas em todos os desportos). Um backup antigo, com um atalho por desporto, **volta já unificado** |
 | Ecrã da sessão | disposição do ecrã e métricas de sessão disponíveis em cada desporto |
 | Aparelhos | dispositivos emparelhados e calibrações |
-| Rotas | os .gpx: pontos, perfil, subidas, ativos/desativados e os **objetivos** de cada .gpx (separador GPX) |
-| Segmentos | os da Perennia e os do Strava |
+| Rotas | os .gpx: pontos, perfil, subidas, ativos/desativados e os **objetivos** de cada .gpx (menu Rotas) |
+| Segmentos | os da Perennia e os do Strava (e a biblioteca), nos separadores do menu Rotas |
 | Treinos | as listas de treinos de todos os desportos (com definição, objetivos, planos de voltas e as cópias das sessões) |
 | Ginásio e exercícios | exercícios, treinos de força e as suas estruturas, **os planos de X semanas que importaste e os planos em curso** (as sessões no calendário vão com o Calendário) |
 | Inventário de artigos | bicicletas, sapatilhas, peças, com data e preço de compra |
@@ -4363,28 +4403,35 @@ python main.py --plano-exportar stronglifts_5x5          # em data/out/planos
 
 ### Rotas (menu do ecrã inicial)
 
-O **único sítio onde se carregam ficheiros .gpx**. O ciclismo e a corrida já
-não carregam rotas: na janela da sessão escolhes uma das rotas que já
-estão aqui (não há distinção de modalidade — a mesma rota serve as duas).
+**Tudo o que é rota está aqui** (desde a ronda 47): os .gpx e os segmentos, em separadores —
+**Rotas (.gpx)**, **Segmentos**, **Perennia**, **Strava** e **Biblioteca**. Não há distinção de
+modalidade: a mesma rota serve o ciclismo e a corrida. Um .gpx entra na lista de três maneiras:
+**+ Carregar .gpx** (aqui, de `data/in/gpx`), **Carregar .gpx do computador** na janela da sessão,
+ou arrastando o ficheiro para a janela da Perennia.
 
-- **A lista** — cada rota com a distância, a subida e **quantas vezes já a
-  fizeste** («feita 3× (2× ciclismo · 1× corrida)»); à direita, o **perfil
-  de altimetria** da rota escolhida (cores pela inclinação: azul a descer,
-  verde plano, amarelo 2–5 %, laranja 5–8 %, vermelho acima) com os
-  segmentos por cima. **+ Carregar .gpx** em cima, à direita. F favorita,
-  Del apaga (com confirmação; as sessões ficam no histórico).
-- **A rota** (Enter) — o perfil em cima; por baixo a distância, a subida e
+- **A lista** — todas as rotas (também as desativadas, marcadas) com a subida, quantas vezes foi
+  **completada** e o estado dos **objetivos**; à direita, o **perfil de altimetria** da rota
+  escolhida (cores pela inclinação), o **traçado no mapa** (início a verde, fim a vermelho), as
+  vezes completada e a última, o melhor tempo de cada desporto, os objetivos e os **eventos** onde
+  está. **+ Carregar .gpx** e **+ Segmento** em baixo, à direita. F favorita, Del apaga (com
+  confirmação; as sessões ficam no histórico).
+- **Enter numa rota** abre as **ações**: **▶ Começar no ciclismo**, **▶ Começar na corrida**,
+  **Mudar o nome**, **Objetivo** (um por desporto: até à data X e/ou em X tempo), **Associar a um
+  evento** (Iron Challenges e Perennia Games, de ciclismo ou de corrida, ainda em configuração, ou
+  um novo Iron Challenge com esta rota), **Criar um segmento**, **Converter para modo manual**
+  (escolhes ciclismo ou corrida), **Abrir a rota**, **Desativar/Ativar** e **Apagar**.
+- **A rota** (Ações → Abrir a rota) — o perfil em cima; por baixo a distância, a subida e
   a descida, as altitudes, as vezes feita, o melhor tempo, as subidas
   detetadas (com a classificação), os **segmentos** (Perennia e Strava, com
   o melhor tempo), as últimas sessões feitas nela (Enter abre a análise) e
   os botões **Começar no ciclismo** · **Começar na corrida**.
 
-### Segmentos (menu do ecrã inicial)
+### Segmentos (menu Rotas, separadores Segmentos · Perennia · Strava · Biblioteca)
 
 Continuas a ter os segmentos do Strava, e passas a poder **definir os teus**:
 
 1. Carrega a rota no menu **Rotas**.
-2. Em **Segmentos → + Novo segmento** (ou na ficha da rota): escolhe a rota
+2. Em **Rotas → Segmentos → + Novo segmento** (ou na ficha da rota): escolhe a rota
    (←/→), o nome, o **km de início** e o **km de fim** — ou, em «Fim por»,
    a **distância a percorrer**. A janela mostra o perfil com o segmento
    marcado, a inclinação média e a subida.
@@ -5424,7 +5471,13 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43, 44, 45 e 46)
+### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43, 44, 45, 46 e 47)
+
+Ronda 47: o arrastar de ficheiros para a janela só aceita `.gpx` (e os ficheiros de treino de
+sempre), lê-os com o mesmo leitor XML limitado da importação (sem entidades externas) e recusa-os
+durante uma sessão; o nome da rota continua limpo e limitado a 80 caracteres. Não há rede, nem
+comandos externos, nem palavras-passe no código novo. Do ficheiro arrastado guarda-se só o nome
+(como na importação), nunca a pasta onde estava. As preparações de sessão com rota fixa ignoram um .gpx arrastado.
 
 Ronda 46: revisto o código novo (os separadores Eventos e GPX, o estado «Pronto», os objetivos
 dos .gpx). Tudo se grava com consultas com parâmetros; o nome de um .gpx é limpo e limitado a 80
@@ -5553,7 +5606,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1733 testes a passar).
+**Verificado com testes automáticos nesta versão** (1736 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,
