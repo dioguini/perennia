@@ -1,9 +1,7 @@
-"""O menu **Rotas** do ecrã inicial: o centro das rotas (.gpx) da Perennia.
+"""As peças das rotas (.gpx): o perfil, as faixas dos segmentos e a ficha de uma rota.
 
-* **Rotas** — todas as rotas, com a distância, a subida, as subidas e
-  quantas vezes já foram feitas (no ciclismo e na corrida); à direita, o
-  perfil de altimetria da rota escolhida. «+ Carregar .gpx» em cima, à
-  direita, é o único sítio da aplicação onde se carregam ficheiros .gpx.
+* **Rotas** — o menu do ecrã inicial está em `gpx_screens.RoutesScreen` (ronda 46: as rotas
+  e os segmentos num só sítio).
 * **A rota** — o perfil em cima (cores pela inclinação, com os segmentos
   por cima) e por baixo os números, as subidas, os segmentos (Perennia e
   Strava), as sessões feitas nela e «Começar» no ciclismo ou na corrida.
@@ -20,8 +18,8 @@ from perennia.core import routes as routes_mod
 from perennia.core.i18n import t, tr
 from perennia.core.units import hms, km
 from perennia.gfx.compat import label as make_label
-from perennia.ui.app import GpxPicker, LeaderboardScreen, Screen
-from perennia.ui.widgets import ACCENT, DIM, PANEL, TEXT, Item, fit_text
+from perennia.ui.app import LeaderboardScreen, Screen
+from perennia.ui.widgets import DIM, PANEL, TEXT, Item, fit_text
 
 # cores pela inclinação (a descer · plano · 2–5 % · 5–8 % · mais)
 GRADES = ((-0.5, (96, 140, 190)), (2.0, (88, 170, 110)), (5.0, (214, 190, 80)),
@@ -164,119 +162,17 @@ def route_line(row, units: str, done: dict | None = None, climbs: int | None = N
 
 
 # ================================================================ a lista
+#
+# (Ronda 46) A lista das rotas é agora o primeiro separador do menu **Rotas** (com os
+# segmentos nos outros): `perennia.ui.gpx_screens.RoutesScreen`. O nome continua a
+# funcionar aqui (`route_screens.RoutesScreen`).
 
 
-class RoutesScreen(Screen):
-    """Todas as rotas; à direita, o perfil da rota escolhida."""
-
-    KEY_SCOPE = "routes"
-
-    def __init__(self, app):
-        super().__init__(app)
-        self.batch = pyglet.graphics.Batch()
-        self.chart = ProfileChart(self.batch)
-        self.info = [make_label("", font_size=12, color=TEXT, anchor_y="top", batch=self.batch)
-                     for _ in range(4)]
-        self.head = make_label("", font_size=15, bold=True, color=ACCENT, anchor_y="top",
-                               batch=self.batch)
-        self._shown: object = ()
-
-    def _list_width(self, w: int) -> int:
-        return int((w - 96) * 0.48)
-
-    def enter(self) -> None:
-        a = self.app
-        rows = a.db.routes()
-        items = [Item(tr("+ Carregar .gpx", "+ Load .gpx"), top=True,
-                      detail=tr("os .gpx que estão em data/in/gpx",
-                                "the .gpx files in data/in/gpx"),
-                      action=lambda: a.push(GpxPicker(a, on_pick=self._imported)))]
-        for row in rows:
-            done = routes_mod.times_done(a.db, row["id"])
-            dv, du = km(row["distance_m"], a.units)
-            items.append(Item(("★ " if row["favorite"] else "") + row["name"],
-                              value=f"{dv:.1f} {du}",
-                              detail=f"↑ {row['ascent_m']:.0f} m · "
-                                     + routes_mod.times_text(done),
-                              action=lambda r=row: a.push(RouteOverview(a, r["id"])),
-                              data=row["id"]))
-        if not rows:
-            items.append(Item(tr("Ainda não tens rotas", "No routes yet"),
-                              detail=tr("carrega um .gpx (em cima, à direita)",
-                                        "load a .gpx (top right)"), enabled=False))
-        self.chrome.set(tr("Rotas", "Routes"),
-                        (tr("1 rota", "1 route") if len(rows) == 1 else
-                         tr("{n} rotas", "{n} routes", n=len(rows)))
-                        + tr(" · para o ciclismo e a corrida", " · for cycling and running"),
-                        tr("Enter abrir · F favorita · Del apagar · Esc voltar",
-                           "Enter open · F favourite · Del delete · Esc back"))
-        self.list.set_items(items, keep_index=True)
-        self._shown = ()
-
-    def _imported(self, route_id: str) -> None:
-        self.app.push(RouteOverview(self.app, route_id))
-
-    def _side(self) -> None:
-        item = self.list.selected
-        rid = item.data if item is not None and isinstance(item.data, str) else None
-        key_ = (rid, id(self.list.items))
-        if key_ == self._shown:
-            return
-        self._shown = key_
-        w, h = self.app.window.width, self.app.window.height
-        x = 48 + self._list_width(w) + 30
-        cw = w - 48 - x
-        top = self.content_top(h)
-        row = self.app.db.route(rid) if rid else None
-        self.head.x, self.head.y = x, top + 4
-        self.head.text = fit_text(row["name"], cw, 15, bold=True) if row else ""
-        ch = max(160.0, min(320.0, (top - 120) * 0.55))
-        prof = routes_mod.profile(self.app.db, rid) if rid else []
-        self.chart.set(prof, x, top - 30 - ch, cw, ch,
-                       route_bands(self.app.db, rid) if rid else [],
-                       empty=tr("Escolhe uma rota para ver o perfil",
-                                "Pick a route to see its profile"))
-        lines = []
-        if row is not None:
-            done = routes_mod.times_done(self.app.db, rid)
-            lines = [route_line(row, self.app.units, None,
-                                len(self.app.db.climbs(rid))),
-                     tr("Descida {d} m · altitude {a}–{b} m · inclinação máx. {g:.1f} %",
-                        "Descent {d} m · altitude {a}–{b} m · max grade {g:.1f} %",
-                        d=f"{row['descent_m']:.0f}", a=f"{row['min_ele_m'] or 0:.0f}",
-                        b=f"{row['max_ele_m'] or 0:.0f}", g=row["max_grade_pct"] or 0),
-                     routes_mod.times_text(done).capitalize()]
-            from perennia.core import segments as seg_mod
-            segs = seg_mod.load(self.app.db, rid)
-            if segs:
-                n_p = sum(1 for s in segs if s.source == "perennia")
-                lines.append(tr("Segmentos: {p} Perennia · {s} Strava",
-                                "Segments: {p} Perennia · {s} Strava", p=n_p,
-                                s=len(segs) - n_p))
-        for k, lab in enumerate(self.info):
-            lab.text = fit_text(lines[k], cw, 12) if k < len(lines) else ""
-            lab.x, lab.y = x, top - 44 - ch - k * 22
-
-    def draw(self) -> None:
-        super().draw()
-        self._side()
-        self.batch.draw()
-
-    def on_resize(self, w: int, h: int) -> None:
-        super().on_resize(w, h)
-        self._shown = ()
-
-    def on_key(self, symbol: int, modifiers: int) -> bool:
-        item = self.list.selected
-        rid = item.data if item is not None and isinstance(item.data, str) else None
-        if symbol == key.F and rid:
-            self.app.db.toggle_favorite(rid)
-            self.enter()
-            return True
-        if symbol == key.DELETE and rid:
-            delete_route(self.app, rid, item.label.lstrip("★ "), then=self.enter)
-            return True
-        return super().on_key(symbol, modifiers)
+def __getattr__(name: str):
+    if name == "RoutesScreen":
+        from perennia.ui.gpx_screens import RoutesScreen
+        return RoutesScreen
+    raise AttributeError(name)
 
 
 def delete_route(app, rid: str, name: str, then=None) -> None:

@@ -1,16 +1,26 @@
-"""O separador **GPX** do ciclismo e da corrida (ronda 46): a gestão dos .gpx.
+"""O menu **Rotas** do ecrã inicial (ronda 46): os .gpx e os segmentos, num só sítio.
+
+Separadores: **Rotas (.gpx)** · **Segmentos** (todos) · **Perennia** · **Strava** ·
+**Biblioteca** (do Strava). Os quatro dos segmentos são os do antigo menu Segmentos
+(`segment_screens.SegmentsScreen`, de que este ecrã é filho).
+
+No separador **Rotas (.gpx)**:
 
 * A lista: os .gpx (também os desativados, marcados), com «+ Carregar .gpx» e «+ Segmento»
   (no .gpx escolhido) em cima, à direita.
 * Ao lado, o .gpx escolhido: o perfil de altimetria, o traçado no mapa, quantas vezes foi
-  completado e a última, os melhores tempos, o objetivo e os eventos onde está.
-* Enter abre as ações (`GpxActions`): começar, mudar o nome, o objetivo (completar até à
-  data X e/ou em X tempo), associar a um evento em configuração (Iron Challenge ou Perennia
-  Games), criar um segmento, converter para um treino manual (pela inclinação máxima da
-  passadeira ou pelos níveis do rolo), abrir a rota, desativar/ativar e apagar.
+  completado e a última, os melhores tempos (ciclismo e corrida), os objetivos e os eventos
+  onde está.
+* Enter abre as ações (`GpxActions`): começar no ciclismo ou na corrida, mudar o nome, o
+  objetivo (completar até à data X e/ou em X tempo, por desporto), associar a um evento em
+  configuração (Iron Challenge ou Perennia Games), criar um segmento, converter para um
+  treino manual (pela inclinação máxima da passadeira ou pelos níveis do rolo), abrir a rota,
+  desativar/ativar e apagar.
 
 Um .gpx desativado não aparece para escolher (sessões, eventos, conversor); continua aqui.
 As etapas dos eventos (rotas cortadas de um .gpx) não são .gpx teus: não aparecem.
+Um .gpx carregado em qualquer sítio (aqui, na preparação da sessão, ou arrastado para a
+janela) fica logo nesta lista.
 """
 from __future__ import annotations
 
@@ -30,9 +40,10 @@ from perennia.core.i18n import tr
 from perennia.core.units import hms, km
 from perennia.gfx.compat import label as make_label
 from perennia.ui.app import PopupMixin, Screen
-from perennia.ui.route_screens import ProfileChart, delete_route, route_bands
+from perennia.ui.route_screens import delete_route, route_bands
+from perennia.ui.segment_screens import SegmentsScreen
 from perennia.ui.sport_screens import EditPopup
-from perennia.ui.widgets import ACCENT, DIM, PANEL, TEXT, Dropdown, Item, _line, fit_text
+from perennia.ui.widgets import DIM, PANEL, TEXT, Dropdown, Item, _line, fit_text
 
 MAP_C = (120, 180, 240)
 START_C = (88, 190, 110)
@@ -62,54 +73,100 @@ def status_text(st: str) -> str:
             "open": tr("em curso", "open")}.get(st, st)
 
 
-def events_of(db, rid: str, sport: str) -> list[str]:
-    """Os eventos (Iron Challenge, Perennia Games) que usam este .gpx."""
+def events_of(db, rid: str, sport: str | None = None) -> list[str]:
+    """Os eventos (Iron Challenge, Perennia Games) que usam este .gpx (num desporto ou nos
+    dois que andam em rotas)."""
     out = []
-    for ch in iron.challenges(db, sport):
-        if ch.get("route_id") == rid:
-            out.append(f"Iron · {ch['name']}")
-    for ev in pg.events(db, sport):
-        if any(c["kind"] == pg.ROUTE and c.get("ref_id") == rid
-               for c in pg.challenges(db, ev["id"])):
-            out.append(f"Perennia Games · {ev['name']}")
+    for s in ((sport,) if sport else rg.SPORTS):
+        for ch in iron.challenges(db, s):
+            if ch.get("route_id") == rid:
+                out.append(f"Iron · {ch['name']}")
+        for ev in pg.events(db, s):
+            if any(c["kind"] == pg.ROUTE and c.get("ref_id") == rid
+                   for c in pg.challenges(db, ev["id"])):
+                out.append(f"Perennia Games · {ev['name']}")
     return out
 
 
-# ================================================================== a lista
+def new_segment(app, rid: str) -> None:
+    from perennia.ui.segment_screens import SegmentEditor
+    app.push(SegmentEditor(app, None, route_id=rid))
 
 
-class GpxScreen(Screen):
-    """Os .gpx do desporto; ao lado, o perfil, o mapa e as contas do .gpx escolhido."""
+def start_free(app, sport: str, rid: str) -> None:
+    from perennia.ui.session_setup import SessionSetup
+    app.push(SessionSetup(app, sport, kind="free", route_id=rid))
 
-    HUB_TAB = "gpx"
-    KEY_SCOPE = "routes"
 
-    def __init__(self, app, sport: str = "cycling"):
-        self.sport = sport if sport in rg.SPORTS else "cycling"
+def manual_limit(app, sport: str) -> str:
+    from perennia.core import workout_meta as wm
+    lim = wm.device_limits(app.db)
+    if sport == "running":
+        return tr("passadeira até {g:g} % de inclinação", "treadmill up to {g:g} % incline",
+                  g=lim["treadmill_max_incline"])
+    return tr("rolo com {n} níveis", "trainer with {n} levels", n=lim["trainer_levels"])
+
+
+def convert_to_manual(app, sport: str, rid: str) -> None:
+    """Um treino manual feito do .gpx: o construtor (manual) com o conversor já neste .gpx —
+    a inclinação da passadeira (até à máxima das Definições) ou os níveis do rolo."""
+    from perennia.ui.builder_screens import BlockBuilder
+    from perennia.ui.gpx_convert_screens import GpxConverter
+    b = BlockBuilder(app, sport, None, control="manual")
+    app.push(b)
+    conv = GpxConverter(app, b)
+    conv.set_route(rid)
+    app.push(conv)
+
+
+# ================================================================== o menu Rotas
+
+
+class RoutesScreen(SegmentsScreen):
+    """O menu Rotas: os .gpx (o primeiro separador) e os segmentos (os outros)."""
+
+    TAB_KEYS = ("routes", "all", "perennia", "strava", "library")
+
+    def __init__(self, app, tab: str = "routes"):
         super().__init__(app)
-        self.batch = pyglet.graphics.Batch()
-        self.chart = ProfileChart(self.batch)
-        self.head = make_label("", font_size=15, bold=True, color=ACCENT, anchor_y="top",
-                               batch=self.batch)
         self.info = [make_label("", font_size=12, color=TEXT, anchor_y="top", batch=self.batch)
                      for _ in range(INFO_LINES)]
         self.map_bg = pyglet.shapes.Rectangle(0, 0, 1, 1, color=PANEL, batch=self.batch)
         self.map_note = make_label("", font_size=11, color=DIM, anchor_x="center",
                                    anchor_y="center", batch=self.batch)
         self.map_lines: list = []
-        self._shown: object = ()
         self._last_rid: str | None = None
-        self.list.detail_below = True             # nomes compridos: o detalhe por baixo
+        if tab in self.TAB_KEYS and tab != "routes":
+            self.tab = self.TAB_KEYS.index(tab)
+            if self.tabs is not None:
+                self.tabs.select(self.tab)
+
+    def tab_labels(self) -> list[str]:
+        return [tr("Rotas (.gpx)", "Routes (.gpx)"), tr("Segmentos", "Segments"), "Perennia",
+                "Strava", tr("Biblioteca", "Library")]
+
+    @property
+    def view(self) -> str:
+        return self.TAB_KEYS[self.tab % len(self.TAB_KEYS)]
+
+    def screen_title(self) -> str:
+        return tr("Rotas", "Routes")
 
     def _list_width(self, w: int) -> int:
         pct = float(opt_mod.get(self.app.db, "gpx_list_pct")) / 100.0
         return int((w - 96) * pct)
+
+    def on_tab(self) -> None:
+        super().on_tab()
+        self._clear_map()
 
     # ---------------------------------------------------------------- linhas
 
     def selected_rid(self, remembered: bool = False) -> str | None:
         """O .gpx da linha escolhida. `remembered`: num botão de cima («+ Segmento»), o último
         .gpx que esteve escolhido (o teclado passa pelos botões ao subir na lista)."""
+        if self.view != "routes":
+            return None
         item = self.list.selected
         d = item.data if item is not None else None
         if isinstance(d, str) and d not in ("load", "segment"):
@@ -120,55 +177,65 @@ class GpxScreen(Screen):
         return None
 
     def enter(self) -> None:
+        self.list.detail_below = True if self.view == "routes" else None
+        if self.view != "routes":
+            super().enter()
+            return
         a = self.app
         rows = a.db.routes(everything=True)
         items = [Item(tr("+ Carregar .gpx", "+ Load .gpx"), top=True, data="load",
-                      action=self._load),
+                      detail=tr("os .gpx que estão em data/in/gpx (ou arrasta um .gpx para a "
+                                "janela)", "the .gpx files in data/in/gpx (or drag a .gpx onto "
+                                "the window)"), action=self._load),
                  Item(tr("+ Segmento", "+ Segment"), top=True, data="segment",
                       action=self._segment)]
         for row in rows:
             s = rg.summary(a.db, row["id"])
-            g = rg.goal(a.db, row["id"], self.sport)
             bits = [f"↑ {row['ascent_m']:.0f} m",
                     tr("completado {n}×", "completed {n}×", n=s["count"]) if s["count"]
                     else tr("nunca completado", "never completed")]
-            if g:
-                bits.append(tr("objetivo: {s}", "goal: {s}",
-                               s=status_text(rg.status(a.db, g))))
+            for g in rg.goals(a.db, row["id"]):
+                bits.append(tr("objetivo ({s}): {st}", "goal ({s}): {st}",
+                               s=sp.name(g["sport"]).lower(),
+                               st=status_text(rg.status(a.db, g))))
             if not row["active"]:
                 bits.insert(0, tr("desativado", "disabled"))
             items.append(Item(("★ " if row["favorite"] else "") + row["name"],
                               value=km_text(a, row["distance_m"]), detail=" · ".join(bits),
-                              action=lambda r=row["id"]: a.push(GpxActions(a, self.sport, r)),
+                              action=lambda r=row["id"]: a.push(GpxActions(a, r)),
                               data=row["id"]))
         if not rows:
-            items.append(Item(tr("Ainda não tens .gpx", "No .gpx yet"),
+            items.append(Item(tr("Ainda não tens rotas", "No routes yet"),
                               detail=tr("«+ Carregar .gpx» (em cima, à direita)",
                                         "«+ Load .gpx» (top right)"), enabled=False))
         n = len(rows)
         off = sum(1 for r in rows if not r["active"])
-        sub = (tr("1 .gpx", "1 .gpx") if n == 1 else tr("{n} .gpx", "{n} .gpx", n=n))
+        sub = (tr("1 rota", "1 route") if n == 1 else tr("{n} rotas", "{n} routes", n=n))
         if off:
-            sub += tr(" · {k} desativados", " · {k} disabled", k=off) if off > 1 else \
-                tr(" · 1 desativado", " · 1 disabled")
-        sub += tr(" · Enter: ações (objetivo, evento, modo manual…)",
-                  " · Enter: actions (goal, event, manual mode…)")
-        title = self.titles(f"GPX · {sp.name(self.sport)}", sub)[0]
-        self.chrome.set(title, sub, self.footer())
+            sub += tr(" · {k} desativadas", " · {k} disabled", k=off) if off > 1 else \
+                tr(" · 1 desativada", " · 1 disabled")
+        sub += tr(" · para o ciclismo e a corrida · Enter: ações",
+                  " · for cycling and running · Enter: actions")
+        self.chrome.set(self.screen_title(), sub, self.footer())
         self.list.set_items(items, keep_index=True)
         self._shown = ()
 
     def footer(self) -> str:
-        return tr("Tab separador · ↑↓ mover · Enter ações · F favorito · Del apagar · Esc voltar",
+        if self.view != "routes":
+            return super().footer()
+        return tr("Tab separador · ↑↓ mover · Enter ações · F favorita · Del apagar · Esc voltar",
                   "Tab next tab · ↑↓ move · Enter actions · F favourite · Del delete · Esc back")
 
     # ---------------------------------------------------------------- ações
 
     def _load(self) -> None:
         from perennia.ui.session_setup import GpxPickerPopup
-        self.app.push(GpxPickerPopup(self.app, self._loaded))
+        self.app.push(GpxPickerPopup(self.app, self.on_gpx_imported))
 
-    def _loaded(self, rid: str | None) -> None:
+    def on_gpx_imported(self, rid: str | None) -> None:
+        """Um .gpx novo (do seletor ou arrastado para a janela): aparece já escolhido."""
+        if self.view != "routes":
+            self.set_tab(0)
         self.enter()
         if rid:
             self.list.select_data(rid)
@@ -176,7 +243,7 @@ class GpxScreen(Screen):
     def _segment(self) -> None:
         rid = self.selected_rid(remembered=True)
         if rid is None:
-            self.app.message(tr("Escolhe primeiro um .gpx na lista", "Pick a .gpx first"))
+            self.app.message(tr("Escolhe primeiro uma rota na lista", "Pick a route first"))
             return
         new_segment(self.app, rid)
 
@@ -195,8 +262,12 @@ class GpxScreen(Screen):
     # ---------------------------------------------------------------- o painel
 
     def _side(self) -> None:
+        if self.view != "routes":
+            self._clear_map()
+            super()._side()
+            return
         rid = self.selected_rid()
-        key_ = (rid, id(self.list.items))
+        key_ = ("routes", rid, id(self.list.items))
         if key_ == self._shown:
             return
         self._shown = key_
@@ -215,8 +286,8 @@ class GpxScreen(Screen):
         prof = routes_mod.profile(a.db, rid) if rid else []
         self.chart.set(prof, x, top - 30 - ch, cw, ch,
                        route_bands(a.db, rid) if rid else [],
-                       empty=tr("Escolhe um .gpx para ver o perfil",
-                                "Pick a .gpx to see its profile"))
+                       empty=tr("Escolhe uma rota para ver o perfil",
+                                "Pick a route to see its profile"))
         my = top - 30 - ch - 16 - mh
         self._map(rid, x, my, cw, mh)
         lines = self.info_lines(row) if row is not None else []
@@ -227,36 +298,41 @@ class GpxScreen(Screen):
     def info_lines(self, row) -> list[str]:
         a, rid = self.app, row["id"]
         s = rg.summary(a.db, rid)
-        lines = [tr("Completado {n}× · última vez {d}", "Completed {n}× · last {d}",
+        lines = [tr("Completada {n}× · última vez {d}", "Completed {n}× · last {d}",
                     n=s["count"], d=s["last"]) if s["count"]
-                 else tr("Ainda não completado", "Not completed yet")]
+                 else tr("Ainda não completada", "Not completed yet")]
         if s["best"]:
             lines.append(tr("Melhor: ", "Best: ") + " · ".join(
                 f"{sp.name(k)} {hms(v)}" for k, v in sorted(s["best"].items())))
-        g = rg.goal(a.db, rid, self.sport)
-        if g:
+        for g in rg.goals(a.db, rid):
             lines.append(tr("Objetivo ({s}): {g} · {st}", "Goal ({s}): {g} · {st}",
-                            s=sp.name(self.sport), g=goal_text(g),
+                            s=sp.name(g["sport"]), g=goal_text(g),
                             st=status_text(rg.status(a.db, g))))
-        evs = events_of(a.db, rid, self.sport)
+        evs = events_of(a.db, rid)
         if evs:
             lines.append(tr("Eventos: ", "Events: ") + " · ".join(evs))
         lines.append(f"{km_text(a, row['distance_m'])} · ↑ {row['ascent_m']:.0f} m · "
                      + tr("inclinação máx. {g:.1f} %", "max grade {g:.1f} %",
                           g=row["max_grade_pct"] or 0))
         if not row["active"]:
-            lines.append(tr("Desativado: não aparece para escolher (Enter → Ativar)",
+            lines.append(tr("Desativada: não aparece para escolher (Enter → Ativar)",
                             "Disabled: not offered to pick (Enter → Enable)"))
         return lines[:INFO_LINES]
 
-    def _map(self, rid: str | None, x: float, y: float, w: float, h: float) -> None:
-        """O traçado do .gpx, à escala (o norte para cima), com o início e o fim."""
-        for ln in self.map_lines:
+    def _clear_map(self) -> None:
+        for ln in getattr(self, "map_lines", []):
             try:
                 ln.delete()
             except Exception:
                 pass
         self.map_lines = []
+        if hasattr(self, "map_bg"):
+            self.map_bg.width = self.map_bg.height = 0
+            self.map_note.text = ""
+
+    def _map(self, rid: str | None, x: float, y: float, w: float, h: float) -> None:
+        """O traçado do .gpx, à escala (o norte para cima), com o início e o fim."""
+        self._clear_map()
         self.map_bg.x, self.map_bg.y, self.map_bg.width, self.map_bg.height = x, y, w, h
         self.map_note.x, self.map_note.y = x + w / 2, y + h / 2
         pts = self.app.db.route_xy(rid, int(opt_mod.get(self.app.db, "gpx_map_points"))) \
@@ -264,7 +340,6 @@ class GpxScreen(Screen):
         if len(pts) < 2:
             self.map_note.text = tr("sem traçado", "no trace") if rid else ""
             return
-        self.map_note.text = ""
         x0, y0 = min(p[0] for p in pts), min(p[1] for p in pts)
         dx = max(max(p[0] for p in pts) - x0, 1.0)
         dy = max(max(p[1] for p in pts) - y0, 1.0)
@@ -284,47 +359,17 @@ class GpxScreen(Screen):
             self.map_lines.append(pyglet.shapes.Rectangle(cx - 4, cy - 4, 8, 8, color=c,
                                                           batch=self.batch))
 
-    def draw(self) -> None:
-        super().draw()
-        self._side()
-        self.batch.draw()
-
-    def on_resize(self, w: int, h: int) -> None:
-        super().on_resize(w, h)
-        self._shown = ()
-
-
-def new_segment(app, rid: str) -> None:
-    from perennia.ui.segment_screens import SegmentEditor
-    app.push(SegmentEditor(app, None, route_id=rid))
-
-
-def start_free(app, sport: str, rid: str) -> None:
-    from perennia.ui.session_setup import SessionSetup
-    app.push(SessionSetup(app, sport, kind="free", route_id=rid))
-
-
-def convert_to_manual(app, sport: str, rid: str) -> None:
-    """Um treino manual feito do .gpx: o construtor (manual) com o conversor já neste .gpx —
-    a inclinação da passadeira (até à máxima das Definições) ou os níveis do rolo."""
-    from perennia.ui.builder_screens import BlockBuilder
-    from perennia.ui.gpx_convert_screens import GpxConverter
-    b = BlockBuilder(app, sport, None, control="manual")
-    app.push(b)
-    conv = GpxConverter(app, b)
-    conv.set_route(rid)
-    app.push(conv)
-
 
 # ================================================================ as ações
 
 
 class GpxActions(PopupMixin, Screen):
-    W, H = 760, 600
+    """As ações de um .gpx (Enter numa rota do menu Rotas)."""
 
-    def __init__(self, app, sport: str, rid: str):
+    W, H = 760, 640
+
+    def __init__(self, app, rid: str):
         super().__init__(app)
-        self.sport = sport
         self.rid = rid
         self._init_popup()
 
@@ -335,18 +380,26 @@ class GpxActions(PopupMixin, Screen):
             a.pop()
             return
         active = bool(row["active"])
-        g = rg.goal(a.db, self.rid, self.sport)
-        lim = self.manual_limit()
-        items = [Item(tr("▶ Começar", "▶ Start"), data="start", enabled=active,
-                      detail=tr("uma sessão livre neste .gpx", "a free session on this .gpx")
-                      if active else tr("ativa-o primeiro", "enable it first"),
-                      action=lambda: self._go(lambda: start_free(a, self.sport, self.rid))),
+        goals = rg.goals(a.db, self.rid)
+        off = tr("ativa-a primeiro", "enable it first")
+        items = [Item(tr("▶ Começar no ciclismo", "▶ Start cycling"), data="start_cycling",
+                      enabled=active, detail=tr("uma sessão livre nesta rota",
+                                                "a free session on this route")
+                      if active else off,
+                      action=lambda: self._go(lambda: start_free(a, "cycling", self.rid))),
+                 Item(tr("▶ Começar na corrida", "▶ Start running"), data="start_running",
+                      enabled=active, detail=tr("passadeira com o declive da rota",
+                                                "treadmill with the route's gradient")
+                      if active else off,
+                      action=lambda: self._go(lambda: start_free(a, "running", self.rid))),
                  Item(tr("Mudar o nome", "Rename"), value=row["name"], data="rename",
                       action=lambda: self._go(lambda: a.push(GpxRename(a, self.rid)))),
-                 Item(tr("Objetivo", "Goal"), value=goal_text(g), data="goal",
-                      detail=tr("data e/ou tempo", "date and/or time"),
-                      action=lambda: self._go(lambda: a.push(GpxGoalEditor(a, self.sport,
-                                                                           self.rid)))),
+                 Item(tr("Objetivo", "Goal"),
+                      value=" · ".join(f"{sp.name(g['sport'])}: {goal_text(g)}"
+                                       for g in goals) or "—", data="goal",
+                      detail="" if goals else tr("data e/ou tempo", "date and/or time"),
+                      action=lambda: self._go(lambda: a.push(GpxGoalEditor(
+                          a, goals[0]["sport"] if goals else "cycling", self.rid)))),
                  Item(tr("Associar a um evento", "Add to an event"), data="event",
                       enabled=active,
                       detail=tr("um evento em configuração", "an event being set up"),
@@ -354,9 +407,9 @@ class GpxActions(PopupMixin, Screen):
                  Item(tr("Criar um segmento", "Create a segment"), data="segment",
                       action=lambda: self._go(lambda: new_segment(a, self.rid))),
                  Item(tr("Converter para modo manual", "Convert to manual mode"),
-                      data="convert", detail=lim,
-                      action=lambda: self._go(lambda: convert_to_manual(a, self.sport,
-                                                                        self.rid))),
+                      data="convert", detail=tr("um treino manual: passadeira ou rolo",
+                                                "a manual workout: treadmill or trainer"),
+                      action=self._convert),
                  Item(tr("Abrir a rota", "Open the route"), data="open",
                       detail=tr("subidas, segmentos e as sessões feitas nela",
                                 "climbs, segments and the sessions done on it"),
@@ -369,19 +422,9 @@ class GpxActions(PopupMixin, Screen):
                       action=self._toggle),
                  Item(tr("Apagar", "Delete"), button=True, danger=True, action=self._delete)]
         self.chrome.set(row["name"], f"{km_text(a, row['distance_m'])} · ↑ "
-                        f"{row['ascent_m']:.0f} m · {sp.name(self.sport)}"
-                        + ("" if active else " · " + tr("desativado", "disabled")), "")
+                        f"{row['ascent_m']:.0f} m"
+                        + ("" if active else " · " + tr("desativada", "disabled")), "")
         self.list.set_items(items, keep_index=True)
-
-    def manual_limit(self) -> str:
-        from perennia.core import workout_meta as wm
-        lim = wm.device_limits(self.app.db)
-        if self.sport == "running":
-            return tr("passadeira até {g:g} % de inclinação (Definições)",
-                      "treadmill up to {g:g} % incline (Settings)",
-                      g=lim["treadmill_max_incline"])
-        return tr("rolo com {n} níveis (Definições)", "trainer with {n} levels (Settings)",
-                  n=lim["trainer_levels"])
 
     def _go(self, fn) -> None:
         self.app.pop()
@@ -397,7 +440,7 @@ class GpxActions(PopupMixin, Screen):
         if row is None:
             return
         a.db.set_route_active(self.rid, not row["active"])
-        a.message(tr("Desativado", "Disabled") if row["active"] else tr("Ativado", "Enabled"))
+        a.message(tr("Desativada", "Disabled") if row["active"] else tr("Ativada", "Enabled"))
         self.enter()
 
     def _delete(self) -> None:
@@ -406,25 +449,41 @@ class GpxActions(PopupMixin, Screen):
         a.pop()
         delete_route(a, self.rid, row["name"] if row else "", then=None)
 
+    def _convert(self) -> None:
+        from perennia.ui.pickers import ChoicePopup
+        a = self.app
+        sports = list(rg.SPORTS)
+
+        def pick(k: int) -> None:
+            a.pop()                               # as ações
+            convert_to_manual(a, sports[k], self.rid)
+        a.push(ChoicePopup(a, tr("Converter para modo manual", "Convert to manual mode"),
+                           [f"{sp.name(s)} · {manual_limit(a, s)}" for s in sports], -1,
+                           pick))
+
     # ------------------------------------------------------------ eventos
 
     def event_choices(self) -> list[tuple[str, object]]:
-        """(rótulo, ação) — os eventos em configuração deste desporto e «Novo Iron»."""
-        a, rid, sport = self.app, self.rid, self.sport
-        out: list[tuple[str, object]] = [
-            (tr("Novo Iron Challenge com este .gpx", "New Iron Challenge with this .gpx"),
-             lambda: self._new_iron())]
-        for ch in iron.challenges(a.db, sport):
-            if iron.is_ready(ch):
-                continue
-            label = f"Iron Challenge · {ch['name']}"
-            if ch.get("route_id") == rid:
-                label += tr(" (já é este)", " (already this one)")
-            out.append((label, lambda c=ch: self._to_iron(c)))
-        for ev in pg.events(a.db, sport):
-            if pg.is_ready(ev):
-                continue
-            out.append((f"Perennia Games · {ev['name']}", lambda e=ev: self._to_pg(e)))
+        """(rótulo, ação) — os eventos em configuração (ciclismo e corrida) e «Novo Iron»."""
+        a, rid = self.app, self.rid
+        out: list[tuple[str, object]] = []
+        for s in rg.SPORTS:
+            out.append((tr("Novo Iron Challenge de {s} com esta rota",
+                           "New {s} Iron Challenge with this route", s=sp.name(s).lower()),
+                        lambda s=s: self._new_iron(s)))
+        for s in rg.SPORTS:
+            for ch in iron.challenges(a.db, s):
+                if iron.is_ready(ch):
+                    continue
+                label = f"Iron Challenge · {ch['name']} ({sp.name(s).lower()})"
+                if ch.get("route_id") == rid:
+                    label += tr(" — já é esta", " — already this one")
+                out.append((label, lambda c=ch: self._to_iron(c)))
+            for ev in pg.events(a.db, s):
+                if pg.is_ready(ev):
+                    continue
+                out.append((f"Perennia Games · {ev['name']} ({sp.name(s).lower()})",
+                            lambda e=ev: self._to_pg(e)))
         return out
 
     def _event(self) -> None:
@@ -434,33 +493,33 @@ class GpxActions(PopupMixin, Screen):
                                   [c[0] for c in choices], -1,
                                   lambda k: choices[k][1]()))
 
-    def _new_iron(self) -> None:
+    def _new_iron(self, sport: str) -> None:
         from perennia.ui.iron_screens import IronEditor
         a = self.app
         a.pop()                                   # as ações
-        ed = IronEditor(a, self.sport)
+        ed = IronEditor(a, sport)
         ed.route_id = self.rid
         a.push(ed)
 
     def _to_iron(self, ch: dict) -> None:
         a = self.app
         if ch.get("route_id") == self.rid:
-            a.message(tr("O Iron Challenge já usa este .gpx", "The Iron Challenge already uses "
-                         "this .gpx"))
+            a.message(tr("O Iron Challenge já usa esta rota", "The Iron Challenge already uses "
+                         "this route"))
             return
 
         def go() -> None:
             if iron.set_route(a.db, ch["id"], self.rid):
-                a.message(tr("«{n}» passa a usar este .gpx: traça as etapas", "«{n}» now uses "
-                             "this .gpx: set the stages", n=ch["name"]))
+                a.message(tr("«{n}» passa a usar esta rota: traça as etapas", "«{n}» now uses "
+                             "this route: set the stages", n=ch["name"]))
             else:
                 a.message(tr("Já não dá: o evento está Pronto", "Not possible: the event is "
                              "Ready"))
             self.enter()
         if iron.stages(a.db, ch["id"]):
-            a.confirm(tr("Trocar o .gpx de «{n}»?", "Change the .gpx of «{n}»?", n=ch["name"]),
-                      tr("As etapas traçadas saem; voltas a traçá-las neste .gpx.",
-                         "The stages you set go away; you set them again on this .gpx."),
+            a.confirm(tr("Trocar a rota de «{n}»?", "Change the route of «{n}»?", n=ch["name"]),
+                      tr("As etapas traçadas saem; voltas a traçá-las nesta rota.",
+                         "The stages you set go away; you set them again on this route."),
                       go, yes=tr("Trocar", "Change"))
         else:
             go()
@@ -472,7 +531,7 @@ class GpxActions(PopupMixin, Screen):
             return
         if pg.add_challenge(a.db, ev["id"], row["name"], pg.ROUTE, self.rid,
                             float(row["distance_m"])):
-            a.message(tr("Juntado a «{e}» como desafio", "Added to «{e}» as a challenge",
+            a.message(tr("Juntada a «{e}» como desafio", "Added to «{e}» as a challenge",
                          e=ev["name"]))
         else:
             a.message(tr("Já não dá: o evento está Pronto", "Not possible: the event is Ready"))
@@ -493,7 +552,7 @@ class GpxRename(EditPopup):
         return self.name_text
 
     def title(self) -> str:
-        return tr("O nome do .gpx", "The .gpx name")
+        return tr("O nome da rota", "The route name")
 
     def subtitle(self) -> str:
         return tr("Aparece nas listas, nas sessões e nos eventos",
@@ -520,7 +579,8 @@ class GpxRename(EditPopup):
 
 
 class GpxGoalEditor(EditPopup):
-    """O objetivo do .gpx num desporto: completar até à data e/ou em X tempo."""
+    """O objetivo da rota num desporto: completá-la até à data e/ou em X tempo."""
+    W = 1000                               # a ajuda do rodapé cabe ao lado dos três botões
 
     def __init__(self, app, sport: str, rid: str):
         super().__init__(app)
@@ -541,8 +601,8 @@ class GpxGoalEditor(EditPopup):
         return tr("Objetivo", "Goal") + (f" · {row['name']}" if row else "")
 
     def subtitle(self) -> str:
-        return tr("Completar o .gpx até uma data, em X tempo, ou os dois",
-                  "Finish the .gpx by a date, within X time, or both")
+        return tr("Completar a rota até uma data, em X tempo, ou os dois",
+                  "Finish the route by a date, within X time, or both")
 
     def times(self) -> list[int]:
         db = self.app.db

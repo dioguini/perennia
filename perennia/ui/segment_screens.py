@@ -1,5 +1,6 @@
-"""O menu **Segmentos** do ecrã inicial: os segmentos da Perennia e os do
-Strava, num só sítio.
+"""Os **segmentos** da Perennia e os do Strava. (Ronda 46) Já não são um menu à parte: são os
+separadores Segmentos · Perennia · Strava · Biblioteca do menu **Rotas** do ecrã inicial
+(`gpx_screens.RoutesScreen`, filho deste ecrã).
 
 * **Visão geral** — todos os segmentos de todas as rotas, com o melhor
   tempo; **Perennia** e **Strava** — só os de cada fonte. À direita, o
@@ -77,6 +78,9 @@ class SegmentsScreen(Screen):
         return [tr("Visão geral", "Overview"), "Perennia", "Strava",
                 tr("Biblioteca", "Library")]
 
+    def screen_title(self) -> str:
+        return tr("Segmentos", "Segments")
+
     def _list_width(self, w: int) -> int:
         return int((w - 96) * 0.5)
 
@@ -113,7 +117,7 @@ class SegmentsScreen(Screen):
                 enabled=False))
         n_p = sum(1 for s in seg_mod.overview(a.db) if s.source == "perennia")
         n_all = len(seg_mod.overview(a.db))
-        self.chrome.set(tr("Segmentos", "Segments"),
+        self.chrome.set(self.screen_title(),
                         tr("{p} da Perennia · {s} do Strava · melhores tempos à direita",
                            "{p} from Perennia · {s} from Strava · best times on the right",
                            p=n_p, s=n_all - n_p),
@@ -164,7 +168,7 @@ class SegmentsScreen(Screen):
                           "«Atualizar do Strava» na ficha de uma rota",
                           "“Import from Strava” (top right): by ID, from your favourites, or "
                           "“Refresh from Strava” on a route's page"), enabled=False))
-        self.chrome.set(tr("Segmentos", "Segments"),
+        self.chrome.set(self.screen_title(),
                         tr("{n} na biblioteca do Strava · funcionam sem internet",
                            "{n} in the Strava library · they work offline", n=len(lib)),
                         tr("Tab separador · Enter abrir · Del tirar da biblioteca · Esc voltar",
@@ -613,121 +617,3 @@ class LibrarySegmentDetail(Screen):
     def _open_session(self, kind: str, sid: str) -> None:
         from perennia.ui.session_analysis import SessionAnalysis
         self.app.push(SessionAnalysis(self.app, kind, sid))
-
-
-# ================================================================ um da biblioteca
-
-
-class LibrarySegmentDetail(Screen):
-    """Um segmento da biblioteca do Strava: os números, os teus esforços importados (o melhor
-    primeiro), as rotas a que está ligado e as ações (atualizar, ligar, tirar)."""
-
-    AGENT = False
-    KEY_SCOPE = "routes"
-
-    def __init__(self, app, segment_id: int, http=None):
-        super().__init__(app)
-        self.segment_id = int(segment_id)
-        self.http = http
-        self.job = None
-
-    def enter(self) -> None:
-        a = self.app
-        r = lib_mod.get(a.db, self.segment_id)
-        if r is None:
-            a.pop()
-            return
-        ef = lib_mod.library_efforts(a.db, self.segment_id)
-        routes = a.db.conn.execute(
-            "SELECT s.route_id, s.start_m, s.end_m FROM strava_segments s WHERE s.segment_id = ?",
-            (self.segment_id,)).fetchall()
-        from perennia.ui.connect_screens import strava_busy
-        busy = strava_busy(a)
-        items = [Item(tr("Atualizar do Strava", "Refresh from Strava"), top=True,
-                       value=tr("a atualizar…", "refreshing…") if busy else "",
-                       enabled=not busy, action=self._refresh),
-                 Item(tr("Ligar às minhas rotas", "Link to my routes"), top=True,
-                      action=self._link),
-                 Item(tr("Segmento", "Segment"), header=True),
-                 Item(tr("Distância", "Distance"),
-                      value=f"{(r['distance_m'] or 0) / 1000:.2f} km",
-                      detail=" · ".join(x for x in (
-                          f"{r['avg_grade']:.1f} %" if r["avg_grade"] is not None else "",
-                          f"↑ {r['elev_gain_m']:.0f} m" if r["elev_gain_m"] else "",
-                          tr("máx. {g:.0f} %", "max {g:.0f} %", g=r["max_grade"])
-                          if r["max_grade"] else "",
-                          ", ".join(x for x in (r["city"], r["country"]) if x)) if x),
-                      enabled=False),
-                 Item(tr("O meu PR no Strava", "My Strava PR"),
-                      value=hms(r["pr_s"]) if r["pr_s"] else "—",
-                      detail=" · ".join(x for x in (
-                          r["pr_date"] or "",
-                          tr("{n} esforços no Strava", "{n} efforts on Strava",
-                             n=r["effort_count"]) if r["effort_count"] else "",
-                          f"KOM {r['kom']}" if r["kom"] else "") if x), enabled=False),
-                 Item(tr("Importado", "Imported"), value=str(r["fetched_at"] or "")[:16]
-                      .replace("T", " "),
-                      detail=tr("ID {i} · origem: {o}", "ID {i} · source: {o}",
-                                i=r["segment_id"], o=r["origin"] or "—"), enabled=False),
-                 Item(tr("Rotas ligadas", "Linked routes"), header=True)]
-        for lk in routes:
-            row = a.db.route(lk["route_id"])
-            items.append(Item(row["name"] if row else "—",
-                              detail=f"km {lk['start_m'] / 1000:.2f}–{lk['end_m'] / 1000:.2f}",
-                              action=(lambda rid=lk["route_id"]: self._open_route(rid))
-                              if row else None))
-        if not routes:
-            items.append(Item(tr("Nenhuma rota percorre este segmento",
-                                 "No route follows this segment"),
-                              detail=tr("importa um .gpx que passe por ele, ou «Ligar às minhas "
-                                        "rotas»", "import a .gpx that goes through it, or "
-                                        "“Link to my routes”"), enabled=False))
-        items.append(Item(tr("Os meus esforços importados", "My imported efforts"), header=True))
-        for i, e in enumerate(ef[:60], start=1):
-            items.append(Item(f"{i}.  {hms(e['elapsed_s'])}",
-                              value=(f"{e['avg_watts']:.0f} W" if e["avg_watts"] else ""),
-                              detail=str(e["start_date"] or "")[:10], enabled=False))
-        if not ef:
-            items.append(Item(tr("Sem esforços importados", "No efforts imported"),
-                              detail=tr("precisam de subscrição Strava; «Atualizar do Strava» "
-                                        "tenta outra vez", "they need a Strava subscription; "
-                                        "“Refresh from Strava” tries again"), enabled=False))
-        items.append(Item(tr("Tirar da biblioteca", "Remove from the library"), button=True,
-                          action=lambda: delete_library(a, self.segment_id, r["name"],
-                                                        then=lambda: a.pop(force=True))))
-        self.chrome.set(r["name"], tr("{n} esforços importados · melhor {b}",
-                                      "{n} imported efforts · best {b}", n=len(ef),
-                                      b=hms(ef[0]["elapsed_s"]) if ef else "—"), self.footer())
-        self.list.set_items(items, keep_index=True)
-
-    def _link(self) -> None:
-        r = lib_mod.link_all(self.app.db)
-        self.app.message(tr("{n} ligações a rotas", "{n} links to routes", n=r["linked"]))
-        self.enter()
-
-    def _refresh(self) -> None:
-        from perennia.io import strava as strava_mod
-        from perennia.ui.connect_screens import strava_job
-        client = strava_mod.StravaClient(self.app.db, http=self.http)
-        if not client.connected:
-            self.app.message(tr("Liga primeiro o Strava em Definições → Strava",
-                                "Connect Strava first in Settings → Strava"))
-            return
-        sid = self.segment_id
-        self.job = strava_job(self.app.db, client.http,
-                              lambda db, c: lib_mod.import_ids(db, c, [sid]))
-        self.enter()
-
-    def update(self, dt: float) -> None:
-        j = self.job
-        if j is not None and j.done:
-            self.job = None
-            if j.error:
-                self.app.message(f"Strava: {j.error}")
-            else:
-                self.app.message(j.result.text())
-            self.enter()
-
-    def _open_route(self, rid: str) -> None:
-        from perennia.ui.route_screens import RouteOverview
-        self.app.push(RouteOverview(self.app, rid))

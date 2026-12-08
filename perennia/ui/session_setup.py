@@ -14,7 +14,7 @@ e os segmentos do Strava dessa rota, o modo da sessão (sozinho ou contra as
 tuas sessões anteriores), o ERG nos treinos ERG, as opções do Challenge
 (duração, bots) e o auto lap. A qualidade do 3D está nas Definições.
 
-**Segmentos da biblioteca.** Os segmentos do Strava que importaste (menu Segmentos → Biblioteca) e
+**Segmentos da biblioteca.** Os segmentos do Strava que importaste (menu Rotas → Biblioteca) e
 que a rota percorre ligam-se sozinhos ao importar o .gpx, e funcionam sem internet.
 
 **Strava sem internet.** Se a procura dos segmentos falhar, aparece um aviso
@@ -130,7 +130,6 @@ class SessionModePopup(PopupMixin, Screen):
         if sport == "gym":                 # no ginásio escolhe-se a modalidade
             from perennia.core import gym
             from perennia.core import laps_session as ls
-            from perennia.ui import gym_screens as gs
             rows = []
             count: dict[str, int] = {}                # uma leitura só (ronda 41)
             for w in gym.workouts(a.db):
@@ -377,7 +376,8 @@ class GpxPickerPopup(PopupMixin, GpxPicker):
 
 class RoutePickerPopup(PopupMixin, Screen):
     """As tuas rotas (.gpx) numa janela: Enter escolhe. «Sem rota» quando a
-    rota é opcional. Os .gpx carregam-se só no menu Rotas (ecrã inicial)."""
+    rota é opcional. Um .gpx novo carrega-se no menu Rotas, aqui com «+ Carregar um .gpx novo»
+    (quando quem abre a janela o permite) ou na preparação da sessão (ronda 46)."""
 
     W, H = 760, 520
 
@@ -630,8 +630,7 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
             value = tr("nenhuma — escolhe uma", "none — pick one")
         else:
             value = tr("sem rota", "no route")
-        detail = tr("Enter abre a lista das tuas rotas (carregam-se no menu Rotas)",
-                    "Enter opens the list of your routes (loaded in the Routes menu)")
+        detail = tr("Enter: escolher do menu Rotas", "Enter: pick from the Routes menu")
         if self.needs_route:
             detail += tr(" · a sessão livre precisa de uma rota", " · a free session needs a route")
         elif self.sport == "running":
@@ -648,16 +647,22 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
                          enabled=False)]
         else:
             rows = [Item(tr("Rota (.gpx)", "Route (.gpx)"), value=value, detail=detail,
-                         data="route", action=self._pick_route)]
+                         data="route", action=self._pick_route),
+                    # (ronda 46) ou um .gpx do computador: entra na lista do menu Rotas
+                    Item(tr("Carregar .gpx do computador", "Load a .gpx from the computer"),
+                         detail=tr("de data/in/gpx (ou arrasta-o para a janela) · fica na lista "
+                                   "do menu Rotas", "from data/in/gpx (or drag it onto the "
+                                   "window) · it stays in the Routes menu list"),
+                         data="route_pc", action=self._new_gpx)]
         if self.route_id is not None:
             from perennia.core import segments as seg_mod
             mine = seg_mod.load(self.app.db, self.route_id, sources=("perennia",))
             if mine:
                 rows.append(Item(tr("Segmentos da Perennia", "Perennia segments"),
                                  value=str(len(mine)),
-                                 detail=tr("entram sozinhos na sessão (menu Segmentos)",
-                                           "they join the session by themselves (Segments "
-                                           "menu)"), enabled=False, data="perennia_segments"))
+                                 detail=tr("entram sozinhos na sessão (menu Rotas → Segmentos)",
+                                           "they join the session by themselves (Routes → "
+                                           "Segments)"), enabled=False, data="perennia_segments"))
         if self.sport == "cycling":
             rows.append(self.strava_item())
         return rows
@@ -931,8 +936,17 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
 
     def _picked(self, route_id: str) -> None:
         self.route_id = self.new_route = route_id
+        self.ghosts.clear()
         self.strava_skipped = False
         self.enter()
+
+    def on_gpx_imported(self, route_id: str) -> None:
+        """(Ronda 46) Um .gpx arrastado para a janela durante a preparação: já está nas
+        Rotas e passa a ser a rota da sessão (se a sessão leva rota e ela não é fixa)."""
+        if self.has_route and not self.locked_route and route_id:
+            self._picked(route_id)
+        else:
+            self.enter()
 
     def _fetch_strava(self) -> None:
         if self.route_id is None or (self.job is not None and not self.job.done):

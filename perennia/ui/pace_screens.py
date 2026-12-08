@@ -109,10 +109,11 @@ class SegmentPickerPopup(PopupMixin, Screen):
             if not mine:
                 items.append(Item(
                     tr("Nenhum segmento", "No segments"), enabled=False, indent=1,
-                    detail=(tr("cria-os no menu Segmentos, sobre uma rota", "create them in the "
-                               "Segments menu, on a route") if group == "perennia" else
-                            tr("importa-os no menu Segmentos → Importar do Strava",
-                               "import them in Segments → Import from Strava"))))
+                    detail=(tr("cria-os no menu Rotas → Segmentos, sobre uma rota",
+                               "create them in Routes → Segments, on a route")
+                            if group == "perennia" else
+                            tr("importa-os em Rotas → Segmentos → Importar do Strava",
+                               "import them in Routes → Segments → Import from Strava"))))
             for e in mine:
                 value, detail = self.describe(e)
                 items.append(Item(e.segment.name + ("  ✓" if e.key == self.current else ""),

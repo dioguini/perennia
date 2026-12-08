@@ -64,6 +64,11 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 47** — **Um só menu Rotas** no ecrã inicial: os .gpx e os segmentos juntos (separadores
+  Rotas (.gpx), Segmentos, Perennia, Strava, Biblioteca), fora do ciclismo e da corrida; Enter numa
+  rota: começar no ciclismo ou na corrida, objetivos, eventos, segmentos, converter, desativar. Ao
+  preparar uma sessão, **Carregar .gpx do computador** (ou arrastá-lo para a janela) junta a rota à
+  lista e usa-a.
 - **Ronda 46** — Separador **Eventos** em todos os desportos (Perennia Games e, no ciclismo e na
   corrida, Iron Challenges), fora do Challenge; cada evento nasce **em configuração** e fica
   **Pronto** quando é para fazer (estado final: já não se edita). Nas etapas dos eventos a **rota

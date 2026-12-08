@@ -41,7 +41,7 @@ def _ride(db, route_id, seconds, dist, when="2026-11-01T10:00:00", completed=1):
 
 
 class TestHubTabs(tg.GuiCase):
-    def test_events_in_every_sport_and_gpx_in_cycling_and_running(self):
+    def test_events_in_every_sport_and_no_gpx_tab(self):
         from perennia.ui.app import MainMenu
         from perennia.ui.endurance_screens import EnduranceHub
         from perennia.ui.gym_screens import GymHub
@@ -52,30 +52,25 @@ class TestHubTabs(tg.GuiCase):
         for sport, hub in hubs.items():
             labels = hub.tab_labels()
             self.assertIn("Eventos", labels, sport)
-            self.assertEqual("GPX" in labels, sport in ("cycling", "running"), sport)
+            self.assertNotIn("GPX", labels, sport)         # os .gpx estão no menu Rotas
             self.assertEqual(len(labels), len(hub.TAB_KEYS), sport)
 
-    def test_cycling_hub_opens_events_and_gpx_with_the_hub_tabs(self):
+    def test_cycling_hub_opens_events_with_the_hub_tabs(self):
         from perennia.ui.events_screens import EventsScreen
-        from perennia.ui.gpx_screens import GpxScreen
         hub = self.screen()
         self.assertIn("Eventos", hub.tab_labels())
-        self.assertIn("GPX", hub.tab_labels())
         hub.tab_named("Eventos")
         ev = self.screen()
         self.assertIsInstance(ev, EventsScreen)
         self.assertIsNotNone(ev.hub_tabs)
         self.assertEqual(ev.tab_labels(), ["Perennia Games", "Iron Challenges"])
         self.app._on_draw()
-        # Tab: Perennia Games → Iron Challenges → (o separador seguinte do menu) GPX
+        # Tab: Perennia Games → Iron Challenges → (o separador seguinte do menu) Perfil
         self.app._on_key_press(key.TAB, 0)
         self.assertEqual(self.screen().view, "iron")
         self.app._on_key_press(key.TAB, 0)
-        self.assertIsInstance(self.screen(), GpxScreen)
-        self.app._on_draw()
-        # GPX não tem separadores seus: Shift+Tab volta aos Eventos
-        self.app._on_key_press(key.TAB, key.MOD_SHIFT)
-        self.assertIsInstance(self.screen(), EventsScreen)
+        self.assertIs(self.screen(), hub)
+        self.assertEqual(hub.TAB_KEYS[hub.tab], "profile")
 
     def test_swimming_events_have_only_the_games(self):
         from perennia.ui.events_screens import EventsScreen
@@ -279,13 +274,33 @@ class TestRouteGoals(tg.GuiCase):
 # ================================================================ o separador GPX
 
 
-class TestGpxScreen(tg.GuiCase):
+class TestRoutesMenu(tg.GuiCase):
+    """(Ronda 46) O menu Rotas do ecrã inicial: os .gpx e os segmentos num só sítio."""
+
     def open(self):
-        self.screen().tab_named("GPX")
-        from perennia.ui.gpx_screens import GpxScreen
+        from perennia.ui.gpx_screens import RoutesScreen
+        self.press(key.ESCAPE)
+        self.pick("Rotas")
         scr = self.screen()
-        self.assertIsInstance(scr, GpxScreen)
+        self.assertIsInstance(scr, RoutesScreen)
         return scr
+
+    def test_home_has_one_routes_tile_with_the_segment_tabs(self):
+        self.press(key.ESCAPE)
+        titles = [tile.title_text for tile in self.screen().tiles]
+        self.assertIn("Rotas", titles)
+        self.assertNotIn("Segmentos", titles)
+        scr = self.open()
+        self.assertEqual(scr.tab_labels(), ["Rotas (.gpx)", "Segmentos", "Perennia", "Strava",
+                                            "Biblioteca"])
+        self.assertEqual(scr.chrome.title.text, "Rotas")
+        for k in range(1, 5):                          # os separadores dos segmentos
+            scr.set_tab(k)
+            self.app._on_draw()
+            self.assertEqual(scr.chrome.title.text, "Rotas")
+            self.assertEqual(scr.map_lines, [])        # sem o mapa da rota
+        scr.set_tab(0)
+        self.assertIn(self.route_id, [i.data for i in scr.list.items])
 
     def test_list_side_panel_and_disabled(self):
         db = self.app.db
@@ -294,20 +309,24 @@ class TestGpxScreen(tg.GuiCase):
         self.app._on_draw()
         self.assertEqual(scr.head.text, "Serra de Teste")
         self.assertGreater(len(scr.map_lines), 2)
-        self.assertIn("Ainda não completado", scr.info[0].text)
+        self.assertIn("Ainda não completada", scr.info[0].text)
         db.set_route_active(self.route_id, False)
         scr.enter()
         row = next(i for i in scr.list.items if i.data == self.route_id)
         self.assertIn("desativado", row.detail)
         total = float(db.route(self.route_id)["distance_m"])
         _ride(db, self.route_id, 1000, total)
+        rg.set_goal(db, self.route_id, "running", None, 3600)
         scr.enter()
         scr.list.select_data(self.route_id)
         self.app._on_draw()
-        self.assertIn("Completado 1×", scr.info[0].text)
+        self.assertIn("Completada 1×", scr.info[0].text)
+        texts = " | ".join(lab.text for lab in scr.info)
+        self.assertIn("Objetivo (Corrida)", texts)
 
-    def test_actions_rename_toggle_goal(self):
+    def test_actions_start_both_sports_rename_toggle_goal(self):
         from perennia.ui import gpx_screens as gs
+        from perennia.ui.session_setup import SessionSetup
         db = self.app.db
         scr = self.open()
         scr.list.select_data(self.route_id)
@@ -315,7 +334,13 @@ class TestGpxScreen(tg.GuiCase):
         acts = self.screen()
         self.assertIsInstance(acts, gs.GpxActions)
         self.app._on_draw()
+        self.pick("Começar na corrida")
+        self.assertIsInstance(self.screen(), SessionSetup)
+        self.assertEqual((self.screen().sport, self.screen().route_id),
+                         ("running", self.route_id))
+        self.app.pop()
         # mudar o nome
+        self.app.push(gs.GpxActions(self.app, self.route_id))
         self.pick("Mudar o nome")
         ren = self.screen()
         self.assertIsInstance(ren, gs.GpxRename)
@@ -325,11 +350,11 @@ class TestGpxScreen(tg.GuiCase):
         ren.save_exit()
         self.assertEqual(db.route(self.route_id)["name"], "N2")
         # desativar e ativar
-        self.app.push(gs.GpxActions(self.app, "cycling", self.route_id))
+        self.app.push(gs.GpxActions(self.app, self.route_id))
         self.pick("Desativar")
         self.assertFalse(db.route(self.route_id)["active"])
-        start = next(i for i in self.screen().list.items if i.data == "start")
-        self.assertFalse(start.enabled)
+        for d in ("start_cycling", "start_running"):
+            self.assertFalse(next(i for i in self.screen().list.items if i.data == d).enabled)
         self.pick("Ativar")
         self.assertTrue(db.route(self.route_id)["active"])
         # o objetivo: uma data e um tempo (listas pendentes)
@@ -345,65 +370,110 @@ class TestGpxScreen(tg.GuiCase):
         self.assertEqual(g["target_s"], 3 * 60 * float(options.get(db, "gpx_goal_step_min")))
         self.assertEqual(rg.status(db, g), "open")
 
-    def test_associate_to_events_in_configuration(self):
+    def test_associate_to_events_of_both_sports(self):
         from perennia.ui import gpx_screens as gs
         db = self.app.db
-        e1 = pg.create_event(db, "Em configuração", "cycling")
+        e1 = pg.create_event(db, "Em configuração", "running")
         e2 = pg.create_event(db, "Já pronto", "cycling")
         pg.add_challenge(db, e2, "x", pg.ROUTE, self.route_id, 1.0)
         pg.set_ready(db, e2)
-        acts = gs.GpxActions(self.app, "cycling", self.route_id)
+        acts = gs.GpxActions(self.app, self.route_id)
         self.app.push(acts)
         labels = [c[0] for c in acts.event_choices()]
-        self.assertIn("Perennia Games · Em configuração", labels)
-        self.assertNotIn("Perennia Games · Já pronto", labels)
-        dict(acts.event_choices())["Perennia Games · Em configuração"]()
+        self.assertIn("Perennia Games · Em configuração (corrida)", labels)
+        self.assertFalse(any("Já pronto" in x for x in labels))
+        dict(acts.event_choices())["Perennia Games · Em configuração (corrida)"]()
         cs = pg.challenges(db, e1)
         self.assertEqual([(c["kind"], c["ref_id"]) for c in cs], [(pg.ROUTE, self.route_id)])
-        # um Iron Challenge em configuração passa a usar este .gpx
+        # um Iron Challenge em configuração passa a usar esta rota
         other = db.insert_route("Outra", self.points, [])
         cid = iron.create(db, "Volta", "cycling", other)
-        acts = gs.GpxActions(self.app, "cycling", self.route_id)
+        acts = gs.GpxActions(self.app, self.route_id)
         self.app.push(acts)
-        dict(acts.event_choices())["Iron Challenge · Volta"]()
+        dict(acts.event_choices())["Iron Challenge · Volta (ciclismo)"]()
         self.assertEqual(iron.get(db, cid)["route_id"], self.route_id)
-        self.assertIn("Iron · Volta", gs.events_of(db, self.route_id, "cycling"))
-        # e um novo, já com o .gpx
-        self.app.push(gs.GpxActions(self.app, "cycling", self.route_id))
-        self.screen()._new_iron()
+        self.assertIn("Iron · Volta", gs.events_of(db, self.route_id))
+        # e um novo, já com a rota, no desporto escolhido
+        self.app.push(gs.GpxActions(self.app, self.route_id))
+        self.screen()._new_iron("running")
         from perennia.ui.iron_screens import IronEditor
-        self.assertIsInstance(self.screen(), IronEditor)
-        self.assertEqual(self.screen().route_id, self.route_id)
+        ed = self.screen()
+        self.assertIsInstance(ed, IronEditor)
+        self.assertEqual((ed.sport, ed.route_id), ("running", self.route_id))
 
     def test_convert_to_manual_and_new_segment(self):
         from perennia.ui import gpx_screens as gs
         from perennia.ui.builder_screens import BlockBuilder
         from perennia.ui.gpx_convert_screens import GpxConverter
+        from perennia.ui.pickers import ChoicePopup
         from perennia.ui.segment_screens import SegmentEditor
-        self.app.push(gs.GpxActions(self.app, "running", self.route_id))
+        self.app.push(gs.GpxActions(self.app, self.route_id))
         self.pick("Converter para modo manual")
+        self.assertIsInstance(self.screen(), ChoicePopup)      # ciclismo ou corrida
+        self.screen()._pick(1)                                 # corrida
         conv = self.screen()
         self.assertIsInstance(conv, GpxConverter)
-        self.assertEqual(conv.route_id, self.route_id)
+        self.assertEqual((conv.sport, conv.route_id), ("running", self.route_id))
         self.assertEqual(conv.builder.control, "manual")
         conv.apply()
         b = self.screen()
         self.assertIsInstance(b, BlockBuilder)
         self.assertTrue(b.blocks)
-        while not hasattr(self.screen(), "tab_named") or self.screen() is b:
-            self.app.pop(force=True)
+        self.app.reset_to_menu()
         scr = self.open()
         scr.list.select_data(self.route_id)
-        self.app._on_draw()                           # o .gpx escolhido fica lembrado
+        self.app._on_draw()                           # a rota escolhida fica lembrada
         self.pick("+ Segmento")
         self.assertIsInstance(self.screen(), SegmentEditor)
 
-    def test_running_gpx_tab(self):
-        from perennia.ui.gpx_screens import GpxScreen
-        scr = GpxScreen(self.app, "running")
+
+class TestLoadGpxAnywhere(tg.GuiCase):
+    """(Ronda 46) Um .gpx carregado na preparação da sessão (ou arrastado para a janela) entra
+    na lista do menu Rotas."""
+
+    def test_session_setup_offers_the_list_and_the_computer(self):
+        from perennia.ui import app as app_mod
+        from perennia.ui.session_setup import SessionSetup
+        s = SessionSetup(self.app, "cycling", kind="free", route_id=self.route_id)
+        self.app.push(s)
+        data = [i.data for i in s.list.items]
+        self.assertIn("route", data)
+        self.assertIn("route_pc", data)
+        self.pick("Carregar .gpx do computador")
+        picker = self.screen()
+        self.assertIsInstance(picker, app_mod.GpxPicker)
+        before = {r["id"] for r in self.app.db.routes()}
+        picker._import(tg.GPX)
+        new = {r["id"] for r in self.app.db.routes()} - before
+        self.assertEqual(len(new), 1)                         # ficou na lista das rotas
+        self.assertIs(self.screen(), s)
+        self.assertEqual(s.route_id, new.pop())               # e é a rota da sessão
+
+    def test_dropping_a_gpx_on_the_setup_and_on_the_routes_menu(self):
+        from perennia.ui.gpx_screens import RoutesScreen
+        from perennia.ui.session_setup import SessionSetup
+        s = SessionSetup(self.app, "running", kind="free")
+        self.app.push(s)
+        self.app._on_file_drop(0, 0, [str(tg.GPX)])
+        self.assertIsNotNone(s.route_id)
+        self.assertNotEqual(s.route_id, self.route_id)
+        self.assertIsNotNone(self.app.db.route(s.route_id))
+        self.app.pop()
+        scr = RoutesScreen(self.app, tab="library")
         self.app.push(scr)
-        self.assertIn(self.route_id, [i.data for i in scr.list.items])
-        self.app._on_draw()
+        self.app._on_file_drop(0, 0, [str(tg.GPX)])
+        self.assertEqual(scr.view, "routes")                  # volta às rotas, já escolhida
+        self.assertIsNotNone(self.app.db.route(scr.list.selected.data))
+        self.assertEqual(len(self.app.db.routes()), 3)
+
+    def test_a_locked_stage_ignores_a_dropped_gpx(self):
+        from perennia.ui.session_setup import SessionSetup
+        s = SessionSetup(self.app, "cycling", kind="free", route_id=self.route_id,
+                         locked_route=True)
+        self.app.push(s)
+        self.assertNotIn("route_pc", [i.data for i in s.list.items])
+        self.app._on_file_drop(0, 0, [str(tg.GPX)])
+        self.assertEqual(s.route_id, self.route_id)
 
 
 # ================================================================ dados e opções
