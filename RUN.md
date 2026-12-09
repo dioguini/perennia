@@ -4239,6 +4239,68 @@ Importar outra vez não as duplica.
 
 A Saúde (**Importar dados → Sincronização (GarminDB)**) abre o mesmo ecrã.
 
+#### Trazer o «delta»: de uma data até hoje, substituindo o que já existe
+
+Já sincronizaste uma vez e queres trazer tudo **a partir de uma data de referência (incluída)
+até hoje**, por cima do que já está? No separador GarminDB:
+
+1. **Período** → **Um intervalo de datas**: **Desde** = a data de referência (Enter abre o
+   calendário; esse dia conta), **Até** = hoje. Deixa ligado **Escrever as datas na
+   configuração** (a Perennia escreve-as na configuração do GarminDB, com uma cópia `.bak` antes).
+2. **Dados**: os que queres (todos = `--all`).
+3. **Passos**: **Descarregar**, **Importar**, **Analisar** e também **Voltar a descarregar o que
+   já existe** (`--overwrite`) — sem ele o GarminDB não volta a buscar os dias que já tem.
+4. A linha **Comando** deve mostrar algo como
+   `garmindb_cli.py -f data/garmin/config --all --download --import --analyze --overwrite`
+   (sem `--latest`).
+5. **Sincronizar agora** e escreve a palavra-passe quando a pedir (não fica guardada).
+
+O que é substituído na Perennia:
+- **Atividades**: cada uma é **atualizada** pelo número da atividade do Garmin (nome, desporto,
+  tempos, distância, FC, calorias, carga), sem duplicar.
+- **Saúde**: os valores do Garmin **substituem** os que lá estão, **exceto** quando o indicador
+  tem uma **Fonte** diferente de Garmin e o dia já tem um valor de outra origem (por exemplo,
+  escrito à mão) — esses ficam e o relato diz «N mantidos (outra Fonte)». Para o Garmin ganhar
+  sempre: desliga **Definições → Avançado → Ligações externas → «Saúde: respeitar a Fonte dos
+  indicadores»** antes de sincronizar (e volta a ligar depois), ou muda a Fonte só desses
+  indicadores (Métricas → Enter → Fonte).
+
+Atenção:
+- **As atividades contam-se por número, não por data**: o GarminDB descarrega as últimas N
+  (`download_all_activities` em `data/garmin/config/GarminConnectConfig.json`; a configuração
+  criada pela Perennia usa 1000) e a Perennia filtra-as pelas datas ao importar. Se desde a data
+  de referência houver mais atividades do que isso, aumenta esse número antes.
+- **Nas vezes seguintes** volta a **Só o mais recente** (`--latest`) e desliga «Voltar a
+  descarregar»: traz só o que falta desde a última sincronização. O `--latest` sozinho não serve
+  para o delta com substituição (começa no dia antes da última sincronização e não volta a buscar
+  o que o GarminDB já tem). Se depois do intervalo o `--latest` não trouxer dias novos, repete o
+  intervalo com «Até» = hoje.
+
+#### O que faz o «Só importar»
+
+**Não liga ao Garmin Connect.** Lê o que o GarminDB **já descarregou** para as bases
+(`data/garmin/bases/DBs/`) e passa isso para a Perennia:
+- **Não** corre o GarminDB, **não** descarrega nada novo, **não** pede a palavra-passe e **não**
+  escreve as datas na configuração do GarminDB.
+- **Importa** o mesmo que a sincronização (atividades, com o pormenor dos .fit, e a saúde) e corre
+  a análise automática das atividades novas — em segundo plano, com o mesmo relato.
+- Respeita o **Período**: com **Um intervalo de datas**, importa só de «Desde» a «Até» (os dois
+  incluídos); com **Só o mais recente**, a partir do dia antes da última sincronização; com
+  **Todo o histórico**, tudo o que está nas bases.
+- **Substitui da mesma maneira**: as atividades atualizam-se pelo número, os valores de saúde
+  respeitam a Fonte dos indicadores (ver acima). Conta como a última sincronização.
+
+Quando é útil:
+- correste o GarminDB por fora (numa linha de comandos) e queres trazer o resultado;
+- mudaste algo do lado da Perennia (desligaste «respeitar a Fonte», alargaste o intervalo) e queres
+  voltar a importar sem descarregar outra vez;
+- a sincronização descarregou bem mas a importação para a Perennia falhou ou foi cancelada.
+
+Sem bases do GarminDB ainda, avisa que não há nada para importar e diz para usares primeiro
+**Sincronizar agora**. Para o delta: se o GarminDB já tiver os dias até hoje, basta o intervalo
+com «Desde» na data de referência e **Só importar**; se não tiver (ou queres os dados acabados de
+vir do Garmin), **Sincronizar agora** com «Voltar a descarregar».
+
 ### Backups e Sincronização (botão na barra do topo)
 
 Tudo o que a Perennia guarda — **mesmo tudo** — sai num só ficheiro `.zip`,
