@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1736 testes
+python -m unittest discover -s tests -t .       # 1748 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -64,6 +64,10 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 48** — **Gráfico do dia** (no dia do calendário e no Diário de saúde): as **fases do
+  sono**, o **stress** (pelo nível), a **FC** e a **HRV** ao longo de 24 h, com a Body Battery do
+  dia, o sono, o stress, a FC e a HRV por baixo; ←/→ mudam de dia. Corrigido: com o GarminDB 4 o
+  **sono e a HRV não entravam** (estão em `sleep.db` e `hrv.db`).
 - **Ronda 47** — **Um só menu Rotas** no ecrã inicial: os .gpx e os segmentos juntos (separadores
   Rotas (.gpx), Segmentos, Perennia, Strava, Biblioteca), fora do ciclismo e da corrida; Enter numa
   rota: começar no ciclismo ou na corrida, objetivos, eventos, segmentos, converter, desativar. Ao
@@ -573,8 +577,10 @@ perennia/core/           lógica — sem interface, sem rádio, inteiramente tes
   fitness_tests.py   testes de aptidão das quatro modalidades
   health.py          diário, métricas, análises clínicas, importação
   labs.py            Excel das análises, catálogo de parâmetros e referências
-  importers.py       HRV4Training (formato do export) e a garmin.db do GarminDB
+  importers.py       HRV4Training (formato do export) e as bases do GarminDB (garmin.db,
+                     sleep.db, hrv.db)
   garmin_sync.py     Sincronização: opções e comando do GarminDB, atividades
+  intraday.py        as séries do dia do Garmin (fases do sono, stress, FC, HRV)
   sport_challenges.py Desafios de todos os desportos, com data limite
   segments.py        segmentos do Strava numa rota e o segmento ao vivo
   rowing.py          remo: sessão, treinos, testes, Regata, recuperação
@@ -681,7 +687,7 @@ perennia/ui/             app.py (ecrãs) · sport_screens.py (força, construtor
                      que prepara a sessão) · ride_report_screens.py
                      (infográficos) · feedback_screens.py ·
                      layout_screens.py (ecrã da sessão) · calendar_screens.py ·
-                     day_popups.py (a janela do dia e o planear) · sound_screens.py (configurações sonoras) ·
+                     day_popups.py (a janela do dia e o planear) · day_chart.py (o gráfico do dia) · sound_screens.py (configurações sonoras) ·
                      load_screens.py (carga e prontidão) ·
                      strength_builder_screens.py · strength_analysis_screens.py ·
                      exercise_stats_screens.py · adhoc_screens.py (AdHoc Analysis) ·
@@ -701,7 +707,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1736 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1748 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

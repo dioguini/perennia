@@ -69,6 +69,7 @@ GROUPS: dict[str, tuple[str, str]] = {
     "rowadapt": ("Remo · ERG Adaptativo", "Rowing · Adaptive ERG"),
     "events": ("Iron Challenges e Perennia Games", "Iron Challenges and Perennia Games"),
     "gpx": ("Menu Rotas (.gpx)", "Routes menu (.gpx)"),
+    "daychart": ("Gráfico do dia (sono, stress, FC)", "Day chart (sleep, stress, HR)"),
 }
 
 
@@ -926,6 +927,31 @@ OPTIONS: tuple[Opt, ...] = (
        lo=2, hi=200, step=1, unit="h",
        hint_pt="o tempo mais longo que a lista do objetivo propõe",
        hint_en="the longest time the goal list offers"),
+    _o("garmin_intraday", "daychart", "Garmin: trazer as séries do dia",
+       "Garmin: bring the day series", BOOL, True,
+       hint_pt="ao sincronizar: as fases do sono, o stress, a FC e a HRV com hora, para o "
+               "gráfico do dia (a Body Battery só tem os valores do dia)",
+       hint_en="when syncing: sleep stages, stress, HR and HRV with their time, for the day "
+               "chart (Body Battery only has the day's values)"),
+    _o("garmin_intraday_days", "daychart", "Séries do dia: guardar os últimos",
+       "Day series: keep the last", INT, 365, lo=0, hi=3650, step=30, unit="dias",
+       hint_pt="0 = todos (a FC ao minuto ocupa ~1 MB por mês)",
+       hint_en="0 = all (minute HR takes ~1 MB a month)"),
+    _o("day_chart_start_h", "daychart", "O gráfico do dia começa às",
+       "The day chart starts at", INT, 0, lo=0, hi=23, step=1, unit="h",
+       hint_pt="0 = o dia de calendário; das 12 h em diante começa na véspera (18 = das 18 h da "
+               "véspera às 18 h, com a noite inteira)",
+       hint_en="0 = the calendar day; from 12 h on it starts the day before (18 = from 18:00 the "
+               "day before to 18:00, with the whole night)"),
+    _o("day_stress_low", "daychart", "Stress: baixo a partir de", "Stress: low from", INT, 26,
+       lo=1, hi=99, step=1, unit="",
+       hint_pt="abaixo disto é descanso (azul); a escala do Garmin: 0–25 descanso",
+       hint_en="below this is rest (blue); Garmin's scale: 0–25 rest"),
+    _o("day_stress_mid", "daychart", "Stress: médio a partir de", "Stress: medium from", INT, 51,
+       lo=2, hi=99, step=1, unit="", hint_pt="Garmin: 26–50 baixo", hint_en="Garmin: 26–50 low"),
+    _o("day_stress_high", "daychart", "Stress: alto a partir de", "Stress: high from", INT, 76,
+       lo=3, hi=100, step=1, unit="", hint_pt="Garmin: 51–75 médio, 76–100 alto",
+       hint_en="Garmin: 51–75 medium, 76–100 high"),
     _o("key_repeat_delay_ms", "notes", "Teclado: Backspace carregado começa a repetir ao fim de",
        "Keyboard: held Backspace starts repeating after", INT, 450, lo=150, hi=1500, step=50,
        unit="ms", hint_pt="ao escrever, manter o Backspace carregado apaga seguido (como num "

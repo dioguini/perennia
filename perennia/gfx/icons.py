@@ -75,6 +75,7 @@ _BUTTON_RULES = (
     (r"^terminar|^parar|^finish|^stop", "ui_stop"),
     (r"^comecar|^iniciar|^retomar|^continuar|^start|^resume", "ui_play"),
     (r"^voltar|^back|^colheitas", "back"),
+    (r"anterior$|^previous", "back"),                   # «Dia anterior»: a seta para trás
     # (ronda 42) os indicadores dos seletores manuais, entre o − e o +
     (r"^vel\.|^velocidade|^speed", "speed"), (r"^incl\.|^inclinacao|^incline", "grade"),
     (r"^res\.|^resistencia|^resistance|^nivel|^level", "zones"),

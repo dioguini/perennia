@@ -1332,6 +1332,15 @@ def sync_into_perennia(db: Database, opts: Options, folder: str | Path | None = 
                           created=rep.get("created", []), kept=rep.get("kept", 0))
         elif "activities" not in opts.stats:
             raise FileNotFoundError(f"não encontrei {folder / 'garmin.db'}")
+    from . import options
+    if tables and options.get(db, "garmin_intraday"):
+        # as séries do dia (ronda 48): fases do sono, stress, FC e HRV com hora
+        from . import intraday
+        try:
+            report["intraday"] = intraday.import_garmindb(db, folder, since=since, until=until,
+                                                          stats=opts.stats)
+        except sqlite3.Error:
+            report["intraday"] = {}
     if "activities" in opts.stats:
         rep = import_activities(db, folder, since=since, until=until)
         report.update(activities=rep["activities"], new_activities=rep["new"],
@@ -1401,6 +1410,12 @@ def sync(db: Database, opts: Options, runner: Callable | None = None,
     elif "activities" in opts.stats:
         log.detail(tr("atividades: {n} ({k} novas)", "activities: {n} ({k} new)",
                       n=rep["activities"], k=rep["new_activities"]))
+    series = {k: v for k, v in (rep.get("intraday") or {}).items() if v}
+    if series:
+        names = {"sleep": tr("sono", "sleep"), "stress": "stress", "hr": tr("FC", "HR"),
+                 "hrv": "HRV"}
+        log.detail(tr("séries do dia: ", "day series: ") +
+                   " · ".join(f"{names.get(k, k)} {n}" for k, n in series.items()))
     if rep.get("detailed"):
         log.step(tr("A ler os .fit das atividades (potência, TSS, IF)",
                     "Reading the activities' .fit files (power, TSS, IF)"))
