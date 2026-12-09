@@ -111,6 +111,11 @@ class DayPopup(PopupMixin, Screen):
         if not items:
             items.append(Item(tr("Nada feito nem planeado neste dia", "Nothing done or planned "
                                  "on this day"), enabled=False))
+        if self.day <= date.today():              # o gráfico do dia (ronda 48)
+            items.append(Item(tr("Sono, stress e FC do dia", "The day's sleep, stress and HR"),
+                              detail=tr("o gráfico das 24 h (séries do Garmin)",
+                                        "the 24 h chart (Garmin series)"),
+                              action=self._open_chart, data="day_chart"))
         done_h, total_h = health.completeness(a.db, self.day)
         items.append(Item(tr("Nota do dia", "Day note"), button=True, action=self._edit_note))
         if self.day <= date.today():              # o diário de saúde: até hoje, não no futuro
@@ -174,6 +179,10 @@ class DayPopup(PopupMixin, Screen):
             return
         from perennia.ui.health_screens import DailyLogScreen
         self.app.push(DailyLogScreen(self.app, self.day))
+
+    def _open_chart(self) -> None:
+        from perennia.ui.day_chart import DayChartScreen
+        self.app.push(DayChartScreen(self.app, self.day))
 
     def _open_session(self, e) -> None:
         cs.DayScreen._open_session(self, e)

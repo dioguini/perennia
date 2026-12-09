@@ -289,6 +289,23 @@ GARMIN_METRICS = {
     ("hrv", "status"): ("g_hrv_status", "Estado da HRV (Garmin)", "text", "", "recovery", None),
     ("weight", "weight"): ("weight", None, None, None, None, None),
 }
+# o GarminDB 4 guarda a HRV noutra base (hrv.db), noutra tabela e com outros nomes
+GARMIN_METRICS.update({
+    ("hrv_status_summary", "last_night_average"): GARMIN_METRICS[("hrv", "last_night_avg")],
+    ("hrv_status_summary", "weekly_average"): GARMIN_METRICS[("hrv", "weekly_avg")],
+    ("hrv_status_summary", "hrv_status"): GARMIN_METRICS[("hrv", "status")],
+})
+
+
+# (base, tabela, nome lógico): de onde vem cada dado diário. O GarminDB 4 primeiro; a tabela
+# antiga (GarminDB 3, tudo na garmin.db) só se lê se a nova não existir.
+GARMIN_TABLES = (("garmin.db", "daily_summary", "daily_summary"),
+                 ("sleep.db", "sleep", "sleep"),
+                 ("garmin.db", "sleep", "sleep"),
+                 ("garmin.db", "resting_hr", "resting_hr"),
+                 ("hrv.db", "hrv_status_summary", "hrv"),
+                 ("garmin.db", "hrv", "hrv"),
+                 ("garmin.db", "weight", "weight"))
 
 
 def garmindb_dir(db: Database | None = None) -> Path:
@@ -395,27 +412,50 @@ def _value(raw: Any, conv: str | None) -> Any:
 def import_garmindb(db: Database, folder: str | Path | None = None,
                     since: str | None = None, until: str | None = None,
                     tables: tuple[str, ...] | None = None) -> dict:
-    """Lê a `garmin.db` do GarminDB e grava os valores diários (de `since` a
-    `until`, inclusive, se forem dados; só as `tables` pedidas, se forem)."""
+    """Lê as bases do GarminDB e grava os valores diários (de `since` a `until`, inclusive, se
+    forem dados; só as `tables` pedidas, se forem — os nomes lógicos de `GARMIN_TABLES`).
+    O GarminDB 4 guarda o sono em `sleep.db` e a HRV em `hrv.db`; o 3 guardava tudo na
+    `garmin.db`: lê-se onde estiver (antes só se lia a `garmin.db` e, com o GarminDB 4, o sono
+    e a HRV não entravam, sem aviso)."""
     health.seed(db)
     folder = Path(folder) if folder else garmindb_dir(db)
     path = folder / "garmin.db"
     if not path.exists():
         raise FileNotFoundError(f"não encontrei {path}")
-    src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
-    src.row_factory = sqlite3.Row
-    present = {r[0] for r in src.execute("SELECT name FROM sqlite_master WHERE type='table'")}
     cache: dict = {}
     before = {m["key"] for m in health.metrics(db, include_inactive=True)}
     report = {"days": set(), "values": 0, "tables": [], "kept": 0}
-    for table in ("daily_summary", "sleep", "resting_hr", "hrv", "weight"):
-        if table not in present or (tables is not None and table not in tables):
+    conns: dict[str, sqlite3.Connection | None] = {}
+
+    def open_db(name: str) -> sqlite3.Connection | None:
+        if name not in conns:
+            p = folder / name
+            conns[name] = None
+            if p.exists():
+                c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+                c.row_factory = sqlite3.Row
+                conns[name] = c
+        return conns[name]
+
+    done_logical: set[str] = set()
+    for fname, table, logical in GARMIN_TABLES:
+        if tables is not None and logical not in tables:
+            continue
+        if logical in done_logical:          # a do GarminDB 4 já foi lida: não se lê a antiga
+            continue
+        src = open_db(fname)
+        if src is None:
+            continue
+        present = {r[0] for r in src.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        if table not in present:
             continue
         cols = {r[1] for r in src.execute(f"PRAGMA table_info({table})")}
         wanted = [(c, spec) for (t, c), spec in GARMIN_METRICS.items() if t == table and c in cols]
         if not wanted or "day" not in cols:
             continue
-        report["tables"].append(table)
+        report["tables"].append(logical)
+        done_logical.add(logical)
         sql = f"SELECT day, {', '.join(c for c, _ in wanted)} FROM {table}"
         params: list = []
         where = []
@@ -439,7 +479,9 @@ def import_garmindb(db: Database, folder: str | Path | None = None,
                 if health.import_value(db, day, mid, v, "garmin", report):
                     report["days"].add(day)
                     report["values"] += 1
-    src.close()
+    for c in conns.values():
+        if c is not None:
+            c.close()
     after = {m["key"] for m in health.metrics(db, include_inactive=True)}
     report["created"] = sorted(after - before)
     report["days"] = len(report["days"])

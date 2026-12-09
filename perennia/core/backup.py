@@ -245,12 +245,15 @@ COMPONENTS: tuple[Component, ...] = (
     Component("saude", "Saúde", "Health",
               "valores diários (HRV4Training incluído), métricas (com a suplementação e a "
               "lista dos teus suplementos), análises clínicas com os comentários do médico, as "
-              "medições da pressão arterial e os separadores que criaste (com as notas)",
+              "medições da pressão arterial, os separadores que criaste (com as notas) e as "
+              "séries do dia do Garmin (fases do sono, stress, FC, HRV)",
               "daily values (HRV4Training included), metrics (with the supplements and your "
               "list of supplements), lab reports with the doctor's comments, blood pressure "
-              "readings and the tabs you created (with their notes)",
+              "readings, the tabs you created (with their notes) and the Garmin day series "
+              "(sleep stages, stress, HR, HRV)",
               tables=("metric_defs", "daily_values", "lab_parameters", "lab_reports",
-                      "lab_results", "bp_readings", "health_tabs", "health_tab_notes"),
+                      "lab_results", "bp_readings", "health_tabs", "health_tab_notes",
+                      "intraday"),
               settings=_is_saude),
     Component("calendario", "Calendário", "Calendar",
               "treinos planeados, notas do dia e os eventos do Treinador (com as respostas)",
@@ -298,7 +301,7 @@ ENSURE_MODULES = ("calendar_view", "endurance", "feedback", "fitness_tests", "ga
                   "objectives", "peaks", "rowing", "segments", "session_workouts",
                   "muscles", "strength_builder", "tags", "workout_meta", "bp", "health_tabs",
                   "coach", "programs", "glossary", "block_log", "complexes", "indexes",
-                  "lab_glossary", "iron", "pgames", "route_goals")
+                  "lab_glossary", "iron", "pgames", "route_goals", "intraday")
 
 
 def prepare(db) -> None:
@@ -898,7 +901,7 @@ def _after(db) -> None:
         pass
     # (ronda 46) as etapas dos eventos de um backup antigo (sem a coluna «kind» nas rotas)
     # voltam a ser etapas: as preparações em cache correm outra vez
-    for attr in ("_iron_ok", "_pg_ok", "_route_goals_ok", "_endurance_ok"):
+    for attr in ("_iron_ok", "_pg_ok", "_route_goals_ok", "_endurance_ok", "_intraday_ok"):
         try:
             setattr(db, attr, None)
         except AttributeError:

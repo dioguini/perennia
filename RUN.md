@@ -2639,6 +2639,45 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 48: o gráfico do dia (sono, stress, FC, HRV) e o sono do GarminDB 4
+
+**O sono e a HRV voltam a entrar.** O GarminDB 4 (o que funciona desde 16/11/2026) guarda o sono
+numa base à parte, `sleep.db`, e a HRV noutra, `hrv.db` (tabela `hrv_status_summary`, com outros
+nomes de colunas). A Perennia só lia a `garmin.db`: com o GarminDB 4 o sono (total, profundo,
+leve, REM, acordado, pontuação) e a HRV (noite, semanal, estado) **não entravam, sem aviso**.
+Agora lê-os onde estiverem (o formato antigo continua a servir). Para recuperar o que faltou:
+Sincronização → GarminDB → **Um intervalo de datas** desde 16/11/2026 (ou desde quando quiseres)
+e **Só importar** — as bases do GarminDB já os têm.
+
+**Gráfico do dia.** No dia do calendário (linha **«Sono, stress e FC do dia»**) e no **Diário
+de saúde** (linha **«Gráfico do dia»**). Em 24 h:
+- em cima, as **fases do sono** — acordado, REM, leve, profundo — em quatro alturas, como no
+  Garmin Connect;
+- por baixo, o **stress** em barras de 5 min, pela cor do nível (descanso azul, baixo amarelo,
+  médio laranja, alto vermelho), a **FC** numa linha vermelha (escala à direita) e a **HRV** da
+  noite em pontos verdes;
+- as horas no eixo de baixo e a legenda por baixo do gráfico;
+- por baixo: **Body Battery** (máxima, mínima, carregada), **Sono** (o total da noite, as fases
+  que cabem no gráfico, a pontuação), **Stress** (a média e quanto tempo em cada nível), **FC**
+  (mínima–máxima e a de repouso) e **HRV**.
+- **←/→** (ou **Dia anterior** / **Dia seguinte**, em baixo à direita) mudam de dia; não passa de
+  hoje.
+
+A **Body Battery ao longo do dia não existe no GarminDB** (nem nas bases dele): só os três
+valores do dia, que aparecem por baixo do gráfico. O stress é o que a descarrega, por isso as
+barras mostram quase o mesmo.
+
+**Opções novas** (Definições → Avançado → «Gráfico do dia (sono, stress, FC)»):
+`garmin_intraday` (trazer as séries ao sincronizar, ligado), `garmin_intraday_days` (guardar os
+últimos 365 dias; 0 = todos), `day_chart_start_h` (o gráfico começa às 0 h = o dia de calendário;
+das 12 h em diante começa na véspera — 18 mostra das 18 h da véspera às 18 h, com a noite
+inteira), e os limites dos níveis do stress `day_stress_low` (26), `day_stress_mid` (51) e
+`day_stress_high` (76), os do Garmin.
+
+*Base de dados:* uma tabela nova, **`intraday`** (série, hora, valor, fase, duração, origem), criada
+sozinha ao abrir; entra no backup da componente **Saúde**. *Rebuild:* módulos novos —
+`perennia/core/intraday.py` e `perennia/ui/day_chart.py`; sem pacotes novos.
+
 ### Ronda 47: um só menu Rotas (os .gpx e os segmentos), .gpx do computador na sessão
 
 **Rotas e Segmentos juntaram-se num só cartão: Rotas.** O ecrã inicial passa a ter doze cartões.
@@ -3871,6 +3910,12 @@ O cartão **Saúde** tem:
   a confeção, "comi doces ao almoço?", "comi doces ao jantar?", "comi fora?",
   proteína, álcool, cafés, água e hora de deitar. Cada métrica tem uma
   **nota** (tecla **N**) e o dia tem uma nota livre.
+- **Gráfico do dia** (no Diário, a linha «Gráfico do dia»; ou no dia do calendário, «Sono, stress
+  e FC do dia»): 24 h com as **fases do sono** em cima, o **stress** em barras pela cor do nível,
+  a **FC** numa linha e a **HRV** da noite em pontos; por baixo a Body Battery do dia (máxima,
+  mínima, carregada — o Garmin não dá a Body Battery hora a hora), o sono, o stress, a FC e a
+  HRV. ←/→ mudam de dia. Precisa das séries do Garmin (Sincronização → GarminDB com
+  Monitorização, Sono e HRV). Opções em **Avançado → Gráfico do dia** (ver «Ronda 48»).
 - **Métricas do diário** (ver «Ronda 20» acima: descontinuar, apagar, perguntas «se sim, onde?»,
   catálogo e CSV): cria as tuas com **+ Nova métrica** (em baixo, à direita, como os
   outros botões de adicionar; sim/não, número, escala 1–5, texto, escolha ou hora), liga e
@@ -4229,7 +4274,16 @@ médio, Body Battery (máxima, mínima, carregada), SpO2, respiração, calorias
 ativas, distância, andares, minutos moderados e vigorosos, sono (total,
 profundo, leve, REM, acordado, pontuação, stress no sono), HRV da noite e
 semanal com o estado, e o peso. Ficam marcados com a origem "garmin";
-voltar a importar atualiza o mesmo dia em vez de duplicar.
+voltar a importar atualiza o mesmo dia em vez de duplicar. O GarminDB 4 guarda o sono em
+`sleep.db` e a HRV em `hrv.db` (o 3 guardava tudo na `garmin.db`): a Perennia lê onde estiverem.
+
+E entram as **séries do dia** (desde a ronda 48; opção «Garmin: trazer as séries do dia»): as
+**fases do sono** (`sleep.db` → `sleep_events`), o **stress** a cada poucos minutos
+(`garmin.db` → `stress`), a **FC** ao longo do dia (`garmin_monitoring.db` → `monitoring_hr`) e
+a **HRV** da noite (`hrv.db` → `hrv_value`). Vêm com os dados escolhidos (Sono → fases;
+Monitorização → stress e FC; HRV → HRV) e desenham o **gráfico do dia** (ver «Gráfico do dia», na
+Saúde). A **Body Battery não tem série**: o GarminDB só guarda a máxima, a mínima e a carregada
+de cada dia. Guardam-se os últimos 365 dias (opção `garmin_intraday_days`; 0 = todos).
 
 Entram também as **atividades** (`garmin_activities.db`): aparecem no fim
 do separador **Histórico** de cada desporto, marcadas «Garmin», com tempo,
@@ -4331,7 +4385,7 @@ Copia-o para uma pen ou para a nuvem.
 | Análises e feedback | o feedback e a análise de cada sessão, picos e curvas de potência |
 | Desafios | desafios e tentativas, os **Iron Challenges** (as etapas) e os eventos dos **Perennia Games** (os desafios), com o estado (em configuração / Pronto) |
 | Testes de aptidão | testes, resultados, testes de FTP |
-| Saúde | valores diários (HRV4Training incluído), métricas, análises clínicas com os comentários do médico, **as medições da pressão arterial** e **os separadores que criaste, com as notas** |
+| Saúde | valores diários (HRV4Training incluído), métricas, análises clínicas com os comentários do médico, **as medições da pressão arterial**, **os separadores que criaste, com as notas** e **as séries do dia do Garmin** (fases do sono, stress, FC, HRV) |
 | Calendário | treinos planeados, notas do dia e **os eventos do Treinador** (com as respostas) |
 | Ficheiros | o que está em `data/in` (treinos, planos, rotas, .csv… a importar) e o que exportaste para `data/out` (treinos, planos, .csv, relatórios); os backups, o Power BI e o GarminDB não entram |
 | Ligações externas (credenciais) | Strava (chaves e sessão) e GarminDB (pastas) — **só se pedires** |
@@ -5533,7 +5587,13 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43, 44, 45, 46 e 47)
+### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43, 44, 45, 46, 47 e 48)
+
+Ronda 48: as bases do GarminDB (`sleep.db`, `hrv.db`, `garmin_monitoring.db`) abrem-se **só
+para leitura** (`mode=ro`); os nomes das tabelas e colunas lidas estão fixos no código (nada vem
+dos ficheiros para dentro de uma consulta); os valores gravam-se com consultas com parâmetros. As
+séries do dia não saem da máquina e guardam-se só os dias da opção. Não há rede nem palavras-passe
+no código novo; a palavra-passe do Garmin continua a não ser guardada em lado nenhum.
 
 Ronda 47: o arrastar de ficheiros para a janela só aceita `.gpx` (e os ficheiros de treino de
 sempre), lê-os com o mesmo leitor XML limitado da importação (sem entidades externas) e recusa-os

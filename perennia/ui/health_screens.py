@@ -562,7 +562,11 @@ class DailyLogScreen(EditScreen):
         db = self.app.db
         health.seed(db)
         vals = health.values_for(db, self.day)
-        rows = [Item(tr("Dia", "Day"), value=day_label(self.day), data="cyc:day")]
+        rows = [Item(tr("Dia", "Day"), value=day_label(self.day), data="cyc:day"),
+                Item(tr("Gráfico do dia", "Day chart"),
+                     detail=tr("sono, stress, FC e HRV ao longo do dia (Garmin)",
+                               "sleep, stress, HR and HRV through the day (Garmin)"),
+                     action=self._open_chart, data="day_chart")]
         groups = self._groups()
         if self.group_filter not in groups:
             self.group_filter = ""
@@ -626,6 +630,10 @@ class DailyLogScreen(EditScreen):
                         tr("←/→ mudar · escreve · N nota da métrica · Esc voltar",
                            "←/→ change · type · N metric note · Esc back"))
         self.list.set_items(rows, keep_index=True)
+
+    def _open_chart(self) -> None:
+        from perennia.ui.day_chart import DayChartScreen
+        self.app.push(DayChartScreen(self.app, self.day))
 
     def _metric(self, field: str) -> dict | None:
         return health.metric(self.app.db, int(field[1:])) if field.startswith("m") else None
