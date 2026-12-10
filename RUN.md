@@ -2639,6 +2639,39 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 49: os treinos virtuais do Garmin Connect com potência, FC, altitude e cadência
+
+**Porque faltavam.** A potência, a FC, a altitude e a cadência ao segundo de uma atividade
+importada vêm do seu **.fit**, que o GarminDB descarrega para `FitFiles/Activities`. A Perennia
+ligava o .fit à atividade **só pelo nome** (tem de começar pelo número da atividade, como
+`123456_ACTIVITY.fit`, o que os aparelhos Garmin gravam). Nos **treinos virtuais** carregados no
+Garmin Connect por outra plataforma (Zwift, MyWhoosh, Rouvy, TrainerRoad…), o Garmin devolve o
+ficheiro **com o nome original** (por exemplo `2026-12-01-18-30-12.fit`): a Perennia não o
+encontrava e a atividade ficava só com o resumo — sem gráfico, sem NP, sem zonas.
+
+**Agora:**
+- um .fit cujo nome não é o de uma atividade liga-se **pela hora de início**: a do
+  `activity_<número>.json` que o GarminDB guarda ao lado (`startTimeGMT`) ou, sem ele, a hora da
+  atividade; com uma folga de ±120 s (opção **«Garmin: ligar o .fit à atividade pela hora»**,
+  `fit_match_tolerance_s`, em Avançado → Ligações externas). A hora de cada ficheiro lido fica
+  guardada, para não reler os .fit em cada sincronização;
+- o leitor de .fit aceita ficheiros com o **tamanho errado no cabeçalho** (há plataformas que o
+  escrevem a 0) ou **cortados no fim** — lê o que lá está; antes recusava-os e a atividade ficava
+  marcada como «estragada» para sempre. As que estavam assim são lidas outra vez (uma vez);
+- os **registos de tempo comprimido** do .fit passam a ter hora (antes ficavam sem ela);
+- a **cadência** entra no gráfico das atividades importadas (com a potência, a FC e a altitude);
+- a ficha de uma atividade do Garmin sem .fit diz **«Ficheiro .fit: não encontrado»** (ou «não se
+  lê») e o que fazer.
+
+**Para as que já importaste:** basta sincronizar outra vez (ou **Só importar**): as que estão
+sem .fit são procuradas de novo. Se mesmo assim ficar «não encontrado», o GarminDB não
+descarregou o ficheiro dessa atividade: sincroniza com **Descarregar** e **Voltar a descarregar o
+que já existe** ligados, ou carrega o .fit (exportado do Zwift ou do Garmin Connect → «Exportar
+original») no **Upload manual**.
+
+*Base de dados:* nada muda (a hora dos .fit lidos guarda-se nas definições, `garmin_fit_starts`).
+*Rebuild:* sem módulos nem pacotes novos.
+
 ### Ronda 48: o gráfico do dia (sono, stress, FC, HRV) e o sono do GarminDB 4
 
 **O sono e a HRV voltam a entrar.** O GarminDB 4 (o que funciona desde 16/11/2026) guarda o sono
@@ -4291,6 +4324,14 @@ distância, FC, subida e carga. As distâncias são convertidas para km e m
 quando o GarminDB está em milhas e pés (`settings.metric = false`).
 Importar outra vez não as duplica.
 
+**O .fit de cada atividade** (em `data/garmin/bases/FitFiles/Activities`) dá a potência, a FC,
+a altitude e a cadência ao segundo (o gráfico da análise), a NP, a TSS e as zonas. Liga-se à
+atividade pelo nome (`<número>_ACTIVITY.fit`) ou, nos **treinos virtuais** (Zwift, MyWhoosh,
+Rouvy…), cujo .fit o Garmin Connect devolve com o nome original (`2026-12-01-18-30-12.fit`),
+**pela hora de início** (±120 s, opção `fit_match_tolerance_s`; vale a hora do
+`activity_<número>.json` do GarminDB). Sem .fit, a ficha da atividade diz «Ficheiro .fit: não
+encontrado» — volta a sincronizar com «descarregar», ou carrega o .fit no Upload manual.
+
 A Saúde (**Importar dados → Sincronização (GarminDB)**) abre o mesmo ecrã.
 
 #### Trazer o «delta»: de uma data até hoje, substituindo o que já existe
@@ -5587,7 +5628,12 @@ Recomendado: **fecha a Perennia antes de alterar** a base (ou trabalha numa cóp
 aberta é seguro. A descrição de cada tabela e coluna está em **[DB.md](DB.md)** (gerado com `python
 tools/db_doc.py`; com `python tools/db_doc.py data/perennia.db` também conta as linhas).
 
-### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43, 44, 45, 46, 47 e 48)
+### Segurança (revisão da ronda 37, revista na 39, 40, 41, 42, 43, 44, 45, 46, 47, 48 e 49)
+
+Ronda 49: o leitor de .fit continua a ler só dentro do ficheiro (para na primeira mensagem
+incompleta, sem ler fora dos limites); os `activity_<número>.json` do GarminDB leem-se como
+dados (só o campo `startTimeGMT`, com o formato verificado); só se procuram ficheiros dentro de
+`data/garmin/bases`. Nada sai da máquina.
 
 Ronda 48: as bases do GarminDB (`sleep.db`, `hrv.db`, `garmin_monitoring.db`) abrem-se **só
 para leitura** (`mode=ro`); os nomes das tabelas e colunas lidas estão fixos no código (nada vem
@@ -5728,7 +5774,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1748 testes a passar).
+**Verificado com testes automáticos nesta versão** (1757 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,

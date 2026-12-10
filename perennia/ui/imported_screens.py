@@ -124,6 +124,17 @@ def rows_for(db, r: dict, app=None, analysis: bool = True) -> list[Item]:
         from pathlib import Path
         out.append(Item(tr("Ficheiro .fit", "FIT file"), value=Path(f).name, enabled=False,
                         detail=tr("descarregado pelo GarminDB", "downloaded by GarminDB")))
+    elif r.get("source") == "garmindb":
+        # (ronda 49) sem .fit não há gráfico (potência, FC, altitude, cadência): diz-se porquê
+        out.append(Item(tr("Ficheiro .fit", "FIT file"),
+                        value=tr("não se lê", "unreadable") if f else tr("não encontrado",
+                                                                          "not found"),
+                        enabled=False, detail=tr(
+                            "sem ele não há potência, FC, altitude nem cadência ao segundo. "
+                            "Volta a sincronizar (com «descarregar»), ou carrega o .fit no "
+                            "Upload manual", "without it there is no per-second power, HR, "
+                            "altitude or cadence. Sync again (with «download»), or load the "
+                            ".fit in Manual upload")))
     return out
 
 

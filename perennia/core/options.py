@@ -927,6 +927,13 @@ OPTIONS: tuple[Opt, ...] = (
        lo=2, hi=200, step=1, unit="h",
        hint_pt="o tempo mais longo que a lista do objetivo propõe",
        hint_en="the longest time the goal list offers"),
+    _o("fit_match_tolerance_s", "links", "Garmin: ligar o .fit à atividade pela hora (±)",
+       "Garmin: match the .fit to the activity by time (±)", INT, 120, lo=10, hi=900, step=10,
+       unit="s",
+       hint_pt="os .fit dos treinos virtuais (Zwift, MyWhoosh…) vêm com o nome original, sem o "
+               "número da atividade: ligam-se pela hora de início, com esta folga",
+       hint_en="virtual rides' .fit files (Zwift, MyWhoosh…) keep their original name, without "
+               "the activity number: they are matched by start time, with this margin"),
     _o("garmin_intraday", "daychart", "Garmin: trazer as séries do dia",
        "Garmin: bring the day series", BOOL, True,
        hint_pt="ao sincronizar: as fases do sono, o stress, a FC e a HRV com hora, para o "

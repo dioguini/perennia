@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1748 testes
+python -m unittest discover -s tests -t .       # 1757 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -64,6 +64,9 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 49** — Os **treinos virtuais** importados do Garmin Connect (Zwift, MyWhoosh…) já
+  têm potência, FC, altitude e **cadência**: o .fit, que vem com o nome original, liga-se à
+  atividade pela hora de início; o leitor aceita .fit com o cabeçalho errado ou cortados.
 - **Ronda 48** — **Gráfico do dia** (no dia do calendário e no Diário de saúde): as **fases do
   sono**, o **stress** (pelo nível), a **FC** e a **HRV** ao longo de 24 h, com a Body Battery do
   dia, o sono, o stress, a FC e a HRV por baixo; ←/→ mudam de dia. Corrigido: com o GarminDB 4 o
@@ -707,7 +710,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1748 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1757 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

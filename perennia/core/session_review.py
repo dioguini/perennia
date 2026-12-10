@@ -248,6 +248,9 @@ def series(db, sess: fbm.Session) -> dict:
             if any(recs["alt"]):
                 lines.append((tr("Altitude (m)", "Altitude (m)"), [v or 0 for v in recs["alt"]],
                               (120, 200, 150)))
+            if any(recs.get("cadence") or []):       # (ronda 49) a cadência também
+                lines.append((tr("Cadência (rpm)", "Cadence (rpm)"),
+                              [v or 0 for v in recs["cadence"]], (230, 160, 60)))
             out["lines"] = lines
     elif sess.kind == "strength":
         out["t"] = [t for t, *_x in sess.samples]
@@ -279,7 +282,8 @@ def imported_records(db, aid: str) -> dict | None:
     except Exception:
         return None
     rec = {"hr": info.get("_hr") or [], "power": info.get("_power") or [],
-           "speed": info.get("_speed") or [], "alt": info.get("_alt") or []}
+           "speed": info.get("_speed") or [], "alt": info.get("_alt") or [],
+           "cadence": info.get("_cad") or []}
     if len(_RECORDS_CACHE) > 8:
         _RECORDS_CACHE.clear()
     _RECORDS_CACHE[f] = rec
