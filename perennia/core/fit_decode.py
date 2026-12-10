@@ -81,12 +81,21 @@ def decode(path: str | Path) -> dict[str, list[dict]]:
         raise FitError("não é um ficheiro .fit")
     hdr = data[0]
     size = struct.unpack_from("<I", data, 4)[0]
-    if len(data) < hdr + size + 2:
-        raise FitError("o ficheiro .fit está incompleto")
-    end = min(len(data) - 2, hdr + size)
-    pos = hdr
-    defs: dict[int, dict] = {}
+    # (ronda 49) um tamanho no cabeçalho que não bate com o ficheiro (0, ou maior do que ele —
+    # há plataformas de treino virtual que o escrevem assim, ou o ficheiro ficou cortado) já não
+    # recusa o ficheiro: lê-se o que lá está e para-se na primeira mensagem incompleta
+    end = hdr + size if size and len(data) >= hdr + size + 2 else len(data)
     out: dict[str, list[dict]] = {n: [] for n in MESSAGES.values()}
+    try:
+        _decode_body(data, hdr, end, out)
+    except (IndexError, struct.error) as e:
+        if not (out["record"] or out["session"]):
+            raise FitError("o ficheiro .fit está incompleto") from e
+    return out
+
+
+def _decode_body(data: bytes, pos: int, end: int, out: dict) -> None:
+    defs: dict[int, dict] = {}
     last_ts = 0
     while pos < end:
         rh = data[pos]
@@ -103,7 +112,7 @@ def decode(path: str | Path) -> dict[str, list[dict]]:
             if d is None:
                 raise FitError("dados sem definição")
             msg, pos = _read_data(data, pos, d, None)
-            msg["timestamp"] = _when(last_ts) if last_ts else None
+            msg["timestamp"] = last_ts if last_ts else None
             _keep(out, d, msg)
             continue
         local = rh & 0x0F
@@ -134,10 +143,13 @@ def decode(path: str | Path) -> dict[str, list[dict]]:
         if d is None:
             raise FitError("dados sem definição")
         msg, pos = _read_data(data, pos, d, None)
-        if "timestamp" in msg and isinstance(msg["timestamp"], datetime):
-            last_ts = int((msg["timestamp"] - FIT_EPOCH).total_seconds())
+        # a referência dos tempos comprimidos: o campo 253 (bruto, em segundos FIT) de qualquer
+        # mensagem (antes comparava-se com um datetime que ali ainda não existe, e os registos
+        # de tempo comprimido ficavam sem hora)
+        raw_ts = msg.get("timestamp", msg.get("f253"))
+        if isinstance(raw_ts, int):
+            last_ts = raw_ts
         _keep(out, d, msg)
-    return out
 
 
 def _read_data(data: bytes, pos: int, d: dict, _unused) -> tuple[dict, int]:

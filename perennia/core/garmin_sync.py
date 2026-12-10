@@ -1239,6 +1239,99 @@ def fit_index(folder: Path) -> dict[str, Path]:
     return out
 
 
+def _fit_start(path: Path) -> datetime | None:
+    """A hora de início (UTC) de um .fit: a da sessão ou a do primeiro registo."""
+    from . import fit_decode
+    try:
+        msgs = fit_decode.decode(path)
+    except Exception:
+        return None
+    for m in msgs["session"][:1] + msgs["record"][:1] + msgs["file_id"][:1]:
+        for k in ("start_time", "timestamp", "time_created"):
+            v = m.get(k)
+            if isinstance(v, datetime):
+                return v
+    return None
+
+
+def _json_starts(root: Path, ids: set[str]) -> dict[str, datetime]:
+    """{id: início em UTC} pelos `activity_<id>.json` que o GarminDB guarda ao lado dos .fit
+    (o campo `startTimeGMT`)."""
+    from datetime import timezone
+    out: dict[str, datetime] = {}
+    for p in root.rglob("activity_*.json"):
+        m = re.fullmatch(r"activity_(\d+)", p.stem)
+        if not m or m.group(1) not in ids:
+            continue
+        try:
+            gmt = json.loads(p.read_text(encoding="utf-8")).get("startTimeGMT")
+            out[m.group(1)] = datetime.strptime(str(gmt)[:19], "%Y-%m-%d %H:%M:%S").replace(
+                tzinfo=timezone.utc)
+        except (OSError, ValueError, TypeError, AttributeError):
+            continue
+    return out
+
+
+def match_by_time(db: Database, folder: Path, rows: list, index: dict[str, Path]
+                  ) -> dict[str, Path]:
+    """(Ronda 49) Os .fit cujo nome não começa pelo número da atividade — os dos treinos
+    virtuais (Zwift, MyWhoosh, Rouvy…) que o Garmin Connect devolve com o nome do ficheiro
+    original, como «2026-12-01-18-30-12.fit» — ligam-se à atividade pela hora de início
+    (±`fit_match_tolerance_s`). A hora de cada ficheiro lido guarda-se, para não voltar a ler
+    o .fit em cada sincronização. Devolve {id da atividade: ficheiro}."""
+    from datetime import timezone
+    from . import options
+    base = Path(folder).parent
+    root = next((d for d in (base / "FitFiles", base) if d.is_dir()), None)
+    if root is None or not rows:
+        return {}
+    known = {str(r[0]).split(":", 1)[-1] for r in db.conn.execute(
+        "SELECT id FROM synced_activities WHERE source = 'garmindb'")}
+    named = {p for k, p in index.items() if k in known}
+    cache: dict = db.get("garmin_fit_starts", {}) or {}
+    starts: list[tuple[datetime, Path]] = []
+    changed = False
+    for p in root.rglob("*.fit"):
+        if p in named:
+            continue
+        stamp = f"{p.stat().st_size}:{int(p.stat().st_mtime)}"
+        hit = cache.get(str(p))
+        if hit and hit.get("stamp") == stamp:
+            when = datetime.fromisoformat(hit["start"]) if hit.get("start") else None
+        else:
+            when = _fit_start(p)
+            cache[str(p)] = {"stamp": stamp, "start": when.isoformat() if when else None}
+            changed = True
+        if when is not None:
+            starts.append((when, p))
+    if changed:
+        db.set("garmin_fit_starts", cache)
+    if not starts:
+        return {}
+    ids = {str(r["id"]).split(":", 1)[-1] for r in rows}
+    gmt = _json_starts(root, ids)
+    tol = float(options.get(db, "fit_match_tolerance_s"))
+    out: dict[str, Path] = {}
+    used: set[Path] = set()
+    for r in rows:
+        aid = str(r["id"]).split(":", 1)[-1]
+        when = gmt.get(aid)
+        if when is None and r["started_at"]:
+            try:                                 # a hora local do GarminDB → UTC
+                when = datetime.fromisoformat(str(r["started_at"])[:19]).astimezone(
+                    timezone.utc)
+            except ValueError:
+                when = None
+        if when is None:
+            continue
+        best = min(((abs((s - when).total_seconds()), p) for s, p in starts if p not in used),
+                   default=None, key=lambda x: x[0])
+        if best is not None and best[0] <= tol:
+            out[aid] = best[1]
+            used.add(best[1])
+    return out
+
+
 def set_zones(db: Database, aid: str, hr_zone_s, power_zone_s, tss_source=None) -> None:
     """Guarda as zonas (segundos em cada uma) e de onde veio a TSS de uma atividade importada."""
     db.conn.execute("UPDATE synced_activities SET hr_zone_s = ?, power_zone_s = ?,"
@@ -1258,12 +1351,21 @@ def fit_details(db: Database, folder: str | Path | None = None) -> int:
     atividades ganharam pormenor."""
     from . import activity_upload as au
     folder = Path(folder) if folder else db_dir(db)
-    rows = db.conn.execute("SELECT id, sport, moving_s, elapsed_s, distance_m"
+    if not db.get("garmin_fit_retry_r49"):
+        # (ronda 49) os .fit marcados como estragados voltam a ser lidos uma vez: o leitor
+        # passou a aceitar os ficheiros com o tamanho do cabeçalho errado ou cortados no fim
+        db.conn.execute("UPDATE synced_activities SET fit_file = NULL WHERE source = 'garmindb'"
+                        " AND fit_file LIKE '!%'")
+        db.set("garmin_fit_retry_r49", True)
+    rows = db.conn.execute("SELECT id, sport, moving_s, elapsed_s, distance_m, started_at"
                            " FROM synced_activities WHERE source = 'garmindb'"
                            " AND fit_file IS NULL").fetchall()
     if not rows:
         return 0
     index = fit_index(folder)
+    missing = [r for r in rows if str(r["id"]).split(":", 1)[-1] not in index]
+    if missing:
+        index = {**index, **match_by_time(db, folder, missing, index)}
     if not index:
         return 0
     n = 0

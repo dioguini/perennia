@@ -130,6 +130,7 @@ def parse_fit(path: Path) -> dict:
     info["_power"] = [r.get("power") for r in records]
     info["_speed"] = [r.get("enhanced_speed", r.get("speed")) for r in records]
     info["_alt"] = [r.get("enhanced_altitude", r.get("altitude")) for r in records]
+    info["_cad"] = [r.get("cadence") for r in records]
     info["_dist"] = [r.get("distance") for r in records]
     return info
 

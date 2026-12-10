@@ -64,6 +64,9 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 49** — Os **treinos virtuais** importados do Garmin Connect (Zwift, MyWhoosh…) já
+  têm potência, FC, altitude e **cadência**: o .fit, que vem com o nome original, liga-se à
+  atividade pela hora de início; o leitor aceita .fit com o cabeçalho errado ou cortados.
 - **Ronda 48** — **Gráfico do dia** (no dia do calendário e no Diário de saúde): as **fases do
   sono**, o **stress** (pelo nível), a **FC** e a **HRV** ao longo de 24 h, com a Body Battery do
   dia, o sono, o stress, a FC e a HRV por baixo; ←/→ mudam de dia. Corrigido: com o GarminDB 4 o
