@@ -292,5 +292,117 @@ class TestEventsAndCalendars(tg.GuiCase):
         self.assertNotEqual((hist.cal.year, hist.cal.month), (day.year, day.month))
 
 
+t49 = sys.modules.get("test_round49") or importlib.import_module("tests.test_round49")
+
+
+class TestImportedDone(t49.VirtualRide):
+    """O «Prescrito e realizado» mostra sempre o realizado de uma atividade importada."""
+
+    def test_samples_come_from_the_fit(self):
+        from perennia.core import feedback as fbm
+        from perennia.core import garmin_sync as gs
+        self.setup_ride()
+        gs.import_activities(self.app.db, self.dbs)
+        sess = fbm.load_session(self.app.db, "imported", "garmin:555555")
+        self.assertTrue(sess.samples)
+        self.assertTrue(any(p for _t, p, _r, _h in sess.samples))       # % do FTP
+        self.assertTrue(any(h for *_x, h in sess.samples))
+
+    def test_without_a_fit_the_totals_are_written(self):
+        from perennia.core import garmin_sync as gs
+        from perennia.ui.feedback_screens import FeedbackScreen
+        self.setup_ride()
+        gs.import_activities(self.app.db, self.dbs)
+        self.app.db.conn.execute("UPDATE synced_activities SET fit_file = NULL")
+        scr = FeedbackScreen(self.app, "imported", "garmin:555555")
+        self.app.push(scr)
+        self.assertFalse(scr.sess.samples)
+        self.assertTrue(scr.empty.text.startswith("Realizado:"))
+        self.assertIn("km", scr.empty.text)
+
+
+class TestHealthDiaryFilters(tg.GuiCase):
+    def test_source_and_group_filters_top_right(self):
+        from perennia.core import health
+        from perennia.ui import health_screens as hs
+        from perennia.ui.pickers import ChoicePopup
+        db = self.app.db
+        health.seed(db)
+        d = hs.DailyLogScreen(self.app, date.today())
+        self.app.push(d)
+        total = len(d.list.items)
+        self.assertFalse(any(i.label == "Mostrar" for i in d.list.items))   # já não é linha
+        # os dois botões ficam em cima, à direita, sem passar a margem
+        rects = d.filters._rects
+        self.assertEqual([r[3] for r in rects], ["source", "group"])
+        w, h = self.app.window.width, self.app.window.height
+        self.assertLessEqual(rects[-1][0] + rects[-1][2], w - 48 + 1)
+        self.assertGreater(rects[0][1], h / 2)
+        srcs = d._sources()
+        self.assertIn("garmin", srcs)
+        self.press(key.F3)
+        pop = self.screen()
+        self.assertIsInstance(pop, ChoicePopup)
+        self.app.pop()
+        d._pick_source(srcs.index("garmin") + 1)
+        d.enter()
+        self.assertLess(len(d.list.items), total)
+        self.assertTrue(d.filter_labels()[0].startswith("Fonte: GarminDB"))
+        d.on_mouse(rects[1][0] + 5, rects[1][1] + 5)       # um clique no «Grupo ▾»
+        self.assertIsInstance(self.screen(), ChoicePopup)
+
+
+class TestLongevityRecalc(tg.GuiCase):
+    def test_stored_index_and_the_button(self):
+        from perennia.core import longevity as lg
+        from perennia.ui.longevity_screens import LongevityMenu
+        db = self.app.db
+        db.set(lg.SNAPSHOT_KEY, None)
+        self.app._longevity_at_start()                   # ao abrir a app
+        snap = lg.stored(db)
+        self.assertIsNotNone(snap)
+        self.assertTrue(lg.is_current(db))
+        menu = LongevityMenu(self.app)
+        self.app.push(menu)
+        btn = next(i for i in menu.list.items if i.data == "recalc")
+        self.assertTrue(btn.button)
+        self.assertIn("calculado às", menu.chrome.subtitle.text)
+        db.set(lg.SNAPSHOT_KEY, dict(snap, at="2000-01-01T09:15:00"))
+        btn.action()
+        self.assertNotEqual(lg.stored(db)["at"], "2000-01-01T09:15:00")
+
+    def test_a_new_activity_and_an_import_recalculate_once(self):
+        from perennia.core import fitness_tests as ft
+        from perennia.core import longevity as lg
+        db = self.app.db
+        lg.recalc(db)
+        calls = []
+        real = lg.recalc
+        lg.recalc = lambda d, *a, **k: calls.append(1) or real(d, *a, **k)
+        try:
+            t_ = db.conn.execute("SELECT id FROM fitness_tests LIMIT 1").fetchone()
+            ft.add_result(db, t_["id"], 42.0)            # uma atividade: recalcula logo
+            self.assertEqual(len(calls), 1)
+            calls.clear()
+            with lg.batch(db, always=False):             # uma importação: só no fim
+                ft.add_result(db, t_["id"], 43.0)
+                ft.add_result(db, t_["id"], 44.0)
+                self.assertEqual(calls, [])
+            self.assertEqual(len(calls), 1)
+        finally:
+            lg.recalc = real
+        self.assertTrue(lg.is_current(db))
+
+    def test_changed_data_is_noticed(self):
+        from perennia.core import longevity as lg
+        db = self.app.db
+        lg.recalc(db)
+        db.conn.execute("INSERT INTO test_results(test_id, done_on, value, created_at)"
+                        " SELECT id, '2026-12-01', 1, '' FROM fitness_tests LIMIT 1")
+        self.assertFalse(lg.is_current(db))              # por outro caminho: a impressão muda
+        lg.current(db)
+        self.assertTrue(lg.is_current(db))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -32,6 +32,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import health
+from . import index_hooks
 from .db import Database
 
 # ------------------------------------------------------------- HRV4Training
@@ -140,6 +141,7 @@ def _metric_id(db: Database, spec: tuple, cache: dict) -> int | None:
     return mid
 
 
+@index_hooks.once_at_end
 def import_hrv4training(db: Database, path: str | Path, create_unknown: bool = False) -> dict:
     health.seed(db)
     text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
@@ -409,6 +411,7 @@ def _value(raw: Any, conv: str | None) -> Any:
     return raw
 
 
+@index_hooks.once_at_end
 def import_garmindb(db: Database, folder: str | Path | None = None,
                     since: str | None = None, until: str | None = None,
                     tables: tuple[str, ...] | None = None) -> dict:

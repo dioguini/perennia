@@ -119,7 +119,19 @@ def snapshot(db: Database, today: date | None = None) -> dict:
     out["recovery_flags"] = list(rec.data.get("avisos") or [])
     out["recovery"] = rec.data.get("recuperacao") or {}
     out["weak_axes"] = weak_axes(db, today)
+    out["events"] = upcoming_events(db, today)
     return out
+
+
+def upcoming_events(db: Database, today: date | None = None) -> list[dict]:
+    """(Ronda 50) Os eventos com data de todos os desportos (Únicos, resistência, força,
+    Iron Challenges e Perennia Games com data), de hoje em diante: o Treinador conhece-os."""
+    from . import event_days
+    days = int(_opt(db, "coach_events_days"))
+    return [{"nome": e["name"], "tipo": e["kind"], "desporto": e["sport"],
+             "data": e["day"].isoformat(), "dias_ate": (e["day"] - (today or date.today())).days,
+             "prioridade": e["priority"]}
+            for e in event_days.upcoming(db, today, days)]
 
 
 def snapshot_facts(s: dict) -> dict:
@@ -133,14 +145,15 @@ def snapshot_facts(s: dict) -> dict:
             "dias_desde_ultima": s["days_since_last"],
             "sessao_mais_longa_h": {k: round(v / 3600, 1) for k, v in s["longest_s"].items()},
             "recuperacao": s["recovery"], "avisos_recuperacao": s["recovery_flags"],
-            "eixos_fracos_longevidade": [a for a, _v in s["weak_axes"]]}
+            "eixos_fracos_longevidade": [a for a, _v in s["weak_axes"]],
+            "proximos_eventos": s.get("events") or []}
 
 
 def weak_axes(db: Database, today: date | None = None, period: str = "3m"
               ) -> list[tuple[str, float]]:
     """Os eixos da longevidade abaixo do limiar, do mais fraco para o menos."""
     try:
-        res = lg.compute(db, today)
+        res = lg.current(db) if today in (None, date.today()) else lg.compute(db, today)
     except Exception:
         return []
     axes = (res.get(period) or {}).get("axes") or {}
@@ -1237,7 +1250,7 @@ def longevity_path(db: Database, today: date | None = None) -> Advice:
     today = today or date.today()
     a = Advice(tr("Caminho para a longevidade", "Path to longevity"), tone="good")
     try:
-        res = lg.compute(db, today)
+        res = lg.current(db) if today == date.today() else lg.compute(db, today)
     except Exception:
         res = {}
     cur = res.get("3m") or {}
@@ -1335,6 +1348,17 @@ def suggest_today(db: Database, today: date | None = None) -> Advice:
     a.add(tr("Como estás", "How you are"), form_text(s) + (
         " " + tr("Recuperação: {f}.", "Recovery: {f}.", f=", ".join(s["recovery_flags"]))
         if s["recovery_flags"] else ""))
+    soon = [e for e in s.get("events") or [] if e["dias_ate"] <= 21]
+    if soon:                                   # (ronda 50) o próximo evento, de qualquer desporto
+        e = soon[0]
+        a.add(tr("Próximo evento", "Next event"),
+              tr("«{n}» ({s}) daqui a {d} dias — {t}", "«{n}» ({s}) in {d} days — {t}",
+                 n=e["nome"], s=sport_name(e["desporto"]), d=e["dias_ate"],
+                 t=tr("descansa mais e não inventes nada novo", "rest more and try nothing new")
+                 if e["dias_ate"] <= int(_opt(db, "coach_taper_days")) else
+                 tr("é a fase específica: treina como vais competir",
+                    "it's the specific phase: train the way you'll compete")))
+        a.data["proximo_evento"] = e
     try:
         planned = [e for e in cal.planned_for(db, today) if not e.done]
     except Exception:

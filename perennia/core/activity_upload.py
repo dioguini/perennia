@@ -326,6 +326,8 @@ def save(db, info: dict, sport: str | None = None, name: str | None = None) -> s
         tg.tag_imported(db)
     except Exception:
         pass
+    from . import index_hooks                 # (ronda 50) o índice de longevidade
+    index_hooks.activity_done(db)
     return uid
 
 

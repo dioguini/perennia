@@ -50,10 +50,24 @@ class LongevityMenu(Screen):
     # ------------------------------------------------------------ índice
 
     def result(self, fresh: bool = False) -> dict:
+        """O índice guardado (recalcula-se sozinho ao abrir a app, depois de cada atividade e no
+        fim de cada importação — e se os dados mudaram desde o último cálculo)."""
         if self._result is None or fresh or time.monotonic() - self._result_at > 30:
-            self._result = lg.compute(self.app.db)
+            self._result = lg.current(self.app.db)
             self._result_at = time.monotonic()
         return self._result
+
+    def recalc(self) -> None:
+        """«Recalcular o índice»: refaz o cálculo de todo o histórico, já."""
+        self._result = lg.recalc(self.app.db)
+        self._result_at = time.monotonic()
+        self.enter()
+        self.app.message(tr("Índice de longevidade recalculado", "Longevity index recalculated"))
+
+    def calc_time(self) -> str:
+        snap = lg.stored(self.app.db) or {}
+        at = str(snap.get("at") or "")
+        return at[11:16] if len(at) >= 16 else ""
 
     def enter(self) -> None:
         if self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] == "formula":
@@ -85,14 +99,19 @@ class LongevityMenu(Screen):
             rows.append(Item(lg.period_label(key), value=f"{idx:.0f}", detail=detail,
                              data=("period", key)))
         from perennia.ui import coach_screens
+        rows.append(Item(tr("Recalcular o índice", "Recalculate the index"), button=True,
+                         action=self.recalc, data="recalc"))
         rows.append(Item(tr("Treinador: caminho para a longevidade",
                             "Coach: path to longevity"), button=True, primary=True,
                          action=lambda: coach_screens.open_longevity(self.app)))
+        when = self.calc_time()
         self.chrome.set(self.TITLE(),
                         tr("O índice (0–100) de cada período · o radar mostra onde o corpo tem "
                            "estado mais ou menos concentrado",
                            "The index (0–100) of each period · the radar shows where the body "
-                           "has been more or less focused"),
+                           "has been more or less focused")
+                        + (tr(" · calculado às {h}", " · calculated at {h}", h=when)
+                           if when else ""),
                         tr("↑↓ período · o radar acompanha · cada treino, hábito e teste conta",
                            "↑↓ period · the radar follows · every workout, habit and test counts"))
         self.list.set_items(rows, keep_index=True)

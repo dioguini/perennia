@@ -60,6 +60,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from . import importers
+from . import index_hooks
 from .db import Database, now_iso
 from .i18n import tr
 
@@ -1154,6 +1155,7 @@ def _seconds(t: Any) -> float | None:
     return int(m.group(1)) * 3600 + int(m.group(2)) * 60 + float(m.group(3))
 
 
+@index_hooks.once_at_end
 def import_activities(db: Database, folder: str | Path | None = None,
                       since: str | None = None, until: str | None = None,
                       metric: bool | None = None) -> dict:
@@ -1457,6 +1459,7 @@ def sync_into_perennia(db: Database, opts: Options, folder: str | Path | None = 
     return report
 
 
+@index_hooks.once_at_end
 def sync(db: Database, opts: Options, runner: Callable | None = None,
          run_source: bool = True, log: SyncLog | None = None, password: str | None = None
          ) -> tuple[bool, str, dict | None]:

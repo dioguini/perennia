@@ -523,6 +523,12 @@ OPTIONS: tuple[Opt, ...] = (
        "Too heavy a workout: times the usual load", FLOAT, 2.2, lo=1.2, hi=6.0, step=0.1),
     _o("coach_history_days", "coach", "Treinador: dias de histórico que conta",
        "Coach: days of history it weighs", INT, 42, lo=14, hi=180, step=1, unit="d"),
+    _o("coach_events_days", "coach", "Treinador: eventos que tem em conta (dias à frente)",
+       "Coach: events it takes into account (days ahead)", INT, 365, lo=30, hi=1095, step=30,
+       unit="d", hint_pt="os eventos com data de todos os desportos (Únicos, resistência, força, "
+       "Iron Challenges e Perennia Games com data) até quantos dias à frente",
+       hint_en="dated events of every sport (Single, endurance, strength, Iron Challenges and "
+       "Perennia Games with a date) up to how many days ahead"),
     _o("coach_taper_days", "coach", "Evento: dias de afinação antes", "Event: taper days before",
        INT, 7, lo=2, hi=21, step=1, unit="d"),
     _o("coach_plan_weeks_max", "coach", "Evento: semanas que vão para o calendário",

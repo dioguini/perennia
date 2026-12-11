@@ -20,7 +20,8 @@ from perennia.gfx.compat import label as make_label
 from perennia.ui.app import FtpRouteChoice, Screen, SnapshotUnsaved
 from perennia.ui.goal_popup import GoalPopup
 from perennia.ui.sport_screens import EditPopup, EditScreen
-from perennia.ui.widgets import ACCENT, BAD, Chart, DIM, Dropdown, GOOD, PANEL, TEXT, Item
+from perennia.ui.widgets import (ACCENT, BAD, DIM, GOOD, PANEL, TEXT, Chart, Dropdown, Item,
+                                 fit_text)
 
 WEEKDAYS_PT = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
@@ -549,6 +550,10 @@ class DailyLogScreen(EditScreen):
         super().__init__(app)
         self.day = day
         self.group_filter = ""              # «» = todos os grupos
+        self.source_filter: str | None = None   # None = todas as fontes; «» = «Qualquer»
+        # (Ronda 50) os filtros Fonte e Grupo: em cima, à direita (F3 / F4 no teclado)
+        from perennia.ui.widgets import ActionButtons
+        self.filters = ActionButtons()
 
     def _groups(self) -> list[str]:
         """Os grupos que têm perguntas (por ordem), para o filtro do diário."""
@@ -570,14 +575,9 @@ class DailyLogScreen(EditScreen):
         groups = self._groups()
         if self.group_filter not in groups:
             self.group_filter = ""
-        if len(groups) > 1:
-            rows.append(Item(tr("Mostrar", "Show"), value=group_name(self.group_filter)
-                             if self.group_filter else tr("todos os grupos", "all groups"),
-                             dropdown=Dropdown(
-                                 [tr("Todos os grupos", "All groups")] +
-                                 [group_name(g) for g in groups],
-                                 groups.index(self.group_filter) + 1 if self.group_filter else 0,
-                                 self._pick_group, title=tr("Mostrar", "Show"))))
+        if self.source_filter is not None and self.source_filter not in self._sources():
+            self.source_filter = None
+        self._sync_filters()
         from perennia.core import day_feedback
         done_s = day_feedback.for_day(db, self.day)
         if done_s:
@@ -592,6 +592,9 @@ class DailyLogScreen(EditScreen):
         group = None
         for m in health.day_metrics(db, self.day):
             if self.group_filter and m["grp"] != self.group_filter:
+                continue
+            if self.source_filter is not None and \
+                    self._source_of(m, vals.get(m["id"])) != self.source_filter:
                 continue
             if m["grp"] != group:
                 group = m["grp"]
@@ -627,8 +630,9 @@ class DailyLogScreen(EditScreen):
                          action=self._edit_day_note))
         done, total = health.completeness(db, self.day)
         self.chrome.set(tr("Diário", "Log"), f"{day_label(self.day)} · {done}/{total}",
-                        tr("←/→ mudar · escreve · N nota da métrica · Esc voltar",
-                           "←/→ change · type · N metric note · Esc back"))
+                        tr("←/→ mudar · escreve · N nota da métrica · F3 fonte · F4 grupo · "
+                           "Esc voltar",
+                           "←/→ change · type · N metric note · F3 source · F4 group · Esc back"))
         self.list.set_items(rows, keep_index=True)
 
     def _open_chart(self) -> None:
@@ -641,6 +645,76 @@ class DailyLogScreen(EditScreen):
     def _pick_group(self, i: int) -> None:
         groups = self._groups()
         self.group_filter = groups[i - 1] if 0 < i <= len(groups) else ""
+
+    # ---- (Ronda 50) filtros Fonte e Grupo, em cima, à direita
+
+    @staticmethod
+    def _source_of(m: dict, v: dict | None) -> str:
+        """A fonte de uma linha: a do valor do dia, ou a da métrica."""
+        return str((v or {}).get("source") or m.get("source") or "")
+
+    def _sources(self) -> list[str]:
+        """As fontes das linhas deste dia (por ordem da lista de fontes)."""
+        db = self.app.db
+        vals = health.values_for(db, self.day)
+        have = {self._source_of(m, vals.get(m["id"])) for m in health.day_metrics(db, self.day)}
+        known = health.source_keys()
+        return [k for k in known if k in have] + sorted(k for k in have if k not in known)
+
+    def _pick_source(self, i: int) -> None:
+        srcs = self._sources()
+        self.source_filter = srcs[i - 1] if 0 < i <= len(srcs) else None
+
+    def filter_labels(self) -> tuple[str, str]:
+        src = tr("todas", "all") if self.source_filter is None else \
+            health.source_name(self.source_filter)
+        grp = group_name(self.group_filter) if self.group_filter else tr("todos", "all")
+        return (tr("Fonte: {v}", "Source: {v}", v=src) + " ▾",
+                tr("Grupo: {v}", "Group: {v}", v=grp) + " ▾")
+
+    def _sync_filters(self) -> None:
+        w, h = self.app.window.width, self.app.window.height
+        fs, fg = self.filter_labels()
+        # não passam de um terço da largura: a fonte e o grupo cortam-se com «…»
+        cap = max(140.0, (w - 96) / 3 / 2 - 60)
+        fs, fg = fit_text(fs, cap, 13, bold=True), fit_text(fg, cap, 13, bold=True)
+        self.filters.set([("source", fs, "search", True), ("group", fg, "checklist", True)])
+        total = self.filters.width_of(fs) + self.filters.width_of(fg) + self.filters.GAP
+        self.filters.place(w - 48 - total, h - 124)
+
+    def open_filter(self, which: str) -> None:
+        from perennia.ui.pickers import ChoicePopup
+        if which == "source":
+            srcs = self._sources()
+            labels = [tr("Todas as fontes", "All sources")] + \
+                [health.source_name(k) for k in srcs]
+            cur = srcs.index(self.source_filter) + 1 if self.source_filter in srcs else 0
+            title, cb = tr("Fonte", "Source"), self._pick_source
+        else:
+            groups = self._groups()
+            labels = [tr("Todos os grupos", "All groups")] + [group_name(g) for g in groups]
+            cur = groups.index(self.group_filter) + 1 if self.group_filter in groups else 0
+            title, cb = tr("Grupo", "Group"), self._pick_group
+
+        def pick(k: int) -> None:
+            cb(k)
+            self.enter()
+        self.app.push(ChoicePopup(self.app, title, labels, cur, pick))
+
+    def on_mouse(self, x: int, y: int) -> bool:
+        which = self.filters.hit(x, y)
+        if which:
+            self.open_filter(which)
+            return True
+        return super().on_mouse(x, y)
+
+    def on_resize(self, w: int, h: int) -> None:
+        super().on_resize(w, h)
+        self._sync_filters()
+
+    def draw(self) -> None:
+        super().draw()
+        self.filters.draw()
 
     def cycle(self, field: str, step: int) -> None:
         if field == "day":
@@ -715,6 +789,9 @@ class DailyLogScreen(EditScreen):
         if symbol == key.N and isinstance(data, str) and data[4:5] == "m" \
                 and not data.startswith("text:"):
             self._edit_note(int(data[5:]))
+            return True
+        if symbol in (key.F3, key.F4):
+            self.open_filter("source" if symbol == key.F3 else "group")
             return True
         return super().on_key(symbol, modifiers)
 

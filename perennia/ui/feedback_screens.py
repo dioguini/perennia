@@ -23,7 +23,7 @@ from perennia.gfx.compat import label as make_label
 from perennia.gfx.compat import line as make_line
 from perennia.ui.app import Screen, SnapshotUnsaved
 from perennia.ui.brief import sport_kind, wrap
-from perennia.ui.widgets import Item, TopBar
+from perennia.ui.widgets import Item, TopBar, fit_text
 
 ROWS = ("rpe", "pain", "feel", "goal", "comment", "save", "close")
 
@@ -304,10 +304,35 @@ class FeedbackScreen(SnapshotUnsaved, Screen):
                                              "— Actual HR (right axis)") if hpts else "") if x)
         self.legend2.text = tr("Blocos = prescrito; linhas = realizado",
                                "Blocks = prescribed; lines = done") if br else ""
-        self.empty.text = "" if (pts or hpts or (br and n)) else tr(
-            "Sem amostras gravadas nesta sessão", "No samples recorded in this session")
-        self.empty.x, self.empty.y = x + w / 2, y + h / 2
+        # (Ronda 50) o realizado vê-se sempre: sem amostras (uma atividade importada sem .fit,
+        # uma sessão antiga…), os totais que a fonte registou ficam escritos no gráfico.
+        if pts or hpts:
+            self.empty.text = ""
+        else:
+            done = self.done_summary(s)
+            txt = (tr("Realizado: {d}", "Done: {d}", d=done) if done else
+                   tr("Sem amostras gravadas nesta sessão", "No samples recorded in this session"))
+            self.empty.text = fit_text(txt, w - 20, self.empty.font_size)
+        self.empty.x = x + w / 2
+        self.empty.y = (y + h - 16) if (br and n) else (y + h / 2)
         _ = P
+
+    @staticmethod
+    def done_summary(s) -> str:
+        """Os totais do que foi feito (duração, distância, potência, FC), de qualquer fonte."""
+        parts = []
+        secs = s.moving_s or s.elapsed_s
+        if secs:
+            parts.append(hms(secs))
+        if s.distance_m:
+            parts.append(f"{s.distance_m / 1000:.2f} km")
+        if s.avg_power_w:
+            parts.append(f"{s.avg_power_w:.0f} W")
+        if s.avg_hr:
+            parts.append(tr("FC {v}", "HR {v}", v=f"{s.avg_hr:.0f}"))
+        if s.sets:
+            parts.append(tr("{n} séries", "{n} sets", n=s.sets))
+        return " · ".join(parts)
 
     def _downsample(self, pts: list) -> list:
         if len(pts) <= self.MAX_PTS:

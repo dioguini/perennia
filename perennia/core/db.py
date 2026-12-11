@@ -1032,6 +1032,8 @@ class Database:
                 (ride_id, g),
             )
         self.conn.commit()
+        from . import index_hooks            # (ronda 50) o índice de longevidade, já
+        index_hooks.activity_done(self)
 
     def set_ride_name(self, ride_id: str, name: str) -> None:
         self.conn.execute("UPDATE rides SET name = ? WHERE id = ?", (name, ride_id))

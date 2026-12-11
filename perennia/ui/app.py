@@ -5228,6 +5228,16 @@ class App:
             self.push(RecoveryScreen(self))
         if self.db.get("auto_connect", True) and self.db.known_devices():
             self.start_auto_connect()
+        # (ronda 50) o índice de longevidade recalcula-se ao abrir (logo depois do 1.º desenho,
+        # para a janela não demorar a aparecer)
+        pyglet.clock.schedule_once(self._longevity_at_start, 0.5)
+
+    def _longevity_at_start(self, _dt: float = 0.0) -> None:
+        try:
+            from perennia.core import longevity as lg
+            lg.recalc(self.db)
+        except Exception:
+            pass
 
     def warn_wrong_python(self) -> bool:
         """Aberta com outro Python (o do sistema, pelo PyCharm ou «python main.py»), a Perennia
