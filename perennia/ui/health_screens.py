@@ -675,12 +675,12 @@ class DailyLogScreen(EditScreen):
     def _sync_filters(self) -> None:
         w, h = self.app.window.width, self.app.window.height
         fs, fg = self.filter_labels()
-        # não passam de um terço da largura: a fonte e o grupo cortam-se com «…»
-        cap = max(140.0, (w - 96) / 3 / 2 - 60)
+        # juntos não passam de metade da largura: a fonte e o grupo cortam-se com «…»
+        cap = max(150.0, (w - 96) / 4 - 50)
         fs, fg = fit_text(fs, cap, 13, bold=True), fit_text(fg, cap, 13, bold=True)
         self.filters.set([("source", fs, "search", True), ("group", fg, "checklist", True)])
         total = self.filters.width_of(fs) + self.filters.width_of(fg) + self.filters.GAP
-        self.filters.place(w - 48 - total, h - 124)
+        self.filters.place(w - 48 - total, h - 102)   # entre a dica do agente e a lista
 
     def open_filter(self, which: str) -> None:
         from perennia.ui.pickers import ChoicePopup

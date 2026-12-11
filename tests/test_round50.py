@@ -272,6 +272,39 @@ class TestEventsAndCalendars(tg.GuiCase):
         iron.delete(db, cid)
         self.assertIsNone(event_days.get_date(db, "iron", cid))
 
+    def test_the_coach_knows_events_of_every_sport(self):
+        from datetime import timedelta
+        from perennia.core import agent, coach, event_days
+        from perennia.core import pgames as pg
+        db = self.app.db
+        today = date.today()
+        coach.save_event(db, None, kind="single", name="Travessia", day=today + timedelta(5),
+                         sport="swimming")
+        eid = pg.create_event(db, "Jogos de inverno", "gym")
+        event_days.set_date(db, "pgames", eid, today + timedelta(40))
+        evs = coach.upcoming_events(db, today)
+        self.assertEqual([e["nome"] for e in evs], ["Travessia", "Jogos de inverno"])
+        self.assertEqual(evs[0]["dias_ate"], 5)
+        adv = coach.suggest_today(db, today)
+        self.assertTrue(any(t == "Próximo evento" and "Travessia" in x
+                            for t, x in adv.sections))
+        ctx = agent.athlete_context(db, today=today)
+        self.assertIn("Travessia", str(ctx))
+
+    def test_iron_editor_has_an_optional_date(self):
+        from perennia.core import event_days
+        from perennia.core import iron
+        from perennia.ui.iron_screens import IronEditor
+        db = self.app.db
+        cid = iron.create(db, "Serra", "cycling", self.route_id)
+        ed = IronEditor(self.app, "cycling", iron.get(db, cid))
+        self.app.push(ed)
+        row = next(i for i in ed.list.items if i.data == "cyc:event_day")
+        self.assertEqual(row.value, "sem data")
+        ed.date_set("event_day", date.today().isoformat())
+        ed.save_day(cid)
+        self.assertEqual(event_days.get_date(db, "iron", cid), date.today().isoformat())
+
     def test_sport_history_uses_the_home_calendar_and_a_popup(self):
         from perennia.ui.calendar_screens import HistoryScreen, MiniCalendar
         from perennia.ui.day_popups import DayPopup
@@ -402,6 +435,122 @@ class TestLongevityRecalc(tg.GuiCase):
         self.assertFalse(lg.is_current(db))              # por outro caminho: a impressão muda
         lg.current(db)
         self.assertTrue(lg.is_current(db))
+
+
+class TestGarminConfigAndDiagnostics(tg.GuiCase):
+    def test_config_editor_fields_and_save(self):
+        import json as _json
+        from perennia.core import garmin_config as gcf
+        from perennia.core import garmin_sync as gs
+        from perennia.ui.garmin_config_screens import GarminConfigScreen
+        path = gs.config_path(self.app.db)
+        if path.exists():
+            path.unlink()
+        scr = GarminConfigScreen(self.app)
+        self.app.push(scr)
+        f = gcf.BY_KEY["data.download_all_activities"]
+        self.assertEqual(gcf.get(scr.cfg, f), 1000)              # o limite de origem
+        row = next(i for i in scr.list.items if i.data == "num:" + f.key)
+        self.assertIn("1000", row.detail)                         # a descrição explica-o
+        self.assertFalse(any("password" in str(i.data) for i in scr.list.items))
+        self.list_select(scr, "num:" + f.key)
+        self.press(key.RIGHT)
+        self.assertEqual(gcf.get(scr.cfg, f), 1100)
+        scr.num_set(f.key, 999999)
+        self.assertEqual(gcf.get(scr.cfg, f), f.hi)               # nos limites
+        self.assertTrue(scr.has_unsaved())
+        scr.cfg["credentials"]["password"] = "x"                  # nunca se grava
+        scr.on_save()
+        saved = _json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(saved["data"]["download_all_activities"], f.hi)
+        self.assertEqual(saved["credentials"]["password"], "")
+        self.assertFalse(scr.has_unsaved())
+        d = gcf.BY_KEY["data.sleep_start_date"]
+        scr.date_set(d.key, "2024-02-03")
+        self.assertEqual(scr.cfg["data"]["sleep_start_date"], "02/03/2024")
+
+    def list_select(self, scr, data):
+        scr.list.index = next(k for k, i in enumerate(scr.list.items) if i.data == data)
+
+    def test_day_chart_diagnostics(self):
+        import sqlite3
+        from perennia.core import garmin_sync as gs
+        from perennia.core import intraday as ida
+        from perennia.ui.day_chart import DayChartScreen, DayDiagnosticScreen
+        db = self.app.db
+        folder = gs.db_dir(db)
+        folder.mkdir(parents=True, exist_ok=True)
+        # um GarminDB 3: o sono na garmin.db (sem sleep.db)
+        con = sqlite3.connect(folder / "garmin.db")
+        con.execute("CREATE TABLE sleep_events (timestamp TEXT, event TEXT, duration TEXT)")
+        con.execute("CREATE TABLE stress (timestamp TEXT, stress INTEGER)")
+        day = date.today()
+        con.execute("INSERT INTO sleep_events VALUES (?, 'deep_sleep', '01:00:00')",
+                    (f"{day.isoformat()} 02:00:00.000000",))
+        con.commit()
+        con.close()
+        rep = ida.import_garmindb(db, folder, stats=["sleep", "monitoring"])
+        self.assertEqual(rep.get(ida.SLEEP), 1)                   # lido da garmin.db
+        log = db.get(ida.LOG_KEY)
+        self.assertEqual(log["kinds"]["sleep"]["file"], "garmin.db")
+        self.assertIn("não tem linhas", log["kinds"]["stress"]["why"])
+        self.assertIn("não estava escolhido", log["kinds"]["hrv"]["why"])
+        diag = ida.diagnose(db, day)
+        self.assertEqual(diag[0]["kind"], "general")
+        self.assertTrue(next(x for x in diag if x["kind"] == "sleep")["ok"])
+        chart = DayChartScreen(self.app, day)
+        self.app.push(chart)
+        btn = next(i for i in chart.list.items if i.data == "diagnose")
+        btn.action()
+        scr = self.screen()
+        self.assertIsInstance(scr, DayDiagnosticScreen)
+        self.assertTrue(any("Sono" in i.label for i in scr.list.items))
+        scr.save()
+        from perennia.core import folders
+        self.assertTrue((folders.out_dir("sync") / f"diagnostico_dia_{day.isoformat()}.txt")
+                        .exists())
+
+
+class TestHoverValues(t49.VirtualRide):
+    """Os valores do instante debaixo do rato, nos gráficos da sessão."""
+
+    def _open(self):
+        from perennia.core import garmin_sync as gs
+        self.setup_ride()
+        gs.import_activities(self.app.db, self.dbs)
+
+    def test_infographics_chart(self):
+        from perennia.ui.session_analysis import SessionAnalysis
+        self._open()
+        scr = SessionAnalysis(self.app, "imported", "garmin:555555",
+                              tab=SessionAnalysis.VIEWS.index("infographics"))
+        self.app.push(scr)
+        scr.sub = 0
+        scr.enter()
+        c = scr.chart
+        self.assertTrue(c.points)
+        self.app._on_mouse_motion(c.x + c.width / 2, c.y + c.height / 2)
+        self.assertIsNotNone(c.selected)
+        tip = c._tip.text
+        self.assertIn("W", tip)
+        self.assertIn("bpm", tip)
+        self.assertLessEqual(c._tip_bg.width, c.width + 1)       # dentro do gráfico
+        self.app._on_mouse_motion(1, 1)                           # fora: desaparece
+        self.assertIsNone(c.selected)
+
+    def test_prescribed_and_done_chart(self):
+        from perennia.ui.feedback_screens import FeedbackScreen
+        self._open()
+        scr = FeedbackScreen(self.app, "imported", "garmin:555555")
+        self.app.push(scr)
+        x, y, w, h = scr.chart_rect
+        self.app._on_mouse_motion(x + w * 0.4, y + h / 2)
+        self.assertIn("W", scr.hv_lab.text)
+        self.assertIn("FC", scr.hv_lab.text)
+        self.assertGreater(scr.hv_bg.opacity, 0)
+        self.assertLessEqual(scr.hv_bg.x + scr.hv_bg.width, x + w + 1)
+        self.app._on_mouse_motion(x - 50, y - 50)
+        self.assertEqual(scr.hv_lab.text, "")
 
 
 if __name__ == "__main__":

@@ -31,6 +31,11 @@ SOURCES = ((SLEEP, "sleep.db", "sleep_events", "timestamp", "event"),
            (STRESS, "garmin.db", "stress", "timestamp", "stress"),
            (HR, "garmin_monitoring.db", "monitoring_hr", "timestamp", "heart_rate"),
            (HRV, "hrv.db", "hrv_value", "timestamp", "hrv_value"))
+# (ronda 50) onde mais procurar cada série: o GarminDB 3 guardava o sono, o stress e a HRV na
+# `garmin.db`; o 4 separa-os. Lê-se a primeira base que tenha a tabela com as colunas.
+FILES = {SLEEP: ("sleep.db", "garmin.db"), STRESS: ("garmin.db", "garmin_monitoring.db"),
+         HR: ("garmin_monitoring.db", "garmin.db"), HRV: ("hrv.db", "garmin.db")}
+LOG_KEY = "intraday_import_log"
 
 
 
@@ -95,27 +100,59 @@ def cutoff(db: Database) -> str | None:
     return (date.today() - timedelta(days=days)).isoformat() if days > 0 else None
 
 
+def _open_source(folder: Path, kind: str, table: str, tcol: str, vcol: str):
+    """(ligação, base, colunas) da primeira base com a tabela e as colunas, ou (None, motivo,
+    set())."""
+    tried = []
+    for fname in FILES.get(kind, ()):
+        path = folder / fname
+        if not path.exists():
+            tried.append(f"{fname}: não existe")
+            continue
+        try:
+            src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+            cols = {r[1] for r in src.execute(f"PRAGMA table_info({table})")}
+        except sqlite3.Error as e:
+            tried.append(f"{fname}: {e}")
+            continue
+        if tcol in cols and vcol in cols:
+            return src, fname, cols
+        src.close()
+        tried.append(f"{fname}: sem a tabela {table}" if not cols else
+                     f"{fname}: {table} sem as colunas {tcol}/{vcol}")
+    return None, "; ".join(tried) or "sem bases", set()
+
+
 def import_garmindb(db: Database, folder: str | Path, since: str | None = None,
                     until: str | None = None, stats: list | tuple | None = None) -> dict:
     """Lê as séries do GarminDB (as dos `stats` escolhidos) para a tabela `intraday`.
-    Devolve {série: quantas linhas}. Uma base ou tabela que não exista fica de fora."""
+    Devolve {série: quantas linhas}. Uma base ou tabela que não exista fica de fora.
+    (Ronda 50) Fica um registo do que se fez (`LOG_KEY`): que base se leu, quantas linhas,
+    quantas ficaram, as horas da primeira e da última — e porquê, quando nada entrou."""
+    from datetime import datetime as _dt
     ensure(db)
     folder = Path(folder)
     low = cutoff(db)
     if low and (since is None or since < low):
         since = low
     out: dict[str, int] = {}
-    for kind, fname, table, tcol, vcol in SOURCES:
+    log: dict = {"at": _dt.now().isoformat(timespec="seconds"), "folder": str(folder),
+                 "since": since, "until": until, "stats": list(stats) if stats else None,
+                 "kinds": {}}
+    for kind, _fname, table, tcol, vcol in SOURCES:
+        entry: dict = {"stat": STAT_OF[kind], "table": table}
+        log["kinds"][kind] = entry
         if stats is not None and STAT_OF[kind] not in stats:
+            entry["why"] = f"«{STAT_OF[kind]}» não estava escolhido na sincronização"
             continue
-        path = folder / fname
-        if not path.exists():
+        src, fname, cols = _open_source(folder, kind, table, tcol, vcol)
+        if src is None:
+            entry["why"] = fname
             continue
-        src = sqlite3.connect(f"file:{path}?mode=ro", uri=True)
+        entry["file"] = fname
+        read = 0
+        rows = []
         try:
-            cols = {r[1] for r in src.execute(f"PRAGMA table_info({table})")}
-            if tcol not in cols or vcol not in cols:
-                continue
             extra = ", duration" if kind == SLEEP and "duration" in cols else ""
             sql = f"SELECT {tcol}, {vcol}{extra} FROM {table}"
             where, args = [], []
@@ -127,8 +164,8 @@ def import_garmindb(db: Database, folder: str | Path, since: str | None = None,
                 args.append(until)
             if where:
                 sql += " WHERE " + " AND ".join(where)
-            rows = []
             for r in src.execute(sql, args):
+                read += 1
                 ts = _ts(r[0])
                 if ts is None:
                     continue
@@ -146,7 +183,8 @@ def import_garmindb(db: Database, folder: str | Path, since: str | None = None,
                     if v < 0 or (kind != STRESS and v == 0):
                         continue           # stress < 0: sem dados ou em atividade
                     rows.append((kind, ts, v, None, None))
-        except sqlite3.Error:
+        except sqlite3.Error as e:
+            entry["why"] = f"{fname}: {e}"
             continue
         finally:
             src.close()
@@ -155,10 +193,102 @@ def import_garmindb(db: Database, folder: str | Path, since: str | None = None,
             "'garmin') ON CONFLICT(kind, ts) DO UPDATE SET value=excluded.value,"
             " stage=excluded.stage, dur_s=excluded.dur_s, source=excluded.source", rows)
         out[kind] = len(rows)
+        entry.update(read=read, kept=len(rows))
+        if rows:
+            entry.update(first=min(r[1] for r in rows), last=max(r[1] for r in rows))
+        elif not read:
+            entry["why"] = (f"{fname}: a tabela {table} não tem linhas"
+                            + (f" desde {since}" if since else ""))
+        else:
+            entry["why"] = f"{fname}: {read} linhas lidas, nenhuma válida (sem hora ou valor)"
     if low:
         db.conn.execute("DELETE FROM intraday WHERE ts < ?", (low,))
     db.conn.commit()
+    try:
+        db.set(LOG_KEY, log)
+    except Exception:
+        pass
     return out
+
+
+def diagnose(db: Database, day: date, folder: str | Path | None = None) -> list[dict]:
+    """(Ronda 50) Porque é que o gráfico do dia está (ou não) vazio: por série, o que está na
+    Perennia para esta janela e no total, o que a última importação fez e o que há nas bases
+    do GarminDB. [{"kind", "ok", "lines": [texto…]}] + uma entrada «geral» no início."""
+    ensure(db)
+    start, end = window(db, day)
+    log = {}
+    try:
+        log = db.get(LOG_KEY, None) or {}
+    except Exception:
+        pass
+    if folder is None:
+        try:
+            from . import garmin_sync as gs
+            folder = gs.db_dir(db)
+        except Exception:
+            folder = None
+    general = [f"janela do gráfico: {_fmt(start)} → {_fmt(end)}",
+               f"pasta das bases do GarminDB: {folder or '—'}",
+               ("última importação das séries: " + str(log.get("at")) if log.get("at") else
+                "importação das séries: ainda não houve (sincroniza o GarminDB com "
+                "«monitoring», «sleep» e «hrv»)")]
+    from . import options
+    if not options.get(db, "garmin_intraday"):
+        general.append("opção garmin_intraday: desligada — as séries não se importam "
+                       "(Definições → Avançado)")
+    low = cutoff(db)
+    if low:
+        general.append(f"dias guardados: desde {low} (opção garmin_intraday_days)")
+        if day.isoformat() < low:
+            general.append("este dia: é mais antigo — as séries dele já não se guardam")
+    out = [{"kind": "general", "ok": bool(log.get("at")), "lines": general}]
+    names = {SLEEP: "Sono (fases)", STRESS: "Stress", HR: "FC", HRV: "HRV"}
+    for kind, _f, table, tcol, vcol in SOURCES:
+        lines = []
+        n_win = db.conn.execute(
+            "SELECT COUNT(*) FROM intraday WHERE kind = ? AND ts >= ? AND ts < ?",
+            (kind, _fmt(start - timedelta(hours=12) if kind == SLEEP else start),
+             _fmt(end))).fetchone()[0]
+        tot = db.conn.execute("SELECT COUNT(*), MIN(ts), MAX(ts) FROM intraday WHERE kind = ?",
+                              (kind,)).fetchone()
+        lines.append(f"na Perennia: {n_win} pontos nesta janela · {tot[0]} no total"
+                     + (f" ({tot[1][:10]} → {tot[2][:10]})" if tot[0] else ""))
+        e = (log.get("kinds") or {}).get(kind) or {}
+        if e:
+            if e.get("file"):
+                lines.append(f"última importação: {e['file']} → {e.get('read', 0)} lidas, "
+                             f"{e.get('kept', 0)} guardadas"
+                             + (f" ({str(e['first'])[:10]} → {str(e['last'])[:10]})"
+                                if e.get("first") else ""))
+            if e.get("why"):
+                lines.append("motivo: " + str(e["why"]))
+        if folder is not None:
+            src, fname, _cols = _open_source(Path(folder), kind, table, tcol, vcol)
+            if src is None:
+                lines.append("no GarminDB: " + fname)
+            else:
+                try:
+                    n, a, b = src.execute(f"SELECT COUNT(*), MIN({tcol}), MAX({tcol}) "
+                                          f"FROM {table}").fetchone()
+                    lines.append(f"no GarminDB ({fname}): {n} linhas"
+                                 + (f" ({str(a)[:10]} → {str(b)[:10]})" if n else ""))
+                except sqlite3.Error as err:
+                    lines.append(f"no GarminDB ({fname}): {err}")
+                finally:
+                    src.close()
+        out.append({"kind": kind, "name": names[kind], "ok": n_win > 0, "lines": lines})
+    return out
+
+
+def diagnose_text(db: Database, day: date, folder: str | Path | None = None) -> str:
+    """O relatório do diagnóstico em texto (para guardar num ficheiro)."""
+    parts = [f"Perennia · diagnóstico do gráfico do dia {day.isoformat()}", ""]
+    for d in diagnose(db, day, folder):
+        parts.append(("[ok] " if d["ok"] else "[--] ") + d.get("name", "Geral"))
+        parts += ["    " + x for x in d["lines"]]
+        parts.append("")
+    return "\n".join(parts)
 
 
 def window(db: Database, day: date) -> tuple[datetime, datetime]:

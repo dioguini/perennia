@@ -95,7 +95,10 @@ LIGACOES_PREFIXES = ("strava_", "garmindb_", "agent_")
 LIGACOES_KEYS = ("sync_garmindb",)
 SECRET_WORDS = ("secret", "token", "password", "passwd", "api_key", "apikey")
 # chaves internas que não se copiam (caches)
-SKIP_SETTINGS = ("zone_cache_key",)
+SKIP_SETTINGS = ("zone_cache_key",
+                 # (ronda 50) caches que se refazem sozinhos: o índice de longevidade guardado e
+                 # o registo da última importação das séries do dia
+                 "longevity_snapshot", "intraday_import_log")
 
 
 def _is_atalho(k: str) -> bool:
@@ -175,11 +178,13 @@ COMPONENTS: tuple[Component, ...] = (
     Component("rotas", "Rotas", "Routes",
               "os .gpx: pontos, perfil e subidas, ativos ou desativados, e os objetivos de "
               "cada .gpx (menu Rotas); também as rotas geradas (o velódromo, o Crit Indoor "
-              "e as etapas dos eventos)",
+              "e as etapas dos eventos) e os percursos «GPX - MANUAL CONVERTED» (as posições "
+              "do rolo / da passadeira de cada troço)",
               "the .gpx: points, profile and climbs, enabled or disabled, and each .gpx's goals "
               "(Routes menu); also the generated routes (the velodrome, the Indoor Crit and the "
-              "event stages)",
-              tables=("routes", "route_points", "climbs", "route_goals")),
+              "event stages) and the «GPX - MANUAL CONVERTED» routes (the trainer / treadmill "
+              "settings of each section)",
+              tables=("routes", "route_points", "climbs", "route_goals", "route_manual")),
     Component("segmentos", "Segmentos", "Segments",
               "os da Perennia, os do Strava e a biblioteca de segmentos do Strava (com os teus "
               "esforços importados), nos separadores do menu Rotas",
@@ -231,14 +236,15 @@ COMPONENTS: tuple[Component, ...] = (
     Component("desafios", "Desafios", "Challenges",
               "os teus desafios e as tentativas, os Iron Challenges (as etapas de cada .gpx) e "
               "os eventos dos Perennia Games (os desafios de cada evento), com o estado de cada "
-              "evento (em configuração ou Pronto) — as rotas das etapas "
+              "evento (em configuração ou Pronto) e a data (opcional) de cada um — as rotas das "
+              "etapas "
               "vão nas Rotas, os treinos dos desafios nos Treinos e os resultados nas Sessões",
               "your challenges and attempts, the Iron Challenges (each .gpx's stages) and the "
               "Perennia Games events (each event's challenges), with each event's state (being "
-              "set up or Ready) — the stage routes go with Routes, "
+              "set up or Ready) and its (optional) date — the stage routes go with Routes, "
               "the challenge workouts with Workouts and the results with Sessions",
               tables=("challenges", "challenge_attempts", "iron_challenges", "iron_stages",
-                      "pg_events", "pg_challenges")),
+                      "pg_events", "pg_challenges", "event_dates")),
     Component("testes", "Testes de aptidão", "Fitness tests",
               "testes, resultados e testes de FTP", "tests, results and FTP tests",
               tables=("fitness_tests", "test_results", "ftp_tests")),
@@ -256,8 +262,10 @@ COMPONENTS: tuple[Component, ...] = (
                       "intraday"),
               settings=_is_saude),
     Component("calendario", "Calendário", "Calendar",
-              "treinos planeados, notas do dia e os eventos do Treinador (com as respostas)",
-              "planned workouts, day notes and the coach's events (with the answers)",
+              "treinos planeados, notas do dia e os eventos do Treinador (com as respostas), os "
+              "Únicos de cada desporto incluídos",
+              "planned workouts, day notes and the coach's events (with the answers), each "
+              "sport's Single events included",
               tables=("training_plan", "day_notes", "coach_events")),
     Component("ficheiros", "Ficheiros", "Files",
               "o que está em data/in (treinos, planos, rotas, .csv… a importar) e o que "
@@ -301,7 +309,8 @@ ENSURE_MODULES = ("calendar_view", "endurance", "feedback", "fitness_tests", "ga
                   "objectives", "peaks", "rowing", "segments", "session_workouts",
                   "muscles", "strength_builder", "tags", "workout_meta", "bp", "health_tabs",
                   "coach", "programs", "glossary", "block_log", "complexes", "indexes",
-                  "lab_glossary", "iron", "pgames", "route_goals", "intraday")
+                  "lab_glossary", "iron", "pgames", "route_goals", "intraday", "manual_routes",
+                  "event_days")
 
 
 def prepare(db) -> None:
@@ -901,7 +910,8 @@ def _after(db) -> None:
         pass
     # (ronda 46) as etapas dos eventos de um backup antigo (sem a coluna «kind» nas rotas)
     # voltam a ser etapas: as preparações em cache correm outra vez
-    for attr in ("_iron_ok", "_pg_ok", "_route_goals_ok", "_endurance_ok", "_intraday_ok"):
+    for attr in ("_iron_ok", "_pg_ok", "_route_goals_ok", "_endurance_ok", "_intraday_ok",
+                 "_manual_routes_ok", "_event_days_ok"):
         try:
             setattr(db, attr, None)
         except AttributeError:

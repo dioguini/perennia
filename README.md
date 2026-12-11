@@ -64,6 +64,16 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 50** — **Ecrã inicial** reorganizado (desportos e Rotas em cima; Treinador,
+  Longevidade, Saúde, inventários e Estatísticas em baixo) e ordenável; **data de nascimento**;
+  **cores dos desportos** em todo o lado; **testes de aptidão** com ecrã de sessão; rotas **fixas**
+  ao começar de uma rota; **GPX → «GPX - MANUAL CONVERTED»** (posições do rolo/passadeira);
+  **calendários** iguais ao inicial em todos os desportos (janela do dia, Conditioning somado por
+  desporto); eventos **Únicos** e datas nos Iron/Games, **destacados** nos calendários e
+  conhecidos pelo Treinador; o **realizado** sempre visível nas importadas; **valores ao passar o
+  rato** nos gráficos; filtros **Fonte/Grupo** no diário; **índice de longevidade** guardado e
+  recalculável; **configuração do GarminDB** editável (o limite das 1000 atividades) e
+  **diagnóstico** do gráfico do dia.
 - **Ronda 49** — Os **treinos virtuais** importados do Garmin Connect (Zwift, MyWhoosh…) já
   têm potência, FC, altitude e **cadência**: o .fit, que vem com o nome original, liga-se à
   atividade pela hora de início; o leitor aceita .fit com o cabeçalho errado ou cortados.

@@ -291,7 +291,10 @@ class DayChartScreen(Screen):
                                     "readings") if hrv else
                           (tr("a da noite (Garmin)", "the night's (Garmin)") if night else ""),
                           enabled=False))
-        items += [Item(tr("Dia anterior", "Previous day"), button=True,
+        items += [Item(tr("Diagnóstico", "Diagnostics"), button=True,
+                       action=lambda: self.app.push(DayDiagnosticScreen(self.app, self.day)),
+                       data="diagnose"),
+                  Item(tr("Dia anterior", "Previous day"), button=True,
                        action=lambda: self.move(-1)),
                   Item(tr("Dia seguinte", "Next day"), button=True, primary=True,
                        enabled=self.day < date.today(), action=lambda: self.move(1))]
@@ -338,3 +341,44 @@ class DayChartScreen(Screen):
             self.move(-1 if symbol == key.LEFT else 1)
             return True
         return super().on_key(symbol, modifiers)
+
+
+class DayDiagnosticScreen(Screen):
+    """(Ronda 50) Porque é que o gráfico do dia está vazio: o que a Perennia tem nesta janela, o
+    que a última importação fez (base lida, linhas lidas e guardadas, o motivo quando nada
+    entrou) e o que há nas bases do GarminDB. «Guardar o relatório» escreve-o num .txt (na pasta
+    dos relatórios das sincronizações), para o leres ou mandares a quem te ajuda."""
+
+    def __init__(self, app, day: date):
+        super().__init__(app)
+        self.day = day
+
+    def enter(self) -> None:
+        items: list[Item] = []
+        for d in ida.diagnose(self.app.db, self.day):
+            name = d.get("name") or tr("Geral", "General")
+            items.append(Item(("✓ " if d["ok"] else "✗ ") + name, header=True))
+            for line in d["lines"]:
+                head, _sep, rest = line.partition(": ")
+                # o texto inteiro também com o rato por cima (a linha corta-o com «…»)
+                items.append(Item(head[:1].upper() + head[1:], detail=rest, enabled=False,
+                                  tip=line) if rest else Item(line, enabled=False, tip=line))
+        items.append(Item(tr("Guardar o relatório", "Save the report"), button=True,
+                          primary=True, action=self.save))
+        self.chrome.set(tr("Diagnóstico do gráfico do dia", "Day chart diagnostics"),
+                        tr("{d} · o que há, o que se importou e porquê",
+                           "{d} · what there is, what was imported and why",
+                           d=self.day.strftime("%d/%m/%Y")),
+                        tr("Esc voltar", "Esc back"))
+        self.list.set_items(items, keep_index=True)
+
+    def save(self) -> None:
+        from perennia.core import folders
+        path = folders.out_dir("sync") / f"diagnostico_dia_{self.day.isoformat()}.txt"
+        try:
+            path.write_text(ida.diagnose_text(self.app.db, self.day), encoding="utf-8")
+        except OSError as e:
+            self.app.message(tr("Não consegui gravar: {e}", "Couldn't save: {e}", e=str(e)))
+            return
+        self.app.message(tr("Relatório gravado em {p}", "Report saved to {p}",
+                            p=folders.shown(path)))

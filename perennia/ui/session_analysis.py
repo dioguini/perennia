@@ -504,6 +504,36 @@ class SessionAnalysis(RadarSide, Screen):
             self.fb.on_resize(w, h)
         self.enter()
 
+    # ---- (ronda 50) os valores do instante debaixo do rato
+
+    def on_hover(self, x: float, y: float) -> None:
+        if self.view == "feedback" and self.fb is not None:
+            self.fb.on_hover(x, y)
+            return
+        if self.view != "infographics" or not (self.sub == 0 or self.ride is None):
+            return
+        i = self.chart.hit(x, y)
+        if i is None or not self.series["t"]:
+            self.chart.select(None)
+            return
+        frac = (self.chart.points[i][0] - self.chart.x) / max(1.0, self.chart.width)
+        self.chart.select(i, self.hover_text(frac))
+
+    def hover_text(self, frac: float) -> str:
+        """«0:12:34 · Potência 245 W · FC 150 bpm …»: as séries ligadas, nesse segundo."""
+        t = self.series["t"]
+        j = max(0, min(len(t) - 1, int(round(frac * (len(t) - 1)))))
+        parts = [hms(t[j])]
+        for k, (name, vals, _c) in enumerate(self.series["lines"]):
+            if not self.show[k] or j >= len(vals) or vals[j] is None:
+                continue
+            label, _sep, unit = name.partition(" (")
+            parts.append(f"{label} {vals[j]:.0f}" + (f" {unit.rstrip(')')}" if unit else ""))
+        if self.target is not None and self.show_blocks and j < len(self.target) and \
+                self.target[j]:
+            parts.append(tr("alvo {v}", "target {v}", v=f"{self.target[j]:.0f}"))
+        return " · ".join(parts)
+
     # ------------------------------------------- alterações (o feedback)
 
     def has_unsaved(self) -> bool:

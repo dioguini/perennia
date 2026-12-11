@@ -23,7 +23,7 @@ from perennia.gfx.compat import label as make_label
 from perennia.gfx.compat import line as make_line
 from perennia.ui.app import Screen, SnapshotUnsaved
 from perennia.ui.brief import sport_kind, wrap
-from perennia.ui.widgets import Item, TopBar, fit_text
+from perennia.ui.widgets import Item, TopBar, fit_text, text_px
 
 ROWS = ("rpe", "pain", "feel", "goal", "comment", "save", "close")
 
@@ -121,6 +121,12 @@ class FeedbackScreen(SnapshotUnsaved, Screen):
         self.legend = lab(9, color=dim, anchor_y="top")
         self.legend2 = lab(9, color=dim, anchor_x="right", anchor_y="top")
         self.empty = lab(11, color=dim, anchor_x="center", anchor_y="center")
+        # (ronda 50) o rato por cima do gráfico: uma linha ao alto e os valores desse instante
+        self.hv_line = pyglet.shapes.Rectangle(0, 0, 1, 1, color=P.text[:3], batch=b)
+        self.hv_bg = pyglet.shapes.Rectangle(0, 0, 1, 22, color=P.panel2, batch=b)
+        self.hv_lab = lab(10, True, anchor_y="center")
+        self.hv_line.opacity = self.hv_bg.opacity = 0
+        self._chart_total = 0.0
         # análise
         self.chip_bg = pyglet.shapes.Rectangle(0, 0, 1, 1, color=P.panel2, batch=b)
         self.chip = lab(10, True, anchor_y="center")
@@ -238,6 +244,8 @@ class FeedbackScreen(SnapshotUnsaved, Screen):
         self.chart_bg.x, self.chart_bg.y, self.chart_bg.width, self.chart_bg.height = x, y, w, h
         total = max(s.moving_s or 0, s.elapsed_s or 0, br.seconds if br else 0,
                     max((t for t, *_ in s.samples), default=0), 1)
+        self._chart_total = total
+        self.on_hover(-1, -1)
         pcts = [p for _t, p, _r, _h in s.samples if p is not None]
         peak = max([150.0] + [min(250.0, p) for p in pcts] +
                    ([max(b.lo or 0, b.hi or 0) for b in br.raw_blocks] if br else []))
@@ -316,6 +324,54 @@ class FeedbackScreen(SnapshotUnsaved, Screen):
         self.empty.x = x + w / 2
         self.empty.y = (y + h - 16) if (br and n) else (y + h / 2)
         _ = P
+
+    def on_hover(self, mx: float, my: float) -> None:
+        """(Ronda 50) Os valores no instante debaixo do rato: o tempo, o alvo do bloco
+        prescrito, o realizado (% e W ou km/h) e a FC."""
+        x, y, w, h = getattr(self, "chart_rect", (0, 0, 0, 0))
+        s = self.sess
+        if s is None or not w or not (x <= mx <= x + w and y <= my <= y + h):
+            self.hv_line.opacity = self.hv_bg.opacity = 0
+            self.hv_lab.text = ""
+            return
+        t = (mx - x) / w * self._chart_total
+        text = self.hover_text(t)
+        self.hv_line.x, self.hv_line.y, self.hv_line.width, self.hv_line.height = mx, y, 1, h
+        self.hv_line.opacity = 140
+        text = fit_text(text, w - 16, 10, bold=True)
+        self.hv_lab.text = text
+        tw = text_px(text, 10, bold=True) + 16
+        bx = min(max(x, mx - tw / 2), x + w - tw)
+        self.hv_bg.x, self.hv_bg.y, self.hv_bg.width, self.hv_bg.height = bx, y + h - 26, tw, 22
+        self.hv_bg.opacity = 235
+        self.hv_lab.x, self.hv_lab.y = bx + 8, y + h - 15
+
+    def hover_text(self, t: float) -> str:
+        s, br = self.sess, self.brief
+        parts = [hms(t)]
+        if br is not None and s.sport != "gym":
+            acc = 0.0
+            for blk in br.raw_blocks:
+                if acc <= t < acc + blk.seconds:
+                    if blk.lo is not None:
+                        hi = blk.hi if blk.hi is not None else blk.lo
+                        parts.append(tr("alvo {a}", "target {a}",
+                                        a=f"{blk.lo:.0f}%" if abs(hi - blk.lo) < 0.5
+                                        else f"{blk.lo:.0f}–{hi:.0f}%"))
+                    break
+                acc += blk.seconds
+        if s.samples:
+            near = min(s.samples, key=lambda r: abs(r[0] - t))
+            if abs(near[0] - t) <= max(5.0, self._chart_total / 200):
+                _t, pct, raw, hr = near
+                if pct is not None:
+                    parts.append(f"{pct:.0f}%")
+                if raw is not None:
+                    parts.append(f"{raw:.0f} W" if s.sport in ("cycling", "rowing")
+                                 else f"{raw * 3.6:.1f} km/h")
+                if hr:
+                    parts.append(tr("FC {v}", "HR {v}", v=f"{hr:.0f}"))
+        return " · ".join(parts)
 
     @staticmethod
     def done_summary(s) -> str:

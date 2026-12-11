@@ -3334,10 +3334,14 @@ class SettingsScreen(Screen):
                                               "and it is forgotten at the end")),
             "garmin_cfg": Item(tr("Configuração do GarminDB", "GarminDB config"),
                                value=_folders_shown(gsync.config_path(a.db), a.data_dir),
-                               enabled=False,
-                               detail=tr("criada ao guardar, se ainda não existir (sempre sem "
-                                         "palavra-passe)", "created on save if missing (always "
-                                         "without the password)")),
+                               detail=tr("Enter: editar cada campo, com a descrição (ex. as "
+                                         "1000 atividades do histórico) · nunca com "
+                                         "palavra-passe",
+                                         "Enter: edit each field, with its description (e.g. "
+                                         "the 1000 history activities) · never with the "
+                                         "password"),
+                               action=lambda: a.push(_garmin_config_ui().GarminConfigScreen(a)),
+                               data="garmin_cfg"),
             "run_pace": Item(tr("Ritmo de limiar (corrida)", "Threshold pace (running)"),
                              value=hms(float(self.get("run_threshold_pace_s", 300))) + " /km",
                              detail=tr("o ritmo que aguentas ~1 h (entre 10 km e meia maratona); "
@@ -5994,6 +5998,13 @@ class App:
         self._hover = (x, y)
         self._hover_still = 0.0
         self.tooltip.text = ""
+        # (ronda 50) os gráficos das sessões mostram os valores do instante debaixo do rato
+        hover = getattr(self.current, "on_hover", None) if self.stack else None
+        if callable(hover):
+            try:
+                hover(x, y)
+            except Exception:
+                pass
 
     def tooltip_text(self) -> str:
         """O texto do rato por cima, agora (vazio se o rato mexeu há pouco)."""
@@ -6599,6 +6610,11 @@ def _backups():
 def _segments_mod():
     from perennia.core import segments
     return segments
+
+
+def _garmin_config_ui():
+    from perennia.ui import garmin_config_screens
+    return garmin_config_screens
 
 
 def _longevity_ui():
