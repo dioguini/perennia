@@ -391,15 +391,14 @@ class TestLongevityRecalc(tg.GuiCase):
         from perennia.ui.longevity_screens import LongevityMenu
         db = self.app.db
         db.set(lg.SNAPSHOT_KEY, None)
-        self.app._longevity_at_start()                   # ao abrir a app
+        self.assertFalse(hasattr(self.app, "_longevity_at_start"))   # abrir a app não recalcula
+        menu = LongevityMenu(self.app)
+        self.app.push(menu)                              # sem nenhum cálculo: o 1.º, uma vez
         snap = lg.stored(db)
         self.assertIsNotNone(snap)
-        self.assertTrue(lg.is_current(db))
-        menu = LongevityMenu(self.app)
-        self.app.push(menu)
         btn = next(i for i in menu.list.items if i.data == "recalc")
         self.assertTrue(btn.button)
-        self.assertIn("calculado às", menu.chrome.subtitle.text)
+        self.assertIn("calculado a", menu.chrome.subtitle.text)
         db.set(lg.SNAPSHOT_KEY, dict(snap, at="2000-01-01T09:15:00"))
         btn.action()
         self.assertNotEqual(lg.stored(db)["at"], "2000-01-01T09:15:00")
@@ -426,15 +425,45 @@ class TestLongevityRecalc(tg.GuiCase):
             lg.recalc = real
         self.assertTrue(lg.is_current(db))
 
-    def test_changed_data_is_noticed(self):
+    def test_viewing_never_recalculates_but_warns(self):
         from perennia.core import longevity as lg
         db = self.app.db
         lg.recalc(db)
+        at = lg.stored(db)["at"]
+        db.set(lg.SNAPSHOT_KEY, dict(lg.stored(db), at="2000-01-01T09:15:00"))
         db.conn.execute("INSERT INTO test_results(test_id, done_on, value, created_at)"
                         " SELECT id, '2026-12-01', 1, '' FROM fitness_tests LIMIT 1")
-        self.assertFalse(lg.is_current(db))              # por outro caminho: a impressão muda
+        self.assertTrue(lg.has_new_data(db))             # por outro caminho: só avisa
         lg.current(db)
-        self.assertTrue(lg.is_current(db))
+        self.assertEqual(lg.stored(db)["at"], "2000-01-01T09:15:00")   # não recalculou
+        self.assertTrue(at)
+
+    def test_settings_recalculate_ad_hoc(self):
+        from perennia.core import longevity as lg
+        from perennia.ui.app import SettingsScreen
+        db = self.app.db
+        lg.recalc(db)
+        db.set(lg.SNAPSHOT_KEY, dict(lg.stored(db), at="2000-01-01T09:15:00"))
+        scr = SettingsScreen(self.app)
+        self.app.push(scr)
+        scr.set_tab(1)                                    # Geral
+        row = next(i for i in scr.list.items if i.data == "longevity_recalc")
+        self.assertIn("01/01 09:15", row.value)
+        row.action()
+        self.assertNotEqual(lg.stored(db)["at"], "2000-01-01T09:15:00")
+
+    def test_a_sync_recalculates_once_at_the_end(self):
+        from perennia.core import longevity as lg
+        from perennia.core import garmin_sync as gs
+        db = self.app.db
+        calls = []
+        real = lg.recalc
+        lg.recalc = lambda d, *a, **k: calls.append(1) or real(d, *a, **k)
+        try:
+            gs.import_activities(db, self.tmp)           # sem dados novos: não recalcula
+            self.assertEqual(calls, [])
+        finally:
+            lg.recalc = real
 
 
 class TestGarminConfigAndDiagnostics(tg.GuiCase):

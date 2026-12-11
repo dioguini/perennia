@@ -2701,12 +2701,16 @@ altitude, cadência, alvo do bloco). A caixa nunca sai do gráfico.
 
 **Diário de saúde.** Filtros **Fonte** e **Grupo** em cima, à direita (clique, ou **F3** / **F4**).
 
-**Índice de longevidade.** Fica **guardado** e recalcula-se: ao abrir a app, depois de cada
-atividade (fim de uma sessão, um resultado de teste), **uma só vez no fim** de cada importação
-(GarminDB, TrainingPeaks, histórico, upload, ficheiros) e no botão **Recalcular o índice** (menu
-Longevidade). Se os dados mudarem por outro caminho, a «impressão digital» (contagens e últimas
-datas das sessões, importadas, testes, hábitos e fórmula) faz recalcular quando o abres — o
-número mostrado nunca fica desatualizado. O subtítulo diz a hora do cálculo.
+**Índice de longevidade.** Fica **guardado** e só se recalcula:
+- depois de cada **atividade feita na Perennia** (o fim de uma sessão de qualquer desporto, um
+  resultado de teste);
+- **no fim de cada sincronização** (GarminDB, TrainingPeaks, históricos, upload manual, ficheiros)
+  — uma só vez, por muitas atividades que entrem;
+- **à mão**: Definições → Geral → **Recalcular o índice de longevidade** (a linha diz quando foi o
+  último cálculo e «dados novos» se mudou algo desde então), ou o botão no menu Longevidade.
+Abrir a app ou o menu **não** recalcula: mostra o guardado (só a primeira vez, sem nenhum
+cálculo, é que o faz). Se os dados mudarem por outro caminho (um valor do diário, a fórmula), o
+menu avisa «há dados novos: Recalcular».
 
 **GarminDB.**
 - **Configuração editável**: Definições → Ligações externas → **Configuração do GarminDB** (ou, na
@@ -5628,7 +5632,7 @@ abrir a versão nova a Perennia faz sozinha o que precisa. O que muda no que já
 
 | Onde | O quê |
 |---|---|
-| definição `longevity_formula` (tabela `settings`) | a **fórmula da Longevidade** que editaste (pesos e doses de referência dos eixos, mistura com os testes, minutos dos hábitos e os **parâmetros próprios**). Vazia = a fórmula de origem. Desde a ronda 50 o índice fica guardado e recalcula-se sozinho (ver «Ronda 50»). Vai no backup, na componente «Definições» |
+| definição `longevity_formula` (tabela `settings`) | a **fórmula da Longevidade** que editaste (pesos e doses de referência dos eixos, mistura com os testes, minutos dos hábitos e os **parâmetros próprios**). Vazia = a fórmula de origem. Desde a ronda 50 o índice fica guardado e recalcula-se depois de cada atividade, no fim de cada sincronização ou à mão (ver «Ronda 50»). Vai no backup, na componente «Definições» |
 | `strength_workouts.modality`, `strength_sessions.modality`, `exercise_modalities` | a modalidade **Longevidade** deixou de existir: **uma vez** (ao abrir), os treinos e as sessões que lhe pertenciam passam para a **Força**, o treino de origem passa de «Longevidade · força e equilíbrio» para «Força e equilíbrio» e os exercícios que só estavam na Longevidade ficam na Força. Nada se apaga (as tuas sessões e o histórico mantêm-se) |
 | `session_tags` / `tag_catalog` | as sessões de **ginásio** passam a ter etiquetas (`sport = 'strength'`: `Perennia`, `Indoor Strength` e as que escolhas) e o `.fit` leva-as; as sessões antigas não têm etiquetas (não se alteram) |
 | `daily_values`, `day_notes` | o **.csv da Saúde** escreve aqui, com `source = 'csv'` (para as apagares: `DELETE FROM daily_values WHERE source = 'csv'`) |
@@ -5889,7 +5893,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1784 testes a passar).
+**Verificado com testes automáticos nesta versão** (1786 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,

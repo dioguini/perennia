@@ -2953,7 +2953,8 @@ class SettingsScreen(Screen):
     # que linhas vão em cada separador (pelo nome; ver `_rows`)
     GROUPS = (("name", "age", "weight", "ftp", "lthr", "row_ftp", "run_pace", "swim_pace",
                "@pmc_head", "pmc_synced"),
-              ("difficulty", "lookahead", "auto_pause", "connection", "auto_connect"),
+              ("difficulty", "lookahead", "auto_pause", "connection", "auto_connect",
+               "longevity_recalc"),
               ("@sports",),
               ("theme", "font", "units", "language", "render", "display", "msaa",
                "home_order", "sport_colors"),
@@ -3303,6 +3304,15 @@ class SettingsScreen(Screen):
             "connection": Item(t("set.connection"),
                                value=t(f"set.pref.{self.get('connection_preference', 'ant_first')}"),
                                detail=t("set.connection_hint"), data="connection"),
+            "longevity_recalc": Item(tr("Recalcular o índice de longevidade",
+                                        "Recalculate the longevity index"),
+                                     value=_longevity_when(a.db),
+                                     detail=tr("refaz-se sozinho depois de cada atividade e no "
+                                               "fim de cada sincronização · Enter: agora",
+                                               "redone by itself after each activity and at the "
+                                               "end of each sync · Enter: now"),
+                                     action=lambda: self._recalc_longevity(),
+                                     data="longevity_recalc"),
             "auto_connect": Item(t("set.auto_connect"),
                                  value=on if self.get("auto_connect", True) else off,
                                  detail=t("set.auto_connect_hint"), data="auto_connect"),
@@ -3820,6 +3830,18 @@ class SettingsScreen(Screen):
             return tr("{y} · {n} anos (falta o dia)", "{y} · {n} years (day missing)",
                       y=ath.birth_year, n=age)
         return "—"
+
+    def _recalc_longevity(self) -> None:
+        """(Ronda 50) «Recalcular o índice de longevidade», à mão."""
+        from perennia.core import longevity as lg
+        try:
+            lg.recalc(self.app.db)
+        except Exception as e:
+            self.app.message(tr("Não consegui recalcular: {e}", "Couldn't recalculate: {e}",
+                                e=str(e)))
+            return
+        self.app.message(tr("Índice de longevidade recalculado", "Longevity index recalculated"))
+        self.enter()
 
     def _pick_birth(self) -> None:
         from perennia.ui.pickers import pick_date
@@ -5232,16 +5254,6 @@ class App:
             self.push(RecoveryScreen(self))
         if self.db.get("auto_connect", True) and self.db.known_devices():
             self.start_auto_connect()
-        # (ronda 50) o índice de longevidade recalcula-se ao abrir (logo depois do 1.º desenho,
-        # para a janela não demorar a aparecer)
-        pyglet.clock.schedule_once(self._longevity_at_start, 0.5)
-
-    def _longevity_at_start(self, _dt: float = 0.0) -> None:
-        try:
-            from perennia.core import longevity as lg
-            lg.recalc(self.db)
-        except Exception:
-            pass
 
     def warn_wrong_python(self) -> bool:
         """Aberta com outro Python (o do sistema, pelo PyCharm ou «python main.py»), a Perennia
@@ -6610,6 +6622,18 @@ def _backups():
 def _segments_mod():
     from perennia.core import segments
     return segments
+
+
+def _longevity_when(db) -> str:
+    """«11/12 16:04» (o último cálculo do índice) e «· dados novos» se mudou algo desde então."""
+    try:
+        from perennia.core import longevity as lg
+        snap = lg.stored(db) or {}
+        at = str(snap.get("at") or "")
+        when = f"{at[8:10]}/{at[5:7]} {at[11:16]}" if len(at) >= 16 else tr("nunca", "never")
+        return when + (tr(" · dados novos", " · new data") if lg.has_new_data(db) else "")
+    except Exception:
+        return "—"
 
 
 def _garmin_config_ui():

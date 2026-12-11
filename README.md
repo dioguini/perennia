@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1784 testes
+python -m unittest discover -s tests -t .       # 1786 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -71,8 +71,8 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **calendários** iguais ao inicial em todos os desportos (janela do dia, Conditioning somado por
   desporto); eventos **Únicos** e datas nos Iron/Games, **destacados** nos calendários e
   conhecidos pelo Treinador; o **realizado** sempre visível nas importadas; **valores ao passar o
-  rato** nos gráficos; filtros **Fonte/Grupo** no diário; **índice de longevidade** guardado e
-  recalculável; **configuração do GarminDB** editável (o limite das 1000 atividades) e
+  rato** nos gráficos; filtros **Fonte/Grupo** no diário; **índice de longevidade** guardado,
+  recalculado depois de cada atividade, no fim de cada sincronização ou à mão (Definições); **configuração do GarminDB** editável (o limite das 1000 atividades) e
   **diagnóstico** do gráfico do dia.
 - **Ronda 49** — Os **treinos virtuais** importados do Garmin Connect (Zwift, MyWhoosh…) já
   têm potência, FC, altitude e **cadência**: o .fit, que vem com o nome original, liga-se à
@@ -720,7 +720,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1784 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1786 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

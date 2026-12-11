@@ -50,8 +50,8 @@ class LongevityMenu(Screen):
     # ------------------------------------------------------------ índice
 
     def result(self, fresh: bool = False) -> dict:
-        """O índice guardado (recalcula-se sozinho ao abrir a app, depois de cada atividade e no
-        fim de cada importação — e se os dados mudaram desde o último cálculo)."""
+        """O índice guardado (recalcula-se depois de cada atividade feita na Perennia, no fim de
+        cada sincronização e à mão — abrir o menu não o recalcula)."""
         if self._result is None or fresh or time.monotonic() - self._result_at > 30:
             self._result = lg.current(self.app.db)
             self._result_at = time.monotonic()
@@ -65,9 +65,11 @@ class LongevityMenu(Screen):
         self.app.message(tr("Índice de longevidade recalculado", "Longevity index recalculated"))
 
     def calc_time(self) -> str:
+        """«11/12 às 16:04» — quando foi o último cálculo."""
         snap = lg.stored(self.app.db) or {}
         at = str(snap.get("at") or "")
-        return at[11:16] if len(at) >= 16 else ""
+        return f"{at[8:10]}/{at[5:7]} " + tr("às", "at") + f" {at[11:16]}" if len(at) >= 16 \
+            else ""
 
     def enter(self) -> None:
         if self.TAB_KEYS[self.tab % len(self.TAB_KEYS)] == "formula":
@@ -105,13 +107,18 @@ class LongevityMenu(Screen):
                             "Coach: path to longevity"), button=True, primary=True,
                          action=lambda: coach_screens.open_longevity(self.app)))
         when = self.calc_time()
+        # o subtítulo: o que é, quando foi calculado e se há dados novos — curto, para caber na
+        # janela mais estreita (o resto do texto corta-se com «…»)
+        from perennia.ui.widgets import fit_text
+        sub = (tr("Índice 0–100 por período · o radar mostra onde o corpo tem estado "
+                  "concentrado", "Index 0–100 per period · the radar shows where the body has "
+                  "been focused") if not when else
+               tr("Índice 0–100 por período · calculado a {h}", "Index 0–100 per period · "
+                  "calculated on {h}", h=when))
+        if lg.has_new_data(self.app.db):
+            sub += tr(" · há dados novos: Recalcular", " · new data: Recalculate")
         self.chrome.set(self.TITLE(),
-                        tr("O índice (0–100) de cada período · o radar mostra onde o corpo tem "
-                           "estado mais ou menos concentrado",
-                           "The index (0–100) of each period · the radar shows where the body "
-                           "has been more or less focused")
-                        + (tr(" · calculado às {h}", " · calculated at {h}", h=when)
-                           if when else ""),
+                        fit_text(sub, self.app.window.width - 96, 13),
                         tr("↑↓ período · o radar acompanha · cada treino, hábito e teste conta",
                            "↑↓ period · the radar follows · every workout, habit and test counts"))
         self.list.set_items(rows, keep_index=True)

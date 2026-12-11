@@ -638,11 +638,12 @@ def impact_text(impact: dict) -> str:
 
 # ------------------------------------------------- (Ronda 50) índice guardado e recálculo
 #
-# O índice calcula-se de todo o histórico; em vez de o recalcular cada vez que se abre o menu,
-# guarda-se o último cálculo (`longevity_snapshot`, nas definições) e refaz-se: ao abrir a app,
-# depois de cada atividade, uma só vez no fim de uma importação (GarminDB, TrainingPeaks…) e no
-# botão «Recalcular o índice». Uma «impressão digital» dos dados (contagens e últimas datas)
-# apanha o que tenha mudado por outro caminho: o índice mostrado nunca fica desatualizado.
+# O índice calcula-se de todo o histórico e fica guardado (`longevity_snapshot`, nas definições).
+# Recalcula-se SÓ: depois de cada atividade feita na Perennia (fim de uma sessão, um teste), uma
+# vez no fim de cada sincronização/importação (GarminDB, TrainingPeaks, histórico, upload…) e à
+# mão (Definições → Geral → «Recalcular o índice de longevidade», ou no menu Longevidade).
+# Abrir um ecrã mostra o guardado; a «impressão digital» dos dados (contagens e últimas datas)
+# só serve para avisar que há dados novos desde o cálculo.
 
 SNAPSHOT_KEY = "longevity_snapshot"
 _HOLD = {"depth": 0, "pending": False}
@@ -709,11 +710,18 @@ def is_current(db, snap: dict | None = None) -> bool:
 
 
 def current(db) -> dict:
-    """O índice de hoje: o guardado, se os dados não mudaram desde então; senão recalcula."""
+    """O índice guardado (não recalcula: isso só acontece depois de uma atividade, no fim de uma
+    sincronização ou à mão). Sem nenhum cálculo ainda (a primeira vez), calcula-o uma vez."""
     snap = stored(db)
-    if snap is not None and is_current(db, snap):
+    if snap is not None and {k for k, _d in PERIODS} <= set(snap["result"]):
         return snap["result"]
     return recalc(db)
+
+
+def has_new_data(db) -> bool:
+    """Há sessões, importadas, testes, hábitos ou fórmula diferentes desde o último cálculo."""
+    snap = stored(db)
+    return snap is not None and snap.get("fp") != fingerprint(db)
 
 
 def activity_done(db) -> None:
@@ -742,7 +750,7 @@ class batch:
         _HOLD["depth"] = max(0, _HOLD["depth"] - 1)
         if _HOLD["depth"] == 0:
             try:
-                if self.always or _HOLD["pending"] or not is_current(self.db):
+                if self.always or _HOLD["pending"] or has_new_data(self.db):
                     recalc(self.db)
             except Exception:
                 pass
