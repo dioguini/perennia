@@ -575,8 +575,16 @@ class TestCoachBuilder(CoreCase):
 
 
 class TestAdvisor(CoreCase):
+    def setUp(self):
+        super().setUp()
+        orig_p, orig_s = advisor.ant_profile, advisor.sdk_available
+        advisor.ant_profile = lambda: False              # o perfil do `ant` deste computador
+        advisor.sdk_available = lambda provider="anthropic": False
+        self.addCleanup(setattr, advisor, "ant_profile", orig_p)
+        self.addCleanup(setattr, advisor, "sdk_available", orig_s)
+
     def test_rules_by_default_and_no_calls_yet(self):
-        self.assertFalse(advisor.CALLS_ENABLED)
+        self.assertFalse(advisor.CALLS_ENABLED)            # o LLM local ainda não envia
         for fig in advisor.FIGURES:
             self.assertEqual(advisor.mode(self.db, fig), "rules")
         advisor.set_mode(self.db, "coach", "local")
@@ -595,7 +603,7 @@ class TestAdvisor(CoreCase):
         st = advisor.status(self.db, "online")
         self.assertTrue(st["has_key"])
         self.assertEqual(st["env"], "ANTHROPIC_API_KEY")
-        self.assertFalse(st["ready"])
+        self.assertFalse(st["ready"])                      # sem o pacote `anthropic`
         self.assertNotIn("sk-teste", repr(st))
         self.assertNotIn("sk-teste", advisor.mode_detail(self.db, "online"))
         req = advisor.build_request(self.db, "coach", coach.suggest_today(self.db, TODAY))
@@ -907,6 +915,9 @@ class TestAdviceUI(tg.GuiCase):
 
     def test_online_shows_cost_provider_and_key_state(self):
         os.environ.pop("ANTHROPIC_API_KEY", None)
+        orig = advisor.ant_profile
+        advisor.ant_profile = lambda: False
+        self.addCleanup(setattr, advisor, "ant_profile", orig)
         advisor.set_mode(self.app.db, "coach", "online")
         self.app.db.set("agent_price_in_per_mtok", 3.0)
         self.app.db.set("agent_price_out_per_mtok", 15.0)
@@ -914,7 +925,7 @@ class TestAdviceUI(tg.GuiCase):
         tok = next(i for i in scr.list.items if i.label == "Tokens deste pedido")
         self.assertIn("US$", tok.detail)
         self.assertIn("Dados partilhados", [i.label for i in scr.list.items])
-        self.pick("Ver o que seria enviado")
+        self.pick("Ver o pedido e enviar ao Claude")
         key_row = next(i for i in self.screen().list.items if i.label == "Chave do fornecedor")
         self.assertEqual(key_row.value, "em falta")
         self.assertIn("ANTHROPIC_API_KEY", key_row.detail)

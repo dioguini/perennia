@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1786 testes
+python -m unittest discover -s tests -t .       # 1802 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -64,6 +64,11 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 51** — o **Treinador** e o **Assistente de saúde** já falam com o **Claude**
+  (Anthropic) no modo **Agente online**: vês o pedido e os tokens, confirmas, a chamada corre em
+  segundo plano e a resposta abre com o modelo, os tokens e o custo (guardável em .txt). A
+  credencial vem só do ambiente (`ANTHROPIC_API_KEY` ou `ant auth login`); nada do Strava; a
+  resposta fica só em memória. Ver «Ronda 51» no RUN.md.
 - **Ronda 50** — **Ecrã inicial** reorganizado (desportos e Rotas em cima; Treinador,
   Longevidade, Saúde, inventários e Estatísticas em baixo) e ordenável; **data de nascimento**;
   **cores dos desportos** em todo o lado; **testes de aptidão** com ecrã de sessão; rotas **fixas**
@@ -720,7 +725,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1786 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1802 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

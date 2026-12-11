@@ -13,6 +13,10 @@ libusb-package>=1.0.26 ; platform_system != "Linux"
 # Importar o Excel das análises clínicas (.xlsx). Opcional.
 openpyxl>=3.1
 
+# O Treinador e o Assistente de saúde no modo «Agente online» (Claude). Opcional: sem isto, as
+# regras da Perennia funcionam igual. A credencial vem de ANTHROPIC_API_KEY ou do «ant auth login».
+anthropic>=2.20
+
 # Sincronização por Wi-Fi entre duas Perennia: cria o certificado do destino. Opcional: sem isto
 # usa-se o programa «openssl», se existir.
 cryptography>=42
