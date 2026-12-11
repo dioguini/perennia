@@ -63,9 +63,11 @@ class TestHubTabs(tg.GuiCase):
         ev = self.screen()
         self.assertIsInstance(ev, EventsScreen)
         self.assertIsNotNone(ev.hub_tabs)
-        self.assertEqual(ev.tab_labels(), ["Perennia Games", "Iron Challenges"])
+        self.assertEqual(ev.tab_labels(), ["Únicos", "Perennia Games", "Iron Challenges"])
         self.app._on_draw()
-        # Tab: Perennia Games → Iron Challenges → (o separador seguinte do menu) Perfil
+        # Tab: Únicos → Perennia Games → Iron Challenges → (o separador seguinte) Perfil
+        self.app._on_key_press(key.TAB, 0)
+        self.assertEqual(self.screen().view, "pgames")
         self.app._on_key_press(key.TAB, 0)
         self.assertEqual(self.screen().view, "iron")
         self.app._on_key_press(key.TAB, 0)
@@ -75,7 +77,7 @@ class TestHubTabs(tg.GuiCase):
     def test_swimming_events_have_only_the_games(self):
         from perennia.ui.events_screens import EventsScreen
         scr = EventsScreen(self.app, "swimming")
-        self.assertEqual(scr.tab_labels(), ["Perennia Games"])
+        self.assertEqual(scr.tab_labels(), ["Únicos", "Perennia Games"])
 
 
 # ================================================================ o estado «Pronto»

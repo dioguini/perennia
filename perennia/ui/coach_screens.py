@@ -177,6 +177,8 @@ class CoachMenu(Screen):
                 else tr("passou", "past")
             kind = tr("Força", "Strength") if e["kind"] == "strength" \
                 else coach.sport_name(e.get("sport") or "cycling")
+            if e["kind"] == "single":
+                kind = tr("Único", "Single") + " · " + coach.sport_name(e.get("sport") or "")
             rows.append(Item(f"{MARK.get(adv.tone, '·')}  {e['name']}",
                              value=_day_text(e["day"]),
                              detail=f"{kind} · {when} · " + adv.verdict
@@ -191,7 +193,10 @@ class CoachMenu(Screen):
                                        "a ride on a date, a race, a strength event: the coach "
                                        "asks the questions and builds the plan"),
                              enabled=False))
-        rows += [Item(tr("+ Evento de força", "+ Strength event"), button=True,
+        rows += other_event_rows(a)
+        rows += [Item(tr("+ Evento único", "+ Single event"), button=True,
+                      action=lambda: a.push(EventEditor(a, None, "single"))),
+                 Item(tr("+ Evento de força", "+ Strength event"), button=True,
                       action=lambda: a.push(EventEditor(a, None, "strength"))),
                  Item(tr("+ Evento de resistência", "+ Endurance event"), button=True,
                       primary=True, action=lambda: a.push(EventEditor(a, None, "endurance")))]
@@ -276,6 +281,45 @@ class CoachMenu(Screen):
 # ====================================================================== eventos
 
 
+def other_event_rows(app) -> list[Item]:
+    """(Ronda 50) O Treinador conhece os eventos de todos os desportos: também os Iron
+    Challenges e os Perennia Games (com a data, se a tiverem)."""
+    from perennia.core import event_days
+    from perennia.core import iron
+    from perennia.core import pgames as pg
+    rows: list[Item] = []
+    evs = [("iron", c) for c in iron.challenges(app.db)] + \
+        [("pgames", e) for e in pg.events(app.db)]
+    if not evs:
+        return rows
+    rows.append(Item(tr("Iron Challenges e Perennia Games", "Iron Challenges and Perennia "
+                        "Games"), header=True))
+    for kind, e in evs:
+        day = event_days.get_date(app.db, kind, e["id"])
+        rows.append(Item(f"★  {e['name']}", value=_day_text(day) if day else
+                         tr("sem data", "no date"),
+                         detail=f"{event_days.kind_label(kind)} · {coach.sport_name(e['sport'])}"
+                         + ("" if day else tr(" · dá-lhe uma data no editor para entrar no "
+                                              "calendário", " · give it a date in the editor "
+                                              "to put it on the calendar")),
+                         action=lambda k=kind, i=e["id"]: _open_other(app, k, i),
+                         data=(kind, e["id"])))
+    return rows
+
+
+def _open_other(app, kind: str, ref_id) -> None:
+    if kind == "iron":
+        from perennia.ui.iron_screens import IronDetailScreen
+        app.push(IronDetailScreen(app, ref_id))
+    else:
+        from perennia.ui.pgames_screens import PGEventScreen
+        app.push(PGEventScreen(app, ref_id))
+
+
+def open_event(app, event_id: int) -> None:
+    app.push(event_screen(app, event_id))
+
+
 def event_screen(app, event_id: int) -> AdviceScreen:
     def make():
         ev = coach.event(app.db, event_id)
@@ -329,21 +373,37 @@ class EventEditor(EditPopup):
     W = 900
     MAX_H = 720
 
-    def __init__(self, app, event_id: int | None, kind: str):
+    def __init__(self, app, event_id: int | None, kind: str, sport: str | None = None):
         super().__init__(app)
         self.event_id = event_id
         self.kind = kind
         self.on_saved = None            # chamado (com o id) quando se guarda e fecha
         ev = coach.event(app.db, event_id) if event_id else None
         ans = coach.default_answers(app.db, kind)
+        if kind == "single":            # (ronda 50) o Único leva as perguntas dos dois tipos
+            for k_ in ("endurance", "strength"):
+                for key_, val in coach.default_answers(app.db, k_).items():
+                    ans.setdefault(key_, val)
         if ev:
             ans.update(ev["answers"])
         self.v = {"name": ev["name"] if ev else "",
                   "day": ev["day"] if ev else (date.today() + timedelta(weeks=12)).isoformat(),
-                  "sport": (ev or {}).get("sport") or "cycling",
+                  "sport": (ev or {}).get("sport") or sport or "cycling",
                   "priority": (ev or {}).get("priority") or "medium", "ans": ans}
 
+    @property
+    def body(self) -> str:
+        """As perguntas a fazer: as de resistência ou as de força (o Único segue o desporto)."""
+        if self.kind == "single":
+            return "strength" if self.v["sport"] == "gym" else "endurance"
+        return self.kind
+
+    def sports(self) -> list[str]:
+        return list(coach.SINGLE_SPORTS if self.kind == "single" else coach.ENDURANCE_SPORTS)
+
     def title(self) -> str:
+        if self.kind == "single":
+            return tr("Evento único", "Single event")
         what = tr("Evento de força", "Strength event") if self.kind == "strength" \
             else tr("Evento de resistência", "Endurance event")
         return what
@@ -374,17 +434,31 @@ class EventEditor(EditPopup):
                      dropdown=Dropdown([coach.priority_name(p) for p in prios],
                                        prios.index(v["priority"]),
                                        lambda k: v.__setitem__("priority", prios[k])))]
-        if self.kind == "endurance":
-            sports = list(coach.ENDURANCE_SPORTS)
-            routes = self._routes()
-            rid = ans.get("route_id") or ""
-            ri = next((i for i, (k, _n) in enumerate(routes) if k == rid), 0)
+        if self.kind == "single":
+            sports = self.sports()
             rows += [
                 Item(tr("Desporto", "Sport"), value=coach.sport_name(v["sport"]),
                      data="cyc:sport",
                      dropdown=Dropdown([coach.sport_name(s) for s in sports],
-                                       sports.index(v["sport"]),
+                                       sports.index(v["sport"]) if v["sport"] in sports else 0,
                                        lambda k: v.__setitem__("sport", sports[k]))),
+                Item(tr("O que cumprir", "What to achieve"),
+                     value=(ans.get("target") or "") + "▏", data="text:target",
+                     detail=tr("ex.: meia maratona em 1:45 · 100 burpees · 2000 m remo",
+                               "e.g. half marathon in 1:45 · 100 burpees · 2000 m row"))]
+        if self.body == "endurance":
+            sports = list(coach.ENDURANCE_SPORTS)
+            routes = self._routes()
+            rid = ans.get("route_id") or ""
+            ri = next((i for i, (k, _n) in enumerate(routes) if k == rid), 0)
+            if self.kind != "single":
+                rows.append(
+                    Item(tr("Desporto", "Sport"), value=coach.sport_name(v["sport"]),
+                         data="cyc:sport",
+                         dropdown=Dropdown([coach.sport_name(s) for s in sports],
+                                           sports.index(v["sport"]),
+                                           lambda k: v.__setitem__("sport", sports[k]))))
+            rows += [
                 Item(tr("Rota (.gpx)", "Route (.gpx)"), value=routes[ri][1], data="cyc:route",
                      detail=tr("as rotas importadas no menu Rotas · preenche a distância e a "
                                "subida", "routes imported in the Routes menu · fills distance "
@@ -483,8 +557,9 @@ class EventEditor(EditPopup):
             ps = list(coach.PRIORITIES)
             v["priority"] = ps[(ps.index(v["priority"]) + step) % len(ps)]
         elif field == "sport":
-            ss = list(coach.ENDURANCE_SPORTS)
-            v["sport"] = ss[(ss.index(v["sport"]) + step) % len(ss)]
+            ss = self.sports()
+            i = ss.index(v["sport"]) if v["sport"] in ss else 0
+            v["sport"] = ss[(i + step) % len(ss)]
         elif field == "route":
             routes = self._routes()
             rid = ans.get("route_id") or ""
@@ -504,7 +579,7 @@ class EventEditor(EditPopup):
         self.refresh()
 
     def text_input(self, field: str, text: str) -> None:
-        limit = {"name": 60, "start_time": 5, "notes": 300}[field]
+        limit = {"name": 60, "start_time": 5, "notes": 300, "target": 120}[field]
         if field == "name":
             self.v["name"] = (self.v["name"] + text)[:limit]
         else:

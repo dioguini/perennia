@@ -44,8 +44,10 @@ from .i18n import tr
 from .units import hms
 
 PLAN_PREFIX = "Treinador · "
-EVENT_KINDS = ("endurance", "strength")
+# (ronda 50) «single» = evento Único: um evento com uma data a cumprir, em qualquer desporto
+EVENT_KINDS = ("endurance", "strength", "single")
 ENDURANCE_SPORTS = ("cycling", "running", "rowing", "swimming")
+SINGLE_SPORTS = ENDURANCE_SPORTS + ("gym",)
 PRIORITIES = ("low", "medium", "high")
 FOCUSES = ("recovery", "endurance", "tempo", "sweetspot", "threshold", "vo2max", "anaerobic")
 BUILD_SPORTS = ("cycling", "running", "rowing")
@@ -260,6 +262,8 @@ def default_answers(db: Database, kind: str) -> dict:
             "vacation_from": "", "vacation_to": "", "notes": ""}
     if kind == "strength":
         base.update(time_limit_min=0.0, sessions_per_week=3, goals=[])
+    elif kind == "single":
+        base.update(target="")                 # o que há para cumprir nesse dia
     else:
         base.update(route_id="", distance_km=0.0, ascent_m=0.0, target_speed_kmh=0.0,
                     start_time="")
@@ -306,6 +310,8 @@ def save_event(db: Database, event_id: int | None, *, kind: str, name: str, day:
         priority = "medium"
     if kind == "strength":
         sport = "gym"
+    elif kind == "single":
+        sport = sport if sport in SINGLE_SPORTS else "cycling"
     elif sport not in ENDURANCE_SPORTS:
         sport = "cycling"
     ans = default_answers(db, kind)
@@ -499,9 +505,15 @@ def fuelling(db: Database, hours: float, start: str | None) -> tuple[str, dict]:
 
 def plan_event(db: Database, ev: dict, today: date | None = None) -> Advice:
     today = today or date.today()
-    if ev["kind"] == "strength":
-        return _plan_strength(db, ev, today)
-    return _plan_endurance(db, ev, today)
+    if ev["kind"] == "strength" or (ev["kind"] == "single" and ev.get("sport") == "gym"):
+        adv = _plan_strength(db, ev, today)
+    else:
+        adv = _plan_endurance(db, ev, today)
+    target = (ev.get("answers") or {}).get("target") if ev["kind"] == "single" else ""
+    if target:                                   # (ronda 50) o Único: o que há a cumprir
+        adv.sections.insert(0, (tr("O que cumprir", "What to achieve"), str(target)))
+        adv.data.setdefault("evento", {})["objetivo"] = target
+    return adv
 
 
 def _plan_endurance(db: Database, ev: dict, today: date) -> Advice:

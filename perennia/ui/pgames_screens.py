@@ -18,7 +18,7 @@ from perennia.core import stages as stg
 from perennia.core.i18n import tr
 from perennia.core.units import hms
 from perennia.ui.app import PopupMixin, Screen
-from perennia.ui.iron_screens import IronEditor, _km
+from perennia.ui.iron_screens import EventDateMixin, IronEditor, _km
 from perennia.ui.sport_screens import EditPopup
 from perennia.ui.widgets import Item
 
@@ -455,17 +455,29 @@ class PGAddPopup(PopupMixin, Screen):
 # ============================================================== editores
 
 
-class PGEventEditor(EditPopup):
-    """O nome do evento (novo ou já feito)."""
+class PGEventEditor(EventDateMixin, EditPopup):
+    """O nome do evento (novo ou já feito) e a data (opcional, ronda 50)."""
+
+    DATE_KIND = "pgames"
 
     def __init__(self, app, sport: str, ev: dict | None = None):
         super().__init__(app)
         self.sport = sport
         self.eid = ev["id"] if ev else None
         self.name_text = ev["name"] if ev else ""
+        self._load_day(self.eid)
 
     def state(self):
-        return self.name_text
+        return (self.name_text, self.event_day)
+
+    def cycle(self, field: str, step: int) -> None:
+        if field == "event_day":
+            self.cycle_day(step)
+
+    def on_key(self, symbol: int, modifiers: int) -> bool:
+        if self.clear_day_key(symbol):
+            return True
+        return super().on_key(symbol, modifiers)
 
     def title(self) -> str:
         return (tr("O evento", "The event") if self.eid else tr("Novo evento", "New event")) \
@@ -478,7 +490,8 @@ class PGEventEditor(EditPopup):
     def rows(self) -> list[Item]:
         return [Item(tr("Nome", "Name"), value=(self.name_text or "") + "▏",
                      detail=tr("escreve · ex.: Perennia Games de inverno",
-                               "type · e.g. Winter Perennia Games"), data="text:name")]
+                               "type · e.g. Winter Perennia Games"), data="text:name"),
+                self.date_row()]
 
     def text_input(self, field: str, text: str) -> None:
         self.name_text = (self.name_text + text)[:60]
@@ -497,6 +510,7 @@ class PGEventEditor(EditPopup):
             self.eid = pg.create_event(a.db, self.name_text, self.sport)
         else:
             pg.rename_event(a.db, self.eid, self.name_text)
+        self.save_day(self.eid)
         return True
 
     def save_exit(self) -> None:
@@ -511,6 +525,8 @@ class PGEventEditor(EditPopup):
 
 class PGTourEditor(IronEditor):
     """Um .gpx partido em etapas, como uma Volta: um desafio por etapa."""
+
+    HAS_DATE = False                     # a data é a do evento (no editor do evento)
 
     def __init__(self, app, sport: str, eid: str):
         super().__init__(app, sport, None)

@@ -746,9 +746,11 @@ class MiniCalendar:
     dia — onde se acrescenta um treino planeado ou uma nota."""
 
     DOTS = 4
+    EVENT_RGB = (236, 170, 40)          # (ronda 50) o destaque dos dias com evento
 
-    def __init__(self, batch):
+    def __init__(self, batch, sport: str | None = None):
         P = _theme.P
+        self.sport = sport                 # None: todos (ecrã inicial); senão, só esse desporto
         txt, dim = _theme.rgba(P.text), _theme.rgba(P.dim)
         self.batch = batch
         today = date.today()
@@ -780,19 +782,27 @@ class MiniCalendar:
             dots = [pyglet.shapes.Rectangle(0, 0, 0, 0, color=P.accent, batch=batch)
                     for _ in range(self.DOTS)]
             self.cells.append((bg, num, dots))
+        # (ronda 50) os eventos: uma moldura dourada no dia e o nome (se couber)
+        self.evt_marks = [[pyglet.shapes.Rectangle(0, 0, 0, 0, color=self.EVENT_RGB,
+                                                   batch=batch) for _ in range(4)]
+                          for _ in range(MAX_WEEKS * 7)]
+        self.evt_names = [make_label("", font_size=8, bold=True,
+                                     color=self.EVENT_RGB + (255,), anchor_x="left",
+                                     anchor_y="top", batch=batch)
+                          for _ in range(MAX_WEEKS * 7)]
         self.sel_box = [pyglet.shapes.Rectangle(0, 0, 0, 0, color=P.accent, batch=batch)
                         for _ in range(4)]
         # (ronda 41) a legenda das cores por desporto, por baixo da grelha
         self.legend = [(pyglet.shapes.Rectangle(0, 0, 0, 0, color=P.dim, batch=batch),
                         make_label("", font_size=8, color=dim, anchor_y="center", batch=batch))
-                       for _ in cv.COLOR_SPORTS]
+                       for _ in range(len(cv.COLOR_SPORTS) + 1)]     # + «Evento»
         self.geo = (0.0, 0.0, 10.0, 10.0)
         self._rects: list[tuple[float, float, float, float, date]] = []
 
     def load(self, db) -> None:
         self.db = db
         try:
-            self.data = cv.month_data(db, self.year, self.month)
+            self.data = cv.month_data(db, self.year, self.month, self.sport)
         except Exception:
             self.data = {"weeks": cv.weeks_of(self.year, self.month), "by_day": {}}
         self.place()
@@ -846,23 +856,58 @@ class MiniCalendar:
                         dot.opacity = 110 if e.planned and not e.done else 255
                     else:
                         dot.width = dot.height = 0
+                self._place_event(k, d, cx, cy, cw, ch)
                 self._rects.append((cx, cy, cw, ch, d))
                 k += 1
-        for bg, num, dots in self.cells[k:]:
+        for i, (bg, num, dots) in enumerate(self.cells[k:], start=k):
             bg.opacity = 0
             num.text = ""
             for dot in dots:
                 dot.width = dot.height = 0
+            for m in self.evt_marks[i]:
+                m.width = m.height = 0
+            self.evt_names[i].text = ""
         rows = (k + 6) // 7
         self._place_legend(x, gy - 14 - rows * ch - 10, w)
         self._place_sel()
+
+    def _place_event(self, k: int, d: date, cx: float, cy: float, cw: float, ch: float) -> None:
+        """A moldura dourada e o nome do evento do dia (com «+N» se houver mais)."""
+        evs = (self.data.get("events") or {}).get(d, [])
+        marks, name = self.evt_marks[k], self.evt_names[k]
+        if not evs:
+            for m in marks:
+                m.width = m.height = 0
+            name.text = ""
+            return
+        t_ = 3
+        for m, (bx, by, bw, bh) in zip(marks, ((cx + 1, cy + 1, cw - 2, t_),
+                                               (cx + 1, cy + ch - 1 - t_, cw - 2, t_),
+                                               (cx + 1, cy + 1, t_, ch - 2),
+                                               (cx + cw - 1 - t_, cy + 1, t_, ch - 2))):
+            m.x, m.y, m.width, m.height = bx, by, bw, bh
+            m.color = self.EVENT_RGB
+        if ch >= 34:
+            from perennia.ui.widgets import fit_text
+            text = "★ " + evs[0]["name"] + (f" +{len(evs) - 1}" if len(evs) > 1 else "")
+            name.text = fit_text(text, cw - 10, 8, bold=True)
+            name.x, name.y = cx + 5, cy + ch - 16
+        else:
+            name.text = ""
+
+    def events_on(self, d: date) -> list[dict]:
+        return (self.data.get("events") or {}).get(d, [])
 
     def _legend_items(self) -> list[tuple[tuple, str, float]]:
         from perennia.ui.widgets import text_px
         out = []
         for sp_, col, _n in cv.legend():
+            if self.sport and sp_ != cv.sport_key(self.sport):
+                continue                  # o calendário de um desporto: só a cor dele
             text = sport_label(sp_) if sp_ != "other" else tr("Outros", "Other")
             out.append((col, text, 12 + text_px(text, 8) + 10))
+        text = tr("Evento", "Event")
+        out.append((self.EVENT_RGB, text, 12 + text_px(text, 8) + 10))
         return out
 
     def _legend_rows(self, w: float) -> int:
@@ -877,7 +922,11 @@ class MiniCalendar:
         """■ Ciclismo ■ Corrida …: as cores das opções (Definições → Avançado → Aspeto); se
         não couberem numa linha, passam à seguinte."""
         x = x0
-        for (rect, lab), (col, text, iw) in zip(self.legend, self._legend_items()):
+        items = self._legend_items()
+        for rect, lab in self.legend[len(items):]:
+            rect.opacity = 0
+            lab.text = ""
+        for (rect, lab), (col, text, iw) in zip(self.legend, items):
             if x > x0 and x + iw > x0 + w:
                 x, y = x0, y - 14
             rect.color = col
@@ -954,18 +1003,50 @@ class MiniCalendar:
 # ================================================================ histórico
 
 
-class HistoryScreen(CalendarScreen):
-    """O Histórico de um desporto (ronda 39): duas vistas, «Calendário» (por omissão, o mês só
-    com os treinos deste desporto) e «Lista» (com a mudança de página sempre no mesmo sítio).
+class HistoryScreen(Screen):
+    """O Histórico de um desporto. Duas vistas:
+
+    * **Calendário** (por omissão) — (ronda 50) o **mesmo calendário do ecrã inicial**
+      (`MiniCalendar`), só com este desporto: as mesmas teclas (setas, PgUp/PgDn, T hoje,
+      D escolher data, Enter abre), os mesmos botões de data e o dia abre na mesma **janela**
+      (`DayPopup`, por cima, não num ecrã novo). Os blocos de Conditioning deste desporto
+      entram juntos por sessão; os eventos do desporto ficam destacados (moldura dourada).
+    * **Lista** — com a mudança de página sempre no mesmo sítio.
+
     A vista por omissão é uma opção (`history_default_view`). L ou C trocam de vista."""
 
     def __init__(self, app, sport: str, items_fn, view: str | None = None):
         self.items_fn = items_fn
         from perennia.core import options as opt_mod
         self.view = view or opt_mod.get(app.db, "history_default_view")
-        super().__init__(app, sport=cv.sport_key(sport), fixed_sport=True)
-        self.list_y = self.content_top(app.window.height)
+        self.sport = cv.sport_key(sport)
+        super().__init__(app)
         self.sport_name = sport_label(sport)
+        self.batch = pyglet.graphics.Batch()
+        self.cal = MiniCalendar(self.batch, sport=self.sport)
+        self.cal.focused = True
+        self.list_y = self.content_top(app.window.height)
+        self._layout_cal()
+        self.cal.load(app.db)
+
+    @property
+    def data(self) -> dict:
+        return self.cal.data
+
+    @property
+    def sel(self) -> date:
+        return self.cal.sel
+
+    def _layout_cal(self) -> None:
+        w, h = self.app.window.width, self.app.window.height
+        top = self.content_top(h) - 8
+        self.cal.layout(48, top, w - 96, top - 70)
+
+    def on_resize(self, w: int, h: int) -> None:
+        super().on_resize(w, h)
+        self.list_y = self.content_top(h)
+        self._layout_cal()
+        self.enter()
 
     def set_view(self, view: str) -> None:
         self.view = view
@@ -973,32 +1054,16 @@ class HistoryScreen(CalendarScreen):
         self.list.scroll = 0
         self.enter()
 
-    def _layout(self) -> None:
-        super()._layout()
-        # o botão que troca para a lista ocupa o lugar do filtro (que aqui é fixo)
-        o, r, lab = self.nav[3]
-        text = "☰ " + tr("Lista", "List")
-        bw = len(text) * 7 + 24
-        x = self.nav_geo[0][0] - 8 - bw if self.nav_geo and self.nav_geo[0][2] else 0
-        top = self.month_l.y
-        o.x, o.y, o.width, o.height = x - 1, top - 14, bw + 2, 30
-        r.x, r.y, r.width, r.height = x, top - 13, bw, 28
-        o.opacity = r.opacity = 255
-        lab.text = text
-        lab.x, lab.y = x + bw / 2, top + 1
-        self.nav_geo[3] = (x, top - 13, bw, 28)
-        self._place_legend(self.month_l.x + self.month_w() + 24, x - 8, top)
-
     def enter(self) -> None:
-        title = tr("Histórico · {s}", "History · {s}", s=sport_label(self.sport or ""))
+        title = tr("Histórico · {s}", "History · {s}", s=self.sport_name)
+        self.list.y = self.list_y
         if self.view == "list":
-            self.list.y = self.list_y
             items = list(self.items_fn() or [])
             if not items:
                 items = [Item(tr("Ainda não há treinos deste desporto.",
                                  "No workouts of this sport yet."), enabled=False)]
             items.append(Item(tr("Calendário", "Calendar"), top=True,
-                                 action=lambda: self.set_view("calendar"), data="view"))
+                              action=lambda: self.set_view("calendar"), data="view"))
             self.chrome.set(title, tr("Vista em lista · {n} treinos", "List view · {n} workouts",
                                       n=sum(1 for i in items if i.enabled and not i.button)),
                             tr("↑↓ mover · Ctrl+↓/↑ página · Enter abrir · C calendário · "
@@ -1006,44 +1071,75 @@ class HistoryScreen(CalendarScreen):
                                "C calendar · Esc back"))
             self.list.set_items(items, keep_index=True)
             return
-        self.list.y = -2000
-        super().enter()
-        self.chrome.title.text = title
-        self.chrome.footer_full = tr(
-            "←/→ dia · ↑↓ semana · PgUp/PgDn mês · T hoje · Enter abrir · L lista",
-            "←/→ day · ↑↓ week · PgUp/PgDn month · T today · Enter open · L list")
-        self.chrome._fit_footer()
+        self.cal.load(self.app.db)              # o que mudou (um treino planeado, um evento)
+        self.list.set_items([Item("☰ " + tr("Lista", "List"), top=True,
+                                  action=lambda: self.set_view("list"), data="view")],
+                            keep_index=True)
+        self.chrome.set(title, tr("Só {s} · os blocos de Conditioning entram juntos · ★ eventos",
+                                  "{s} only · Conditioning blocks are added up · ★ events",
+                                  s=self.sport_name),
+                        tr("←/→ dia · ↑↓ semana · PgUp/PgDn mês · T hoje · D escolher data · "
+                           "Enter abrir · L lista", "←/→ day · ↑↓ week · PgUp/PgDn month · "
+                           "T today · D pick date · Enter open · L list"))
+
+    # ------------------------------------------------------------ calendário
+
+    def open_day(self, d: date) -> None:
+        from perennia.ui.day_popups import DayPopup
+        self.app.push(DayPopup(self.app, d, sport=self.sport))
+
+    def pick_date(self) -> None:
+        from perennia.ui.pickers import pick_date
+        pick_date(self.app, tr("Ir para a data", "Go to date"), self.cal.sel,
+                  lambda iso: self.cal.go(date.fromisoformat(iso)))
+
+    def _nav(self, kind: str) -> None:
+        if kind == "pick":
+            self.pick_date()
+        elif kind == "today":
+            self.cal.go(date.today())
+        else:
+            y, m = cv.shift_month(self.cal.year, self.cal.month, 1 if kind == "next" else -1)
+            self.cal.go(date(y, m, 1))
 
     def on_key(self, symbol: int, modifiers: int) -> bool:
         if self.view == "list":
             if symbol == key.C:
                 self.set_view("calendar")
                 return True
-            return Screen.on_key(self, symbol, modifiers)
+            return super().on_key(symbol, modifiers)
+        moves = {key.LEFT: -1, key.RIGHT: 1, key.UP: -7, key.DOWN: 7}
         if symbol == key.L:
             self.set_view("list")
-            return True
-        return super().on_key(symbol, modifiers)
+        elif symbol in moves:
+            self.cal.go(self.cal.sel + timedelta(days=moves[symbol]))
+        elif symbol in (key.PAGEUP, key.PAGEDOWN):
+            self._nav("next" if symbol == key.PAGEDOWN else "prev")
+        elif symbol == key.T:
+            self.cal.go(date.today())
+        elif symbol in (key.D, key.G):
+            self.pick_date()
+        elif symbol in (key.ENTER, key.RETURN, key.SPACE):
+            self.open_day(self.cal.sel)
+        else:
+            return super().on_key(symbol, modifiers)
+        return True
 
     def on_mouse(self, x: int, y: int) -> bool:
         if self.view == "list":
-            return Screen.on_mouse(self, x, y)
-        if len(self.nav_geo) > 3:
-            bx, by, bw, bh = self.nav_geo[3]
-            if bw and bx <= x <= bx + bw and by <= y <= by + bh:
-                self.set_view("list")
-                return True
+            return super().on_mouse(x, y)
+        kind = self.cal.hit_nav(x, y)
+        if kind is not None:
+            self._nav(kind)
+            return True
+        d = self.cal.hit(x, y)
+        if d is not None:                        # um clique abre o dia (como no ecrã inicial)
+            self.cal.go(d)
+            self.open_day(d)
+            return True
         return super().on_mouse(x, y)
 
-    def on_resize(self, w: int, h: int) -> None:
-        super().on_resize(w, h)
-        self.list_y = self.content_top(h)
-        if self.view == "list":
-            self.list.y = self.list_y
-            self.enter()
-
     def draw(self) -> None:
-        if self.view == "list":
-            Screen.draw(self)
-            return
         super().draw()
+        if self.view != "list":
+            self.batch.draw()

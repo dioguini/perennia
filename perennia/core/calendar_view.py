@@ -229,6 +229,32 @@ def sessions_between(db, d0: date, d1: date) -> list[Entry]:
     return out
 
 
+def conditioning_parts_between(db, d0: date, d1: date, sport: str) -> list[Entry]:
+    """(Ronda 50) No calendário de um desporto, as partes desse desporto das sessões de
+    Conditioning: uma entrada por sessão com os blocos juntos (3 blocos de corrida → uma
+    corrida com o tempo e os km somados). A sessão em si aparece uma vez no Ginásio."""
+    if sport in (None, "gym", "other"):
+        return []
+    lo = (d0 - timedelta(days=1)).isoformat()
+    hi = (d1 + timedelta(days=2)).isoformat()
+    out: list[Entry] = []
+    rows = _rows(db, "SELECT p.session_id, p.blocks, p.timer_s, p.distance_km, p.load,"
+                 " s.started_at, s.name FROM conditioning_parts p JOIN strength_sessions s"
+                 " ON s.id = p.session_id WHERE p.sport = ? AND s.status = 'completed'"
+                 " AND s.started_at >= ? AND s.started_at < ?", (sport, lo, hi))
+    for r in rows:
+        day = stats._local_date(r["started_at"])
+        if day is None or not (d0 <= day <= d1):
+            continue
+        n = int(r["blocks"] or 0)
+        title = tr("Conditioning · {n} blocos", "Conditioning · {n} blocks", n=n) if n != 1 \
+            else tr("Conditioning · 1 bloco", "Conditioning · 1 block")
+        dist = float(r["distance_km"] or 0.0) * 1000.0
+        out.append(Entry(day, "cond_part", r["session_id"], sport, title,
+                         float(r["timer_s"] or 0.0), dist or None, r["load"]))
+    return out
+
+
 # ==================================================================== plano
 
 
@@ -330,6 +356,8 @@ def month_data(db, year: int, month: int, sport: str | None = None) -> dict:
     weeks = weeks_of(year, month)
     d0, d1 = weeks[0][0], weeks[-1][-1]
     done = [e for e in sessions_between(db, d0, d1) if matches(e, sport)]
+    if sport:                                  # (ronda 50) os blocos do Conditioning
+        done += conditioning_parts_between(db, d0, d1, sport)
     plan = [e for e in planned_between(db, d0, d1, done) if matches(e, sport)]
     by_day: dict[date, list[Entry]] = {}
     for e in done + [p for p in plan if not p.done]:
@@ -360,4 +388,9 @@ def month_data(db, year: int, month: int, sport: str | None = None) -> dict:
         if f is not None and end >= wk[0]:
             s.ctl, s.atl, s.tsb = f["ctl"], f["atl"], f["tsb"]
         summaries.append(s)
-    return {"weeks": weeks, "by_day": by_day, "summaries": summaries}
+    try:                                       # (ronda 50) os eventos a destacar
+        from . import event_days
+        events = event_days.between(db, d0, d1, sport)
+    except Exception:
+        events = {}
+    return {"weeks": weeks, "by_day": by_day, "summaries": summaries, "events": events}

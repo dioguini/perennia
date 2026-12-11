@@ -198,5 +198,99 @@ class TestFitnessTestSession(tg.GuiCase):
         self.assertIn("Resultado", [i.label for i in run.list.items])
 
 
+class TestEventsAndCalendars(tg.GuiCase):
+    def _cond_session(self, day: date) -> str:
+        from perennia.core import laps_session as ls
+        db = self.app.db
+        ls.ensure(db)
+        sid = "cond-1"
+        db.conn.execute("INSERT INTO strength_sessions(id, name, status, started_at, elapsed_s)"
+                        " VALUES (?,?,?,?,?)", (sid, "Conditioning", "completed",
+                                                f"{day.isoformat()}T10:00:00Z", 3600))
+        ls.save_parts(db, sid, [
+            {"sport": "running", "seq": 0, "blocks": 3, "laps": 3, "timer_s": 1500.0,
+             "span_s": 1800.0, "start_t_s": 0.0, "distance_km": 5.0, "avg_hr": 150.0,
+             "max_hr": 170, "sets": None, "reps": None, "load": 30.0},
+            {"sport": "gym", "seq": 1, "blocks": 2, "laps": 4, "timer_s": 900.0,
+             "span_s": 900.0, "start_t_s": 1800.0, "distance_km": 0.0, "avg_hr": None,
+             "max_hr": None, "sets": 4, "reps": 40, "load": 10.0}])
+        return sid
+
+    def test_conditioning_blocks_add_up_in_the_sport_calendar(self):
+        day = date.today().replace(day=1)
+        sid = self._cond_session(day)
+        run = cv.month_data(self.app.db, day.year, day.month, "running")
+        e = [x for x in run["by_day"].get(day, []) if x.kind == "cond_part"]
+        self.assertEqual(len(e), 1)                       # 3 blocos → uma entrada
+        self.assertAlmostEqual(e[0].seconds, 1500.0)
+        self.assertAlmostEqual(e[0].distance_m, 5000.0)
+        gym = cv.month_data(self.app.db, day.year, day.month, "gym")
+        self.assertEqual([x.id for x in gym["by_day"].get(day, [])], [sid])   # uma vez
+        allm = cv.month_data(self.app.db, day.year, day.month)
+        self.assertFalse(any(x.kind == "cond_part" for x in allm["by_day"].get(day, [])))
+
+    def test_single_event_everywhere(self):
+        from perennia.core import coach
+        from perennia.core import event_days
+        from perennia.ui import app as app_mod
+        db = self.app.db
+        day = date.today().replace(day=15)
+        eid = coach.save_event(db, None, kind="single", name="Meia maratona", day=day,
+                               sport="running", answers={"target": "1:45"})
+        self.assertEqual(coach.event(db, eid)["sport"], "running")
+        adv = coach.plan_event(db, coach.event(db, eid))
+        self.assertEqual(adv.sections[0][1], "1:45")
+        self.assertIn(day, event_days.between(db, day, day))
+        self.assertEqual(event_days.between(db, day, day, "cycling"), {})
+        self.press(key.ESCAPE)
+        home = self.screen()
+        self.assertIsInstance(home, app_mod.HomeScreen)
+        home.cal.go(day)
+        home.cal.load(db)
+        k = next(i for i, r in enumerate(home.cal._rects) if r[4] == day)
+        self.assertGreater(home.cal.evt_marks[k][0].width, 0)     # destacado
+        # o separador Eventos da corrida e o do Treinador mostram-no
+        from perennia.ui.events_screens import single_items
+        self.assertTrue(any("Meia maratona" in i.label for i in single_items(self.app,
+                                                                               "running")))
+
+    def test_iron_and_games_dates(self):
+        from perennia.core import event_days
+        from perennia.core import iron
+        from perennia.core import pgames as pg
+        from perennia.ui.coach_screens import other_event_rows
+        db = self.app.db
+        cid = iron.create(db, "Serra", "cycling", self.route_id)
+        eid = pg.create_event(db, "Inverno", "gym")
+        day = date.today()
+        event_days.set_date(db, "iron", cid, day)
+        event_days.set_date(db, "pgames", eid, day)
+        evs = event_days.on(db, day)
+        self.assertEqual({e["kind"] for e in evs}, {"iron", "pgames"})
+        self.assertEqual([e["kind"] for e in event_days.on(db, day, "gym")], ["pgames"])
+        self.assertTrue(any(i.data == ("iron", cid) for i in other_event_rows(self.app)))
+        iron.delete(db, cid)
+        self.assertIsNone(event_days.get_date(db, "iron", cid))
+
+    def test_sport_history_uses_the_home_calendar_and_a_popup(self):
+        from perennia.ui.calendar_screens import HistoryScreen, MiniCalendar
+        from perennia.ui.day_popups import DayPopup
+        day = date.today()
+        self._cond_session(day)
+        hist = HistoryScreen(self.app, "running", lambda: [], "calendar")
+        self.app.push(hist)
+        self.assertIsInstance(hist.cal, MiniCalendar)
+        self.assertEqual(hist.cal.sport, "running")
+        self.press(key.ENTER)
+        pop = self.screen()
+        self.assertIsInstance(pop, DayPopup)                 # uma janela por cima
+        self.assertEqual(pop.sport, "running")
+        self.assertTrue(any("Conditioning" in i.label for i in pop.list.items))
+        self.press(key.ESCAPE)
+        self.assertIs(self.screen(), hist)
+        self.press(key.PAGEDOWN)
+        self.assertNotEqual((hist.cal.year, hist.cal.month), (day.year, day.month))
+
+
 if __name__ == "__main__":
     unittest.main()

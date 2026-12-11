@@ -19,6 +19,8 @@ from perennia.core import sports as sp
 from perennia.core import stages as stg
 from perennia.core.i18n import tr
 from perennia.core.units import hms, km as km_of
+from pyglet.window import key
+
 from perennia.ui.app import Screen
 from perennia.ui.sport_screens import EditPopup
 from perennia.ui.widgets import Dropdown, Item
@@ -201,13 +203,62 @@ class IronDetailScreen(Screen):
 # ================================================================= o editor
 
 
-class IronEditor(EditPopup):
-    """Novo desafio, ou editar um: nome, rota e etapas."""
+class EventDateMixin:
+    """(Ronda 50) A data (opcional) de um Iron Challenge ou de uns Perennia Games: com ela, o
+    evento fica destacado nos calendários e o Treinador sabe dele. Enter abre o calendário,
+    Del tira a data."""
+
+    DATE_KIND = "iron"
+    DATE_FIELDS = ("event_day",)
+
+    def _load_day(self, ref_id) -> None:
+        from perennia.core import event_days
+        self.event_day = event_days.get_date(self.app.db, self.DATE_KIND, ref_id) or ""
+
+    def date_row(self) -> Item:
+        from perennia.ui.coach_screens import _day_text
+        return Item(tr("Data (opcional)", "Date (optional)"),
+                    value=_day_text(self.event_day) if self.event_day else tr("sem data",
+                                                                              "no date"),
+                    detail=tr("Enter: calendário · Del tira · destaca-o nos calendários",
+                              "Enter: calendar · Del clears · highlights it in the calendars"),
+                    data="cyc:event_day")
+
+    def date_get(self, field: str) -> str | None:
+        return self.event_day or None
+
+    def date_set(self, field: str, iso: str) -> None:
+        self.event_day = iso
+        self.refresh()
+
+    def cycle_day(self, step: int) -> None:
+        from datetime import date as _d, timedelta as _td
+        base = _d.fromisoformat(self.event_day) if self.event_day else _d.today()
+        self.event_day = (base + _td(days=step)).isoformat()
+
+    def clear_day_key(self, symbol: int) -> bool:
+        if symbol == key.DELETE and self._field("cyc:") == "event_day":
+            self.event_day = ""
+            self.enter()
+            return True
+        return False
+
+    def save_day(self, ref_id) -> None:
+        from perennia.core import event_days
+        if ref_id:
+            event_days.set_date(self.app.db, self.DATE_KIND, ref_id, self.event_day or None)
+
+
+class IronEditor(EventDateMixin, EditPopup):
+    """Novo desafio, ou editar um: nome, data (opcional), rota e etapas."""
+
+    HAS_DATE = True
 
     def __init__(self, app, sport: str = "cycling", challenge: dict | None = None):
         super().__init__(app)
         self.sport = sport
         self.cid = challenge["id"] if challenge else None
+        self._load_day(self.cid)
         self.name_text = challenge["name"] if challenge else ""
         self.route_id = challenge["route_id"] if challenge else None
         db = app.db
@@ -231,7 +282,8 @@ class IronEditor(EditPopup):
                                                for c in iron.cuts_of(db, self.cid))
 
     def state(self):
-        return (self.name_text, self.route_id, self.mode, self.n, self.step_km, self.cuts_text)
+        return (self.name_text, self.route_id, self.mode, self.n, self.step_km, self.cuts_text,
+                self.event_day)
 
     def title(self) -> str:
         return (tr("Editar o Iron Challenge", "Edit the Iron Challenge") if self.cid
@@ -300,6 +352,8 @@ class IronEditor(EditPopup):
                      else tr("(automático: {n})", "(automatic: {n})", n=auto),
                      detail=tr("escreve · ex.: N2 Chaves–Faro", "type · e.g. Route 66"),
                      data="text:name")]
+        if self.HAS_DATE:
+            rows.append(self.date_row())
         if self.cid is None:
             rows.append(Item(tr("Rota (.gpx)", "Route (.gpx)"),
                              value=(f"{r['name']} · {_km(a, r['distance_m'])}" if r is not None
@@ -341,7 +395,9 @@ class IronEditor(EditPopup):
         return rows
 
     def cycle(self, field: str, step: int) -> None:
-        if field == "mode":
+        if field == "event_day":
+            self.cycle_day(step)
+        elif field == "mode":
             self.mode = MODES[(MODES.index(self.mode) + step) % len(MODES)]
         elif field == "n":
             ns = self.n_choices()
@@ -393,7 +449,14 @@ class IronEditor(EditPopup):
         elif name:
             iron.rename(a.db, self.cid, name)
         iron.set_stages(a.db, self.cid, self.cuts())
+        if self.HAS_DATE:
+            self.save_day(self.cid)
         return True
+
+    def on_key(self, symbol: int, modifiers: int) -> bool:
+        if self.clear_day_key(symbol):
+            return True
+        return super().on_key(symbol, modifiers)
 
     def save_exit(self) -> None:
         new = self.cid is None

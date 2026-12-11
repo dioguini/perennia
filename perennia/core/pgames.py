@@ -139,6 +139,8 @@ def delete_event(db, eid: str) -> None:
         _drop_ref(db, event(db, eid) or {}, c)
     db.conn.execute("DELETE FROM pg_challenges WHERE event_id = ?", (eid,))
     db.conn.execute("DELETE FROM pg_events WHERE id = ?", (eid,))
+    from . import event_days                      # (ronda 50) a data, se a tinha
+    event_days.set_date(db, "pgames", eid, None)
     db.conn.commit()
 
 
