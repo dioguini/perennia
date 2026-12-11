@@ -191,6 +191,8 @@ def delete(db, cid: str) -> None:
         stg.drop_route(db, st.get("route_id"))
     db.conn.execute("DELETE FROM iron_stages WHERE challenge_id = ?", (cid,))
     db.conn.execute("DELETE FROM iron_challenges WHERE id = ?", (cid,))
+    from . import event_days                      # (ronda 50) a data, se a tinha
+    event_days.set_date(db, "iron", cid, None)
     db.conn.commit()
 
 

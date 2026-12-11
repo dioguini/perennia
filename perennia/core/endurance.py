@@ -14,7 +14,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from . import block_log, naming, physics
+from . import block_log, index_hooks, naming, physics
 from . import strength as st
 from .db import Athlete, Database, new_id, now_iso
 from .i18n import tr
@@ -901,6 +901,7 @@ class EnduranceEngine:
         self.db.conn.commit()
         self.db.delete_checkpoint(self.session_id)
         summ.update(session_id=self.session_id, name=name, fit_path=fit_path, tags=tag_info)
+        index_hooks.activity_done(self.db)       # (ronda 50) o índice de longevidade, já
         return summ
 
     def abort(self, delete: bool = False) -> None:

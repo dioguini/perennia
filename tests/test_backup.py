@@ -137,7 +137,8 @@ class TestExportAndRestore(Base):
         self.assertEqual({t: a[t] for t in a if a[t] != b.get(t) and t != "settings"}, {})
         mine = {r[0] for r in db.conn.execute("SELECT key FROM settings")}
         theirs = {r[0] for r in db2.conn.execute("SELECT key FROM settings")}
-        self.assertEqual(mine - theirs, {"strava_client_secret"})   # só as credenciais
+        # só as credenciais (e as caches que se refazem sozinhas: o índice de longevidade…)
+        self.assertEqual(mine - theirs - set(bk.SKIP_SETTINGS), {"strava_client_secret"})
         fit_path = db2.conn.execute("SELECT fit_path FROM rides").fetchone()[0]
         self.assertTrue(fit_path.startswith(str(d2 / "out" / "sessoes" / "ciclismo")))
         self.assertTrue(Path(fit_path).exists())                  # o caminho acompanha

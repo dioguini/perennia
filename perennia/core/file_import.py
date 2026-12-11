@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from .i18n import tr
+from . import index_hooks
 
 KINDS = {"hrv4training": "hrv4training", "analises": "labs", "labs": "labs",
          "trainingpeaks": "trainingpeaks", "tp": "trainingpeaks",
@@ -12,6 +13,7 @@ KINDS = {"hrv4training": "hrv4training", "analises": "labs", "labs": "labs",
          "historico": "historico", "strava": "historico", "garmin": "historico"}
 
 
+@index_hooks.once_at_end
 def import_file(db, kind: str, path: str | Path) -> tuple[dict, str]:
     """Importa `path`; devolve (relatório, frase para mostrar)."""
     kind = KINDS.get(kind, kind)

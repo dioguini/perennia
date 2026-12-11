@@ -24,6 +24,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .db import Database, now_iso
+from . import index_hooks
 
 SPORTS = {"bike": "cycling", "mtb": "cycling", "cycling": "cycling", "ride": "cycling",
           "run": "running", "running": "running", "walk": "running",
@@ -74,6 +75,7 @@ def _feel(v) -> int | None:
     return max(1, min(5, int(round(f / 2.0)))) if f > 5 else max(1, min(5, int(round(f))))
 
 
+@index_hooks.once_at_end
 def import_csv(db: Database, path: str | Path) -> dict:
     from . import garmin_sync as gs
     gs.ensure(db)

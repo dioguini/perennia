@@ -79,6 +79,11 @@ def athlete_context(db: Database, days: int = 28, today: date | None = None) -> 
             "ultimas_4_semanas": stats.sport_series(db, "time", "week", 4, today=today),
             "sequencia": stats.streaks(db, today),
         }
+        try:                                   # (ronda 50) os eventos de todos os desportos
+            from . import coach
+            out["eventos"] = coach.upcoming_events(db, today)
+        except Exception:
+            pass
     if "strength" in share:
         prog = {}
         for ex in st.exercises_with_history(db)[:8]:

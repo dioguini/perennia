@@ -1547,19 +1547,17 @@ class TestHomeScreen(GuiCase):
         home = self.screen()
         self.assertIsInstance(home, app_mod.HomeScreen)
         titles = [tile.title_text for tile in home.tiles]
-        self.assertEqual(titles[:7], ["Ciclismo", "Remo", "Corrida", "Natação", "Ginásio",
-                                      "Saúde", "Treinador"])
-        # (ronda 46) Rotas e Segmentos num só cartão
-        self.assertEqual(titles[7:], ["Rotas", "Estatísticas gerais",
-                                      "Inventário de artigos", "Exercícios", "Longevidade"])
+        # (ronda 50) em cima os desportos e as Rotas; em baixo o resto
+        self.assertEqual(titles[:6], ["Ginásio", "Remo", "Natação", "Corrida", "Ciclismo",
+                                      "Rotas"])
+        self.assertEqual(titles[6:], ["Treinador", "Longevidade", "Saúde",
+                                      "Inventário de artigos", "Exercícios",
+                                      "Estatísticas gerais"])
         self.assertTrue(all(tile.icon is not None for tile in home.tiles))
-        # os desportos em cima, o resto em baixo — todos do mesmo tamanho
-        self.assertGreater(home.tiles[0].bg.y, home.tiles[7].bg.y)
-        self.assertEqual(home.tiles[0].bg.y, home.tiles[6].bg.y)      # o Treinador em cima
-        # a segunda fila (cinco cartões) fica ao centro, por baixo dos sete de cima
-        self.assertGreater(home.tiles[7].bg.x, home.tiles[0].bg.x)
-        self.assertLess(home.tiles[11].bg.x + home.tiles[11].bg.width,
-                        home.tiles[6].bg.x + home.tiles[6].bg.width)
+        # seis em cima, seis em baixo — todos do mesmo tamanho
+        self.assertGreater(home.tiles[0].bg.y, home.tiles[6].bg.y)
+        self.assertEqual(home.tiles[0].bg.y, home.tiles[5].bg.y)
+        self.assertEqual(home.tiles[0].bg.x, home.tiles[6].bg.x)
         self.assertEqual(len(home.tiles), 12)
         sizes = {(round(tl.bg.width), round(tl.bg.height)) for tl in home.tiles}
         self.assertEqual(len(sizes), 1, sizes)
@@ -1612,12 +1610,12 @@ class TestHomeScreen(GuiCase):
         self.press(key.ESCAPE)
         home = self.screen()
         self.press(key.DOWN)                        # para a fila de baixo
-        self.assertTrue(home.tiles[7].selected)
-        self.press(key.RIGHT, key.ENTER)
+        self.assertTrue(home.tiles[6].selected)
+        self.press(*([key.RIGHT] * 5), key.ENTER)
         self.assertIsInstance(self.screen(), app_mod.StatsScreen)    # as gerais
         self.assertEqual(type(self.screen()).__name__, "GeneralStatsScreen")
         self.press(key.ESCAPE)
-        tile = home.tiles[0].bg
+        tile = home.tiles[4].bg                     # o Ciclismo
         self.app._on_mouse_press(int(tile.x + 10), int(tile.y + 10), 1, 0)
         self.assertIsInstance(self.screen(), app_mod.MainMenu)
 

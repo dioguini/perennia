@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import block_log, naming, physics
+from . import block_log, index_hooks, naming, physics
 from . import strength as st
 from .boards import Board, Row
 from .db import Athlete, Database, new_id, now_iso
@@ -1336,6 +1336,7 @@ class RowEngine:
                 self.db.set("row_ftp_w", int(round(self.avg_power_w * 0.85)))
         summ.update(session_id=self.session_id, name=name, fit_path=fit_path,
                     game=getattr(self, "game_result", None), tags=tag_info)
+        index_hooks.activity_done(self.db)       # (ronda 50) o índice de longevidade, já
         return summ
 
     def abort(self) -> None:

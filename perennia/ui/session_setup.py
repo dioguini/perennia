@@ -641,9 +641,13 @@ class SessionSetup(PopupMixin, AutoLapOptions, Screen):
                          " · optional: in a workout the road is scenery")
         if self.locked_route:                 # (ronda 46) a rota da etapa / do jogo: fixa
             rows = [Item(tr("Rota (.gpx)", "Route (.gpx)"), value=value, data="route_locked",
-                         detail=tr("fixa: é a rota desta etapa", "fixed: this stage's route")
-                         if self.game_cls is None else tr("fixa: é o circuito do jogo",
-                                                          "fixed: the game's circuit"),
+                         detail=(tr("fixa: é o circuito do jogo", "fixed: the game's circuit")
+                                 if self.game_cls is not None else
+                                 tr("fixa: é a rota desta etapa", "fixed: this stage's route")
+                                 if self.title_text else
+                                 tr("fixa: começaste a partir desta rota (para outra, "
+                                    "volta ao menu Rotas)", "fixed: you started from this "
+                                    "route (for another, go back to the Routes menu)")),
                          enabled=False)]
         else:
             rows = [Item(tr("Rota (.gpx)", "Route (.gpx)"), value=value, detail=detail,

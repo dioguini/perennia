@@ -20,7 +20,8 @@ from perennia.gfx.compat import label as make_label
 from perennia.ui.app import FtpRouteChoice, Screen, SnapshotUnsaved
 from perennia.ui.goal_popup import GoalPopup
 from perennia.ui.sport_screens import EditPopup, EditScreen
-from perennia.ui.widgets import ACCENT, BAD, Chart, DIM, Dropdown, GOOD, PANEL, TEXT, Item
+from perennia.ui.widgets import (ACCENT, BAD, DIM, GOOD, PANEL, TEXT, Chart, Dropdown, Item,
+                                 fit_text)
 
 WEEKDAYS_PT = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 
@@ -549,6 +550,10 @@ class DailyLogScreen(EditScreen):
         super().__init__(app)
         self.day = day
         self.group_filter = ""              # «» = todos os grupos
+        self.source_filter: str | None = None   # None = todas as fontes; «» = «Qualquer»
+        # (Ronda 50) os filtros Fonte e Grupo: em cima, à direita (F3 / F4 no teclado)
+        from perennia.ui.widgets import ActionButtons
+        self.filters = ActionButtons()
 
     def _groups(self) -> list[str]:
         """Os grupos que têm perguntas (por ordem), para o filtro do diário."""
@@ -570,14 +575,9 @@ class DailyLogScreen(EditScreen):
         groups = self._groups()
         if self.group_filter not in groups:
             self.group_filter = ""
-        if len(groups) > 1:
-            rows.append(Item(tr("Mostrar", "Show"), value=group_name(self.group_filter)
-                             if self.group_filter else tr("todos os grupos", "all groups"),
-                             dropdown=Dropdown(
-                                 [tr("Todos os grupos", "All groups")] +
-                                 [group_name(g) for g in groups],
-                                 groups.index(self.group_filter) + 1 if self.group_filter else 0,
-                                 self._pick_group, title=tr("Mostrar", "Show"))))
+        if self.source_filter is not None and self.source_filter not in self._sources():
+            self.source_filter = None
+        self._sync_filters()
         from perennia.core import day_feedback
         done_s = day_feedback.for_day(db, self.day)
         if done_s:
@@ -592,6 +592,9 @@ class DailyLogScreen(EditScreen):
         group = None
         for m in health.day_metrics(db, self.day):
             if self.group_filter and m["grp"] != self.group_filter:
+                continue
+            if self.source_filter is not None and \
+                    self._source_of(m, vals.get(m["id"])) != self.source_filter:
                 continue
             if m["grp"] != group:
                 group = m["grp"]
@@ -627,8 +630,9 @@ class DailyLogScreen(EditScreen):
                          action=self._edit_day_note))
         done, total = health.completeness(db, self.day)
         self.chrome.set(tr("Diário", "Log"), f"{day_label(self.day)} · {done}/{total}",
-                        tr("←/→ mudar · escreve · N nota da métrica · Esc voltar",
-                           "←/→ change · type · N metric note · Esc back"))
+                        tr("←/→ mudar · escreve · N nota da métrica · F3 fonte · F4 grupo · "
+                           "Esc voltar",
+                           "←/→ change · type · N metric note · F3 source · F4 group · Esc back"))
         self.list.set_items(rows, keep_index=True)
 
     def _open_chart(self) -> None:
@@ -641,6 +645,76 @@ class DailyLogScreen(EditScreen):
     def _pick_group(self, i: int) -> None:
         groups = self._groups()
         self.group_filter = groups[i - 1] if 0 < i <= len(groups) else ""
+
+    # ---- (Ronda 50) filtros Fonte e Grupo, em cima, à direita
+
+    @staticmethod
+    def _source_of(m: dict, v: dict | None) -> str:
+        """A fonte de uma linha: a do valor do dia, ou a da métrica."""
+        return str((v or {}).get("source") or m.get("source") or "")
+
+    def _sources(self) -> list[str]:
+        """As fontes das linhas deste dia (por ordem da lista de fontes)."""
+        db = self.app.db
+        vals = health.values_for(db, self.day)
+        have = {self._source_of(m, vals.get(m["id"])) for m in health.day_metrics(db, self.day)}
+        known = health.source_keys()
+        return [k for k in known if k in have] + sorted(k for k in have if k not in known)
+
+    def _pick_source(self, i: int) -> None:
+        srcs = self._sources()
+        self.source_filter = srcs[i - 1] if 0 < i <= len(srcs) else None
+
+    def filter_labels(self) -> tuple[str, str]:
+        src = tr("todas", "all") if self.source_filter is None else \
+            health.source_name(self.source_filter)
+        grp = group_name(self.group_filter) if self.group_filter else tr("todos", "all")
+        return (tr("Fonte: {v}", "Source: {v}", v=src) + " ▾",
+                tr("Grupo: {v}", "Group: {v}", v=grp) + " ▾")
+
+    def _sync_filters(self) -> None:
+        w, h = self.app.window.width, self.app.window.height
+        fs, fg = self.filter_labels()
+        # juntos não passam de metade da largura: a fonte e o grupo cortam-se com «…»
+        cap = max(150.0, (w - 96) / 4 - 50)
+        fs, fg = fit_text(fs, cap, 13, bold=True), fit_text(fg, cap, 13, bold=True)
+        self.filters.set([("source", fs, "search", True), ("group", fg, "checklist", True)])
+        total = self.filters.width_of(fs) + self.filters.width_of(fg) + self.filters.GAP
+        self.filters.place(w - 48 - total, h - 102)   # entre a dica do agente e a lista
+
+    def open_filter(self, which: str) -> None:
+        from perennia.ui.pickers import ChoicePopup
+        if which == "source":
+            srcs = self._sources()
+            labels = [tr("Todas as fontes", "All sources")] + \
+                [health.source_name(k) for k in srcs]
+            cur = srcs.index(self.source_filter) + 1 if self.source_filter in srcs else 0
+            title, cb = tr("Fonte", "Source"), self._pick_source
+        else:
+            groups = self._groups()
+            labels = [tr("Todos os grupos", "All groups")] + [group_name(g) for g in groups]
+            cur = groups.index(self.group_filter) + 1 if self.group_filter in groups else 0
+            title, cb = tr("Grupo", "Group"), self._pick_group
+
+        def pick(k: int) -> None:
+            cb(k)
+            self.enter()
+        self.app.push(ChoicePopup(self.app, title, labels, cur, pick))
+
+    def on_mouse(self, x: int, y: int) -> bool:
+        which = self.filters.hit(x, y)
+        if which:
+            self.open_filter(which)
+            return True
+        return super().on_mouse(x, y)
+
+    def on_resize(self, w: int, h: int) -> None:
+        super().on_resize(w, h)
+        self._sync_filters()
+
+    def draw(self) -> None:
+        super().draw()
+        self.filters.draw()
 
     def cycle(self, field: str, step: int) -> None:
         if field == "day":
@@ -715,6 +789,9 @@ class DailyLogScreen(EditScreen):
         if symbol == key.N and isinstance(data, str) and data[4:5] == "m" \
                 and not data.startswith("text:"):
             self._edit_note(int(data[5:]))
+            return True
+        if symbol in (key.F3, key.F4):
+            self.open_filter("source" if symbol == key.F3 else "group")
             return True
         return super().on_key(symbol, modifiers)
 
@@ -1735,18 +1812,18 @@ class TestDetail(Screen):
                        Item(tr("Configurar sessão", "Set up the session"), button=True,
                             primary=True, action=self._configure)]
         else:
-            # na natação só se regista o resultado (a prova faz-se na piscina)
+            # (ronda 50) como num treino: em baixo, à direita, Registar · Editar · Começar o
+            # teste (Enter). Na natação só se regista o resultado (a prova faz-se na piscina).
+            buttons = [Item(tr("Registar um resultado", "Log a result"), button=True,
+                            action=lambda: a.push(ResultPopup(a, self.test_id, None,
+                                                              then=self.enter))),
+                       Item(tr("Editar o teste", "Edit the test"), button=True,
+                            action=lambda: a.push(TestEditor(a, self.test_id, x["sport"])))]
             if x["sport"] != "swimming":
-                rows.append(Item(tr("▶ Fazer o teste", "▶ Run the test"),
-                                 detail=tr("com cronómetro", "with a timer"),
-                                 action=lambda: a.push(TestRunScreen(a, self.test_id))))
-            rows += [Item(tr("Registar um resultado", "Log a result"),
-                          detail=tr("numa janela: valor, data e notas",
-                                    "in a window: value, date and notes"),
-                          action=lambda: a.push(ResultPopup(a, self.test_id, None,
-                                                            then=self.enter))),
-                     Item(tr("Editar o teste", "Edit the test"),
-                          action=lambda: a.push(TestEditor(a, self.test_id, x["sport"])))]
+                self._configure = lambda: a.push(TestRunScreen(a, self.test_id,
+                                                               autostart=True))
+                buttons.append(Item(tr("Começar o teste", "Start the test"), button=True,
+                                    primary=True, action=self._configure))
         if self.brief is None:
             rows.append(Item(tr("Instruções", "Instructions"),
                              detail=_excerpt(x["instructions"], 120), enabled=False))
@@ -1897,30 +1974,52 @@ class ResultPopup(EditPopup):
 
 
 class TestRunScreen(SnapshotUnsaved, EditScreen):
-    """Cronómetro do teste (contagem decrescente se tiver duração; se o
-    resultado for um tempo, o cronómetro dá-o) e registo do resultado."""
+    """(Ronda 50) O teste como uma sessão: o nome do teste em cima, o tempo a decorrer em
+    grande (contagem decrescente se o teste tiver duração; senão cronómetro) e, em baixo à
+    direita, **Pausar/Retomar** e **Terminar** (como na sessão de ginásio). Ao terminar (ou
+    quando a contagem chega ao fim) passa ao registo: resultado, data e notas — se o resultado
+    for um tempo, o cronómetro já o põe."""
 
     AGENT = False
+    NAME_SIZE = 30
+    TIME_SIZE = 72
 
-    def __init__(self, app, test_id: int, timer: bool = True):
+    def __init__(self, app, test_id: int, timer: bool = True, autostart: bool = False):
         super().__init__(app)
         self.test = ft.test(app.db, test_id)
         self.timer = timer
         self.running = False
+        self.started = False
+        self.finished = not timer              # sem cronómetro: só o registo
         self.elapsed = 0.0
         self.value: float | None = None
         self.notes = ""
         self.done_on = date.today().isoformat()
         self.batch = pyglet.graphics.Batch()
-        self.big = make_label("", font_size=56, bold=True, color=ACCENT, anchor_x="center",
-                              anchor_y="center", batch=self.batch)
+        self.name = make_label("", font_size=self.NAME_SIZE, bold=True, color=TEXT,
+                               anchor_x="center", anchor_y="center", batch=self.batch)
+        self.big = make_label("", font_size=self.TIME_SIZE, bold=True, color=ACCENT,
+                              anchor_x="center", anchor_y="center", batch=self.batch)
         self.hint = make_label("", font_size=13, color=DIM, anchor_x="center", batch=self.batch)
+        self.info = make_label("", font_size=13, color=DIM, anchor_x="center", anchor_y="top",
+                               multiline=True, width=600, batch=self.batch)
         self.mark_saved()             # voltar com alterações pergunta
+        if autostart and timer:
+            self.running = self.started = True
 
     def snapshot_state(self):
         return (self.value, self.notes, self.done_on)
 
+    def has_unsaved(self) -> bool:
+        # um teste a decorrer pergunta antes de sair — mas só depois de contar algum tempo
+        # (sair logo a seguir a abrir não perde nada)
+        return (self.started and not self.finished and self.elapsed >= 1.0) or \
+            super().has_unsaved()
+
     def on_save(self) -> bool:
+        if not self.finished:
+            self._finish()
+            return True
         self._save()
         return True
 
@@ -1930,48 +2029,79 @@ class TestRunScreen(SnapshotUnsaved, EditScreen):
 
     def enter(self) -> None:
         x = self.test
-        rows = []
-        if self.timer:
-            rows.append(Item((tr("■ Parar", "■ Stop") if self.running else
-                              tr("▶ Começar", "▶ Start")) + tr(" (Espaço)", " (Space)"),
-                             action=self._toggle))
-        rows += [Item(tr("Resultado", "Result"), value=ft.fmt_value(self.value, x["unit"]),
-                      data="num:value", detail=tr("escreve o número ({u})", "type the number ({u})",
-                                                  u=x["unit"])),
-                 Item(tr("Data", "Date"), value=self.done_on, data="text:done_on"),
-                 Item(tr("Notas", "Notes"), value=self.notes or "—", data="text:notes"),
-                 Item(tr("Guardar o resultado", "Save the result"), action=self._save, button=True,
-                      primary=True)]
-        self.chrome.set(x["name"], _excerpt(x["instructions"], 140), self.footer())
+        self.name.text = x["name"]
+        if not self.finished:
+            # a sessão: só os botões (em baixo, à direita)
+            if not self.started:
+                go = Item(tr("Começar", "Start") + tr(" (Espaço)", " (Space)"), button=True,
+                          action=self._toggle)
+            elif self.running:
+                go = Item(tr("Pausar", "Pause") + tr(" (Espaço)", " (Space)"), button=True,
+                          action=self._toggle)
+            else:
+                go = Item(tr("Retomar", "Resume") + tr(" (Espaço)", " (Space)"), button=True,
+                          action=self._toggle)
+            rows = [go, Item(tr("Terminar", "Finish"), button=True, primary=True,
+                             action=self._finish)]
+            self.chrome.set(x["name"], tr("Teste a decorrer", "Test running"), self.footer())
+            self.info.text = _excerpt(x["instructions"], 260)
+        else:
+            rows = [Item(tr("Resultado", "Result"), value=ft.fmt_value(self.value, x["unit"]),
+                         data="num:value", detail=tr("escreve o número ({u})",
+                                                     "type the number ({u})", u=x["unit"])),
+                    Item(tr("Data", "Date"), value=self.done_on, data="text:done_on"),
+                    Item(tr("Notas", "Notes"), value=self.notes or "—", data="text:notes"),
+                    Item(tr("Guardar o resultado", "Save the result"), action=self._save,
+                         button=True, primary=True)]
+            self.chrome.set(x["name"], tr("Escreve o resultado e guarda",
+                                          "Type the result and save"), self.footer())
+            self.info.text = ""
         self.list.set_items(rows, keep_index=True)
+        if self.finished and self.list.index >= len(rows) - 1:
+            self.list.index = 0
+            self.list._sync()
         self._layout()
 
     def _layout(self) -> None:
         w, h = self.app.window.width, self.app.window.height
-        self.big.x, self.big.y = w * 0.72, h * 0.55
-        self.hint.x, self.hint.y = w * 0.72, h * 0.55 - 70
+        cx = w / 2 if not self.finished else w * 0.74
+        top = self.content_top(h)
+        self.name.x, self.name.y = cx, top - 30
+        self.name.font_size = self.NAME_SIZE if not self.finished else 18
+        self.name.text = fit_name(self.test["name"], self.name.font_size,
+                                  (w - 96) if not self.finished else w * 0.44)
+        self.big.x, self.big.y = cx, h * 0.52
+        self.big.font_size = self.TIME_SIZE if not self.finished else 48
+        self.hint.x, self.hint.y = cx, h * 0.52 - self.big.font_size - 10
+        self.info.x, self.info.y = cx, self.hint.y - 24
+        self.info.width = min(700, int(w - 96))
 
     def _list_width(self, w: int) -> int:
         return int(w * 0.5)
 
     def _toggle(self) -> None:
-        if not self.running:
-            self.running, self.elapsed = True, 0.0
+        if not self.started:
+            self.started = self.running = True
         else:
-            self.running = False
-            if self.test["unit"] == "s" and not self.countdown:
-                self.value = round(self.elapsed, 1)
+            self.running = not self.running
+        self.enter()
+
+    def _finish(self) -> None:
+        """Terminar: o tempo pára e passa-se ao registo do resultado."""
+        self.running = False
+        self.finished = True
+        if self.test["unit"] == "s" and not self.countdown and self.elapsed > 0:
+            self.value = round(self.elapsed, 1)
+        self.list.index = 0
         self.enter()
 
     def update(self, dt: float) -> None:
         if self.running:
             self.elapsed += dt
             if self.countdown and self.elapsed >= self.test["duration_s"]:
-                self.running = False
                 self.elapsed = float(self.test["duration_s"])
                 self.app.message(tr("Tempo! Escreve o resultado.", "Time! Type the result."))
-                self.list.index = 1
-                self.enter()
+                self._finish()
         if self.timer:
             if self.countdown:
                 left = max(0.0, self.test["duration_s"] - self.elapsed)
@@ -1980,12 +2110,14 @@ class TestRunScreen(SnapshotUnsaved, EditScreen):
             else:
                 self.big.text = f"{self.elapsed:.1f} s" if self.elapsed < 60 else hms(self.elapsed)
                 self.hint.text = tr("cronómetro", "stopwatch")
+            if self.started and not self.running and not self.finished:
+                self.hint.text += tr(" · em pausa", " · paused")
         else:
             self.big.text = ""
             self.hint.text = ""
 
     def on_key(self, symbol: int, modifiers: int) -> bool:
-        if symbol == key.SPACE and self.timer and self._field("text:") is None:
+        if symbol == key.SPACE and self.timer and not self.finished:
             self._toggle()
             return True
         return super().on_key(symbol, modifiers)
@@ -2020,12 +2152,18 @@ class TestRunScreen(SnapshotUnsaved, EditScreen):
                       notes=self.notes or None, extra=extra)
         self.app.message(tr("Resultado guardado: {v}", "Result saved: {v}",
                             v=ft.fmt_value(self.value, self.test["unit"])))
+        self.finished = True
         self.mark_saved()
         self.app.pop()
 
     def draw(self) -> None:
         super().draw()
         self.batch.draw()
+
+
+def fit_name(text: str, size: int, width: float) -> str:
+    from perennia.ui.widgets import fit_text
+    return fit_text(text, width, size, bold=True)
 
 
 class TestEditor(EditPopup):

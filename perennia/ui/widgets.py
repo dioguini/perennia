@@ -1381,8 +1381,10 @@ class Chart:
         self._sel_line.x, self._sel_line.y = x - 1, self.y
         self._sel_line.opacity = 120
         self._sel_dot.x, self._sel_dot.y, self._sel_dot.radius = x, y, 6
+        # (ronda 50) a caixa mede o texto a sério e nunca passa da largura do gráfico
+        text = fit_text(text, max(40.0, self.width - 20), 11, bold=True) if text else text
         self._tip.text = text
-        tip_w = max(60, len(text) * 7.2 + 20)
+        tip_w = max(60.0, text_px(text, 11, bold=True) + 20)
         tx = min(max(self.x, x - tip_w / 2), self.x + self.width - tip_w)
         ty = min(self.y + self.height - 30, y + 14)
         self._tip_bg.x, self._tip_bg.y, self._tip_bg.width = tx, ty, tip_w
@@ -1706,6 +1708,15 @@ class Tile:
         self.icon_name = icon_name
         self.icon = icons.sprite(icon_name, 0, 0, 72, batch=batch, opacity=235)
         self.selected = False
+
+    def delete(self) -> None:
+        """Tira o cartão do desenho (a ordem dos cartões mudou)."""
+        for part in (self.outline, self.bg, self.border, self.title, self.note, self.icon):
+            if part is not None and hasattr(part, "delete"):
+                try:
+                    part.delete()
+                except Exception:
+                    pass
 
     def layout(self, x: float, y: float, w: float, h: float) -> None:
         self.bg.x, self.bg.y, self.bg.width, self.bg.height = x, y, w, h

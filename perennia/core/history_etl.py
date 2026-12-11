@@ -41,6 +41,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .db import Database, now_iso
+from . import index_hooks
 from .i18n import tr
 
 FIELDS = ("tipo", "titulo", "desporto")
@@ -455,6 +456,7 @@ def _insert(db: Database, source: str, uid: str, kind: str, name: str, started: 
          cal, load, now_iso()))
 
 
+@index_hooks.once_at_end
 def import_history(db: Database, path: str | Path, source: str | None = None) -> dict:
     """Importa o histórico de uma app (TrainingPeaks, Strava ou Garmin Connect, pelo
     cabeçalho) e aplica as regras às atividades novas. Importar o mesmo ficheiro duas vezes não

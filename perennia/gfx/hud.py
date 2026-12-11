@@ -1096,7 +1096,8 @@ class Hud:
         state = engine.state
         now = time.monotonic()
 
-        workout = getattr(engine, "workout", None) is not None
+        workout = getattr(engine, "workout", None) is not None or \
+            bool(getattr(self, "manual_conv", None))       # (ronda 50) a rota convertida
         if workout != self.has_workout:
             self.has_workout = workout
             self.layout(self._w, self._h)
@@ -1298,6 +1299,9 @@ class Hud:
         rows = getattr(self, "_plan_rows_used", 0)
         plan = runner.plan(state.t_s, ahead=max(0, rows - 1)) if runner is not None and rows \
             else []
+        if not plan and getattr(self, "manual_conv", None) and rows:
+            self._update_manual(state)
+            return
         if not plan:
             self._plan_bg.opacity = 0
             self._plan_title.text = ""
@@ -1346,6 +1350,41 @@ class Hud:
         # a cor de origem diz se estás no alvo; no fim do bloco mandam as cores de aviso
         stage = self._bb.stage(1.0 - done, self.block_cfg)
         self._plan_bar.color = self._bb.color(stage, GOOD if compliance == 0 else BAD)
+
+    def _update_manual(self, state) -> None:
+        """(Ronda 50) Rota «GPX - MANUAL CONVERTED»: no painel do plano, a posição do rolo a
+        pôr agora e as seguintes (com a distância até lá)."""
+        from perennia.core import manual_routes as mr
+        conv = self.manual_conv
+        total = (conv["sections"][-1][0] + conv["sections"][-1][1]) or 1.0
+        d = float(getattr(state, "pos_m", 0.0) or 0.0) % total
+        cur, _nxt, left = mr.at(conv, d)
+        self._plan_bg.opacity = HUD_A
+        self._plan_title.text = mr.LABEL
+        self._plan_goal.text = ""
+        secs = conv["sections"]
+        i0 = next((i for i, s_ in enumerate(secs) if s_ is cur), 0)
+        for i, (lab_l, lab_r) in enumerate(self._plan_rows):
+            j = i0 + i
+            if j >= len(secs):
+                lab_l.text = lab_r.text = ""
+                continue
+            sec = secs[j]
+            if i == 0:
+                lab_l.text = f"{t('plan.now')}  {left:.0f} m"
+                lab_l.color, lab_r.color = ACCENT, TEXT
+            else:
+                lab_l.text = f"{t('plan.next') if i == 1 else t('plan.then')}  " \
+                             f"{sec[1]:.0f} m"
+                lab_l.color = lab_r.color = DIM
+            lab_r.text = f"{mr.setting_text(conv.get('sport') or 'cycling', sec)} · " \
+                         f"{sec[2]:+.1f} %"
+        self._plan_track.opacity = 200
+        self._plan_bar.opacity = 230
+        frac = 1.0 - (left / cur[1] if cur[1] else 0.0)
+        self._plan_bar.width = max(1.0, (getattr(self, "_plan_w", self.SIDE_W) - 20)
+                                   * max(0.0, min(1.0, frac)))
+        self._plan_bar.color = GOOD
 
     def set_brief(self, brief) -> None:
         """O resumo do treino (objetivo e blocos), para mostrar o objetivo do

@@ -63,9 +63,11 @@ class TestHubTabs(tg.GuiCase):
         ev = self.screen()
         self.assertIsInstance(ev, EventsScreen)
         self.assertIsNotNone(ev.hub_tabs)
-        self.assertEqual(ev.tab_labels(), ["Perennia Games", "Iron Challenges"])
+        self.assertEqual(ev.tab_labels(), ["Únicos", "Perennia Games", "Iron Challenges"])
         self.app._on_draw()
-        # Tab: Perennia Games → Iron Challenges → (o separador seguinte do menu) Perfil
+        # Tab: Únicos → Perennia Games → Iron Challenges → (o separador seguinte) Perfil
+        self.app._on_key_press(key.TAB, 0)
+        self.assertEqual(self.screen().view, "pgames")
         self.app._on_key_press(key.TAB, 0)
         self.assertEqual(self.screen().view, "iron")
         self.app._on_key_press(key.TAB, 0)
@@ -75,7 +77,7 @@ class TestHubTabs(tg.GuiCase):
     def test_swimming_events_have_only_the_games(self):
         from perennia.ui.events_screens import EventsScreen
         scr = EventsScreen(self.app, "swimming")
-        self.assertEqual(scr.tab_labels(), ["Perennia Games"])
+        self.assertEqual(scr.tab_labels(), ["Únicos", "Perennia Games"])
 
 
 # ================================================================ o estado «Pronto»
@@ -414,11 +416,11 @@ class TestRoutesMenu(tg.GuiCase):
         conv = self.screen()
         self.assertIsInstance(conv, GpxConverter)
         self.assertEqual((conv.sport, conv.route_id), ("running", self.route_id))
-        self.assertEqual(conv.builder.control, "manual")
+        self.assertIsNone(conv.builder)                # (ronda 50) sai uma rota, não um treino
+        n0 = len(self.app.db.routes())
         conv.apply()
-        b = self.screen()
-        self.assertIsInstance(b, BlockBuilder)
-        self.assertTrue(b.blocks)
+        self.assertNotIsInstance(self.screen(), BlockBuilder)
+        self.assertEqual(len(self.app.db.routes()), n0 + 1)
         self.app.reset_to_menu()
         scr = self.open()
         scr.list.select_data(self.route_id)

@@ -258,6 +258,9 @@ class SegmentEditor(EditPopup):
 
     def __init__(self, app, seg_id: int | None, route_id: str | None = None):
         self.seg_id = seg_id
+        # (ronda 50) um segmento já criado (ou criado a partir de uma rota) fica nessa rota:
+        # mudam-se o nome, o início e o fim
+        self.route_locked = bool(seg_id or route_id)
         routes = [r["id"] for r in app.db.routes()]
         self.v = {"route": route_id or (routes[0] if routes else None), "name": "",
                   "start_km": 0.0, "end_km": 1.0, "by": "end"}
@@ -299,9 +302,16 @@ class SegmentEditor(EditPopup):
         a, z = self.v["start_km"], self.v["end_km"]
         st = seg_mod.route_stats(self.app.db.route_points(r["id"]), a * 1000, z * 1000)
         by_end = self.v["by"] == "end"
-        rows = [Item(tr("Rota", "Route"), value=r["name"],
-                     detail=tr("←/→ muda de rota · {k:.1f} km", "←/→ changes route · {k:.1f} km",
-                               k=self._total_km()), data="cyc:route"),
+        if self.route_locked:
+            route_row = Item(tr("Rota", "Route"), value=r["name"],
+                             detail=tr("fixa · {k:.1f} km (o segmento é desta rota)",
+                                       "fixed · {k:.1f} km (the segment belongs to this route)",
+                                       k=self._total_km()), data="route_locked", enabled=False)
+        else:
+            route_row = Item(tr("Rota", "Route"), value=r["name"],
+                             detail=tr("escolhe a rota · {k:.1f} km", "pick the route · {k:.1f} km",
+                                       k=self._total_km()), data="cyc:route")
+        rows = [route_row,
                 Item(tr("Nome", "Name"), value=self.v["name"] or "—",
                      detail=tr("escreve o nome", "type the name"), data="text:name"),
                 Item(tr("Início", "Start"), value=f"km {a:.2f}",
@@ -324,6 +334,8 @@ class SegmentEditor(EditPopup):
         return repr(sorted(self.v.items()))
 
     def cycle(self, field: str, step: int) -> None:
+        if field == "route" and self.route_locked:
+            return
         if field == "route":
             ids = [r["id"] for r in self.app.db.routes()]
             if ids:

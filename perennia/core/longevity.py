@@ -634,3 +634,116 @@ def impact_text(impact: dict) -> str:
         bits.append(tr("mais em ", "mostly ") + ", ".join(axis_label(a) for a, _v in
                                                           impact["top"][:2]))
     return " · ".join(bits)
+
+
+# ------------------------------------------------- (Ronda 50) índice guardado e recálculo
+#
+# O índice calcula-se de todo o histórico; em vez de o recalcular cada vez que se abre o menu,
+# guarda-se o último cálculo (`longevity_snapshot`, nas definições) e refaz-se: ao abrir a app,
+# depois de cada atividade, uma só vez no fim de uma importação (GarminDB, TrainingPeaks…) e no
+# botão «Recalcular o índice». Uma «impressão digital» dos dados (contagens e últimas datas)
+# apanha o que tenha mudado por outro caminho: o índice mostrado nunca fica desatualizado.
+
+SNAPSHOT_KEY = "longevity_snapshot"
+_HOLD = {"depth": 0, "pending": False}
+
+_FP_SQL = (
+    ("rides", "SELECT COUNT(*), MAX(ended_at) FROM rides WHERE status='completed'"),
+    ("row", "SELECT COUNT(*), MAX(ended_at) FROM row_sessions WHERE status='completed'"),
+    ("end", "SELECT COUNT(*), MAX(ended_at) FROM endurance_sessions WHERE status='completed'"),
+    ("str", "SELECT COUNT(*), MAX(ended_at) FROM strength_sessions WHERE status='completed'"),
+    ("sync", "SELECT COUNT(*), MAX(started_at) FROM synced_activities"),
+    ("tests", "SELECT COUNT(*), MAX(done_on) FROM test_results"),
+    ("habits", "SELECT COUNT(*), MAX(day) FROM daily_values"),
+)
+
+
+def fingerprint(db) -> str:
+    """O que, se mudar, muda o índice: as sessões, as importadas, os testes, os hábitos e a
+    fórmula. Uma consulta curta por tabela (contagem e última data)."""
+    parts = []
+    for name, sql in _FP_SQL:
+        try:
+            n, last = db.conn.execute(sql).fetchone()
+        except Exception:
+            n, last = 0, None
+        parts.append(f"{name}:{n}:{last or ''}")
+    try:
+        parts.append(json.dumps(db.get("longevity_formula", None) or {}, sort_keys=True))
+    except Exception:
+        pass
+    return "|".join(parts)
+
+
+def recalc(db, as_of: date | None = None) -> dict:
+    """Calcula o índice e guarda-o (com a data, a hora e a impressão digital dos dados)."""
+    from datetime import datetime
+    as_of = as_of or date.today()
+    res = compute(db, as_of)
+    try:
+        db.set(SNAPSHOT_KEY, {"day": as_of.isoformat(),
+                              "at": datetime.now().isoformat(timespec="seconds"),
+                              "fp": fingerprint(db), "result": res})
+    except Exception:
+        pass
+    _HOLD["pending"] = False
+    return res
+
+
+def stored(db) -> dict | None:
+    """O último cálculo guardado ({"day", "at", "fp", "result"}), ou None."""
+    try:
+        snap = db.get(SNAPSHOT_KEY, None)
+    except Exception:
+        return None
+    return snap if isinstance(snap, dict) and isinstance(snap.get("result"), dict) else None
+
+
+def is_current(db, snap: dict | None = None) -> bool:
+    snap = stored(db) if snap is None else snap
+    if not snap:
+        return False
+    keys = {k for k, _d in PERIODS}
+    return (snap.get("day") == date.today().isoformat() and keys <= set(snap["result"])
+            and snap.get("fp") == fingerprint(db))
+
+
+def current(db) -> dict:
+    """O índice de hoje: o guardado, se os dados não mudaram desde então; senão recalcula."""
+    snap = stored(db)
+    if snap is not None and is_current(db, snap):
+        return snap["result"]
+    return recalc(db)
+
+
+def activity_done(db) -> None:
+    """Depois de uma atividade (sessão, teste…): recalcula, exceto a meio de uma importação
+    (aí só fica marcado, e recalcula-se uma vez no fim — ver `batch`)."""
+    if _HOLD["depth"] > 0:
+        _HOLD["pending"] = True
+        return
+    try:
+        recalc(db)
+    except Exception:
+        pass
+
+
+class batch:
+    """`with longevity.batch(db): …importa…` — o índice recalcula-se uma só vez, no fim."""
+
+    def __init__(self, db, always: bool = True):
+        self.db, self.always = db, always
+
+    def __enter__(self):
+        _HOLD["depth"] += 1
+        return self
+
+    def __exit__(self, *exc):
+        _HOLD["depth"] = max(0, _HOLD["depth"] - 1)
+        if _HOLD["depth"] == 0:
+            try:
+                if self.always or _HOLD["pending"] or not is_current(self.db):
+                    recalc(self.db)
+            except Exception:
+                pass
+        return False

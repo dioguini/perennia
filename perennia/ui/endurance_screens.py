@@ -370,10 +370,15 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
         # os segmentos da rota (Perennia e Strava): começam e acabam sozinhos
         self.segments = None
         self._route_d = 0.0
+        self.manual = None          # (ronda 50) rota «GPX - MANUAL CONVERTED»: as posições
         if route_id:
             row = app.db.route(route_id)
             self.route_name = row["name"] if row else ""
             self.route_pts = app.db.route_points(route_id)
+            from perennia.core import manual_routes as mr
+            self.manual = mr.get(app.db, route_id)
+            if self.manual is not None and self.manual["sport"] != sport:
+                self.manual = None      # convertida para o rolo: na corrida é o declive
             from perennia.core import segments as seg_mod
             try:
                 segs = seg_mod.load(app.db, route_id)
@@ -733,6 +738,21 @@ class EnduranceSession(FinishFlow, ArrangedPanels, Screen):
             return ""
         d, total, grade = st
         incline = max(0.0, min(15.0, round(grade * 2) / 2))
+        if self.manual is not None:
+            # (ronda 50) a rota convertida: a posição do troço (e a seguinte)
+            from perennia.core import manual_routes as mr
+            cur, _nxt, _left = mr.at(self.manual, d)
+            if self.engine.treadmill is not None and self.engine.workout is None:
+                self.engine.set_incline(float(cur[3]))
+            line = tr("Rota «{n}» · {a} de {b} km", "Route «{n}» · {a} of {b} km",
+                      n=self.route_name, a=f"{d / 1000:.2f}", b=f"{total / 1000:.1f}") + \
+                "\n" + mr.line(self.app.db, self.manual, d)
+            cur_seg = self.segments.current(d, self.engine.t) if self.segments else None
+            if cur_seg is not None:
+                line += "\n" + tr("Segmento «{n}» · {p} % · {t}", "Segment «{n}» · {p} % · {t}",
+                                  n=cur_seg["name"], p=f"{cur_seg['frac'] * 100:.0f}",
+                                  t=hms(cur_seg["elapsed_s"]))
+            return line
         if self.engine.treadmill is not None and self.engine.workout is None:
             self.engine.set_incline(incline)             # a passadeira segue a rota
         line = tr("Rota «{n}» · {a} de {b} km · inclinação da estrada {g} % → põe {i} %",

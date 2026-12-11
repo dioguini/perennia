@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import block_log, naming, physics
+from . import block_log, index_hooks, naming, physics
 from . import strength as st
 from .db import Athlete, Database, new_id, now_iso
 
@@ -1226,6 +1226,7 @@ class LapSession:
         summ.update(session_id=self.session_id, name=name, fit_path=fit_path,
                     title=self.title, tags=tag_info,
                     parts=[{k: v for k, v in p.items() if k != "laps_list"} for p in parts_out])
+        index_hooks.activity_done(self.db)       # (ronda 50) o índice de longevidade, já
         return summ
 
     def _write_parts(self, path: Path, name: str, hr: list, summ: dict, tag_info: dict

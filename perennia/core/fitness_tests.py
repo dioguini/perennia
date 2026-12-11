@@ -193,6 +193,8 @@ def add_result(db: Database, test_id: int, value: float, *, done_on: str | None 
         (test_id, done_on or date.today().isoformat(), float(value), notes, ride_id,
          json.dumps(extra) if extra else None, now_iso()))
     db.conn.commit()
+    from . import index_hooks             # (ronda 50) um teste também mexe no índice
+    index_hooks.activity_done(db)
     return int(cur.lastrowid)
 
 

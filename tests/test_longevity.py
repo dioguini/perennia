@@ -268,10 +268,11 @@ class TestTestsGui(tg.GuiCase):
         self.pick("Testes de longevidade")
         self.pick("Flexões em 1 minuto")
         self.assertIsInstance(self.screen(), hs.TestDetail)
-        self.pick("Fazer o teste")
+        self.pick("Começar o teste")                       # (ronda 50) em baixo, à direita
         run = self.screen()
         self.assertIsInstance(run, hs.TestRunScreen)
-        self.press(key.SPACE)
+        self.assertTrue(run.running)                       # começa logo, como uma sessão
+        self.assertIn("Terminar", [i.label for i in run.list.items])
         for _ in range(130):
             self.app._tick(0.5)
         self.assertFalse(run.running)                      # o minuto acabou
@@ -286,12 +287,12 @@ class TestTestsGui(tg.GuiCase):
         self.pick("Longevidade")
         self.pick("Testes de longevidade")
         self.pick("Suspensão na barra")
-        self.pick("Fazer o teste")
+        self.pick("Começar o teste")
         run = self.screen()
-        self.press(key.SPACE)
         for _ in range(91):
             self.app._tick(0.5)
-        self.press(key.SPACE)
+        self.pick("Terminar")
+        self.assertTrue(run.finished)
         self.assertAlmostEqual(run.value, 45.5, delta=0.6)
 
     def test_rowing_tests_from_coming_soon(self):

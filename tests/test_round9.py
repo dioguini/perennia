@@ -348,11 +348,11 @@ class TestResultsAndExport(tg.GuiCase):
         sw = self._test_id("swimming")
         self.app.push(hs.TestDetail(self.app, sw))
         labels = [i.label for i in self.screen().list.items]
-        self.assertNotIn("▶ Fazer o teste", labels)
+        self.assertNotIn("Começar o teste", labels)
         self.assertIn("Registar um resultado", labels)
         run = self._test_id("running")
         self.app.push(hs.TestDetail(self.app, run))
-        self.assertIn("▶ Fazer o teste", [i.label for i in self.screen().list.items])
+        self.assertIn("Começar o teste", [i.label for i in self.screen().list.items])
         self.pick("Registar um resultado")
         pop = self.screen()
         self.assertIsInstance(pop, hs.ResultPopup)

@@ -18,7 +18,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
-from . import block_log, naming, physics
+from . import block_log, index_hooks, naming, physics
 from .db import Athlete, Database, new_id, now_iso
 
 # --------------------------------------------------------------- exercícios
@@ -1302,6 +1302,7 @@ class StrengthSession:
         summ.update({"session_id": self.session_id, "name": name, "fit_path": fit_path,
                      "workout_id": self.workout_id, "workout_name": self.workout_name,
                      "tags": tag_info})
+        index_hooks.activity_done(self.db)       # (ronda 50) o índice de longevidade, já
         return summ
 
     def abort(self) -> None:

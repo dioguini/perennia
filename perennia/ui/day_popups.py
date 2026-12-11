@@ -56,9 +56,12 @@ class DayPopup(PopupMixin, Screen):
     AGENT = False
     NOTE_H = 150                         # a secção da nota, por cima dos botões
 
-    def __init__(self, app, day: date):
+    def __init__(self, app, day: date, sport: str | None = None):
         super().__init__(app)
         self.day = day
+        # (ronda 50) aberto do calendário de um desporto: só esse desporto (e os blocos de
+        # Conditioning dele); do ecrã inicial, tudo
+        self.sport = cv.sport_key(sport) if sport else None
         self.back_button = None
         self.note_batch = pyglet.graphics.Batch()
         self.note_bg = pyglet.shapes.Rectangle(0, 0, 10, 10, color=PANEL[:3],
@@ -92,7 +95,17 @@ class DayPopup(PopupMixin, Screen):
         from perennia.core import objectives as ob
         done = cv.sessions_between(a.db, self.day, self.day)
         plan = cv.planned_between(a.db, self.day, self.day, done)
+        if self.sport:
+            done = [e for e in done if cv.matches(e, self.sport)] + \
+                cv.conditioning_parts_between(a.db, self.day, self.day, self.sport)
+            plan = [e for e in plan if cv.matches(e, self.sport)]
         items: list[Item] = []
+        from perennia.core import event_days
+        for ev in event_days.on(a.db, self.day, self.sport):      # (ronda 50) os eventos
+            items.append(Item(f"★ {ev['name']}", value=event_days.kind_label(ev["kind"]),
+                              detail=tr("evento · {s}", "event · {s}",
+                                        s=cs.sport_label(ev["sport"])),
+                              action=lambda ee=ev: self._open_event(ee), data=("event", ev)))
         for e in done:
             bits = [x for x in (f"{e.distance_m / 1000:.1f} km" if e.distance_m else "",
                                 tr("carga {l}", "load {l}", l=f"{e.load:.0f}") if e.load else "",
@@ -185,7 +198,23 @@ class DayPopup(PopupMixin, Screen):
         self.app.push(DayChartScreen(self.app, self.day))
 
     def _open_session(self, e) -> None:
+        if e.kind == "cond_part":                # o bloco do Conditioning: a sessão toda
+            from perennia.core import calendar_view as _cv
+            e = _cv.Entry(e.day, "strength", e.id, "gym", e.title, e.seconds)
         cs.DayScreen._open_session(self, e)
+
+    def _open_event(self, ev: dict) -> None:
+        """Abre o evento: os do Treinador no editor; os Iron/Games no ecrã deles."""
+        a = self.app
+        if ev["kind"] == "iron":
+            from perennia.ui.iron_screens import IronDetailScreen
+            a.push(IronDetailScreen(a, ev["id"]))
+        elif ev["kind"] == "pgames":
+            from perennia.ui.pgames_screens import PGEventScreen
+            a.push(PGEventScreen(a, ev["id"]))
+        else:
+            from perennia.ui.coach_screens import open_event
+            open_event(a, ev["id"])
 
     def _open_plan(self, e) -> None:
         cs.DayScreen._open_plan(self, e)
@@ -316,9 +345,12 @@ class LoadDayPopup(PopupMixin, Screen):
     SEARCH = False
     AGENT = False
 
-    def __init__(self, app, day: date):
+    def __init__(self, app, day: date, sport: str | None = None):
         super().__init__(app)
         self.day = day
+        # (ronda 50) aberto do calendário de um desporto: só esse desporto (e os blocos de
+        # Conditioning dele); do ecrã inicial, tudo
+        self.sport = cv.sport_key(sport) if sport else None
         self.back_button = None
         self._init_popup()
 

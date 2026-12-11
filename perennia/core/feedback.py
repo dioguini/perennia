@@ -98,7 +98,7 @@ def load_session(db, kind: str, sid: str) -> Session | None:
 
 
 def _imported_session(db, sid: str) -> Session | None:
-    """Uma atividade importada como sessão (sem amostras): o que a fonte registou."""
+    """Uma atividade importada como sessão: o que a fonte registou (+ as amostras do .fit)."""
     from .naming import pretty
     r = _row(db, "SELECT * FROM synced_activities WHERE id = ?", (sid,))
     if r is None:
@@ -112,10 +112,57 @@ def _imported_session(db, sid: str) -> Session | None:
     if r.get("distance_m") and secs:
         per = {"running": 1000.0, "swimming": 100.0, "rowing": 500.0}.get(r.get("sport"))
         pace = secs / (r["distance_m"] / per) if per else None
-    return Session("imported", sid, r.get("sport") or "other", pretty(r.get("name") or ""),
+    sess = Session("imported", sid, r.get("sport") or "other", pretty(r.get("name") or ""),
                    str(r.get("started_at") or ""), float(r.get("elapsed_s") or secs), secs,
                    None, r.get("distance_m"), r.get("avg_power_w"), r.get("np_w"),
                    r.get("avg_hr"), r.get("max_hr"), r.get("tss"), pace, ftp)
+    sess.samples = imported_samples(db, sid, sess)
+    return sess
+
+
+def imported_samples(db, sid: str, sess: Session) -> list:
+    """(Ronda 50) As amostras de uma atividade importada (Garmin, TrainingPeaks, upload…), do
+    .fit dela quando existe: o «realizado» vê-se sempre, em qualquer desporto e fonte. Sem
+    ficheiro, fica vazio (o ecrã mostra então os totais da fonte)."""
+    from . import session_review as sr
+    rec = sr.imported_records(db, sid)
+    if not rec:
+        return []
+    hr, pw, sp = rec.get("hr") or [], rec.get("power") or [], rec.get("speed") or []
+    n = max(len(hr), len(pw), len(sp))
+    if not n:
+        return []
+    dur = float(sess.moving_s or sess.elapsed_s or n)
+    dt = dur / n if n else 1.0
+    sport = sess.sport
+    thr = None
+    if sport in ("running", "swimming"):
+        try:
+            c = it.Context.from_db(db, sport)
+            thr = (1000.0 / c.run_pace_s) if sport == "running" else (100.0 / c.swim_css_s)
+        except Exception:
+            thr = None
+    ftp = sess.ftp_w
+    if sport == "rowing":
+        try:
+            from . import rowing as rw
+            ftp = rw.row_ftp(db) or ftp
+        except Exception:
+            pass
+    out = []
+    step = max(1, n // 3600)                    # no máximo ~3600 pontos (um .fit enorme)
+    for i in range(0, n, step):
+        h = hr[i] if i < len(hr) else None
+        if sport in ("cycling", "rowing"):
+            raw = pw[i] if i < len(pw) else None
+            pct = (raw / ftp * 100) if raw is not None and ftp else None
+        elif sport in ("running", "swimming"):
+            raw = sp[i] if i < len(sp) else None
+            pct = (raw / thr * 100) if raw and thr else None
+        else:
+            raw, pct = None, None
+        out.append((i * dt, pct, raw, h))
+    return out
 
 
 def _load_session(db, kind: str, sid: str) -> Session | None:
@@ -314,6 +361,9 @@ def analyse_imported(db, only_new: bool = True, progress=None) -> int:
         n += 1
         if progress is not None:
             progress(n, len(rows))
+    if n:                             # (ronda 50) o índice, uma vez (no fim, se é importação)
+        from . import index_hooks
+        index_hooks.activity_done(db)
     return n
 
 

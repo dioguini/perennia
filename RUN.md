@@ -2639,6 +2639,121 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 50: ecrã inicial, calendários, eventos, longevidade, GarminDB e gráficos
+
+**Ecrã inicial.** Em cima: **Ginásio, Remo, Natação, Corrida, Ciclismo e Rotas**; em baixo:
+**Treinador, Longevidade, Saúde, Inventário de Artigos, Inventário de Exercícios e Estatísticas
+Gerais**. A ordem muda-se em **Definições → Ecrã e idioma → Ordem do menu principal**: uma lista
+pendente por lugar (escolher um cartão troca-o com o que lá estava; grava logo) e **Repor a ordem
+de origem**. Quantos cartões vão na fila de cima: opção `home_tiles_per_row` (6).
+
+**Atleta.** A idade passa a ser a **data de nascimento** (Enter abre o calendário; ←/→ mudam o
+ano); a idade calcula-se dela, a cada dia.
+
+**Cores dos desportos.** **Definições → Ecrã e idioma → Cores dos desportos**: uma lista de cores
+por desporto. Valem em todo o lado — calendários, legendas, gráficos das Estatísticas Gerais.
+
+**Testes de aptidão como uma sessão.** Na ficha de um teste: **Registar um resultado**, **Editar o
+teste** e **Começar o teste** (em baixo à direita, como numa sessão). O ecrã do teste mostra o
+**nome**, o **tempo a correr** (cronómetro ou contagem decrescente) e **Começar / Pausar /
+Retomar** (Espaço) e **Terminar**; ao terminar pede o resultado (o tempo do cronómetro já vem
+escrito quando a unidade é segundos).
+
+**Rotas fixas.** Uma sessão começada **a partir de uma rota** (menu Rotas ou separador GPX) já não
+deixa mudar a rota na configuração da sessão («fixa: começaste a partir desta rota»). Num
+**segmento**, a rota escolhe-se só ao criá-lo; depois fica fixa.
+
+**GPX → percurso manual (refeito).** Menu Rotas → uma rota → **Converter para percurso manual**: o
+perfil de altitude passa a troços com a **posição do rolo** (nível/resistência, no ciclismo) ou a
+**velocidade e inclinação da passadeira** (corrida). O resultado é uma **rota** do tipo
+**«GPX - MANUAL CONVERTED»** (não um treino), que se usa numa sessão normal: o painel da sessão
+mostra o troço em que estás, a posição de agora e a seguinte, e a passadeira acompanha a
+inclinação. (O conversor dentro do construtor de treinos continua a fazer blocos de treino.)
+
+**Calendários iguais em todo o lado.** Os calendários de cada desporto (Histórico) usam o mesmo
+calendário da página inicial (as mesmas teclas: setas, PgUp/PgDn mês, L/C lista/calendário, clique
+num dia) e **um dia abre uma janela** por cima (a do ecrã inicial, filtrada pelo desporto). Os
+**blocos de Conditioning** contam no calendário de cada desporto **somados** (3 blocos de corrida
+→ uma entrada «Conditioning · 3 blocos» com o tempo e os km); a sessão de Conditioning continua a
+aparecer uma vez no calendário do Ginásio.
+
+**Eventos.**
+- Tipo **«Único»** (um evento com data, de qualquer desporto — incluindo o ginásio): Treinador →
+  Eventos → **+ Evento único**, ou no separador **Eventos → Únicos** de cada desporto. Tem
+  desporto, data, prioridade e **«O que cumprir»** (o objetivo; o plano do Treinador começa por ele).
+- Os **Iron Challenges** e os **Perennia Games** ganham uma **data (opcional)** no editor
+  (Enter abre o calendário, Del tira-a).
+- Todos os eventos com data (Únicos, Iron, Games, os do Treinador) ficam **destacados** — moldura
+  dourada e «★ nome» — no calendário inicial e nos de cada desporto; os de outros desportos que
+  envolvem o ginásio aparecem nos calendários respetivos. Na janela do dia, um evento abre a
+  sua ficha.
+- O **Treinador conhece os eventos de todos os desportos** (opção `coach_events_days`, 365 dias à
+  frente): o «O que fazer hoje» avisa do próximo (≤ 21 dias) e o retrato do agente inclui-os.
+
+**«Prescrito e realizado» sempre com o realizado.** Uma atividade importada (GarminDB,
+TrainingPeaks, upload, histórico…) mostra as linhas do que fizeste, lidas do .fit dela (potência
+ou ritmo em % do limiar e a FC). Sem .fit, o gráfico escreve os totais da fonte («Realizado:
+1:02:03 · 25,10 km · 210 W · FC 145») em vez de «Sem amostras».
+
+**Valores ao passar o rato.** Nos **Infográficos** da sessão e no **Prescrito e realizado**, o rato
+por cima do gráfico mostra uma linha ao alto e os valores desse instante (tempo, potência, FC,
+altitude, cadência, alvo do bloco). A caixa nunca sai do gráfico.
+
+**Diário de saúde.** Filtros **Fonte** e **Grupo** em cima, à direita (clique, ou **F3** / **F4**).
+
+**Índice de longevidade.** Fica **guardado** e recalcula-se: ao abrir a app, depois de cada
+atividade (fim de uma sessão, um resultado de teste), **uma só vez no fim** de cada importação
+(GarminDB, TrainingPeaks, histórico, upload, ficheiros) e no botão **Recalcular o índice** (menu
+Longevidade). Se os dados mudarem por outro caminho, a «impressão digital» (contagens e últimas
+datas das sessões, importadas, testes, hábitos e fórmula) faz recalcular quando o abres — o
+número mostrado nunca fica desatualizado. O subtítulo diz a hora do cálculo.
+
+**GarminDB.**
+- **Configuração editável**: Definições → Ligações externas → **Configuração do GarminDB** (ou, na
+  Sincronização, a linha **Limite de atividades**). Cada campo com a descrição: quantas
+  atividades em «todo o histórico» (`download_all_activities`) e em «só o mais recente»
+  (`download_latest_activities`), as datas de início de cada dado, que dados estão ligados,
+  unidades, domínio, dias do checkup e a pasta do relógio. **Guardar** faz uma cópia `.bak` antes.
+  A palavra-passe **nunca** aparece nem se grava; a pasta das bases é sempre a da Perennia.
+- **O limite das 1000 atividades**: sem «só o mais recente», o GarminDB descarrega as últimas
+  `download_all_activities` atividades — a Perennia cria a configuração com **1000** (como o
+  exemplo do GarminDB). Com mais de 1000 no Garmin Connect, sobe o número (ex. 5000), faz uma
+  sincronização de **Todo o histórico** e, se quiseres, volta a 1000 depois.
+- **Diagnóstico do gráfico do dia**: no gráfico do dia, botão **Diagnóstico** — para cada série
+  (sono, stress, FC, HRV): quantos pontos há na Perennia nesta janela e no total, o que a última
+  importação fez (base lida, linhas lidas e guardadas, e **o motivo** quando nada entrou: dado
+  não escolhido na sincronização, base ou tabela inexistente, tabela vazia…) e o que há nas bases
+  do GarminDB. **Guardar o relatório** escreve `data/out/sincronizacoes/diagnostico_dia_<dia>.txt`.
+- As séries do dia procuram-se também nas bases do **GarminDB 3** (o sono e a HRV na `garmin.db`).
+
+**Agentes de IA online (ChatGPT, Gemini, Claude) — por onde começar.** Por omissão a Perennia é
+offline (as regras do Treinador). Para preparar um agente:
+1. **Definições → Avançado → Treinador**: «Treinador: aconselhamento» (`advisor_coach_mode`) e/ou
+   «Assistente de saúde» (`advisor_health_mode`) = **Agente online**; «Agente online: fornecedor»
+   (`advisor_online_provider`: Claude, ChatGPT, Gemini ou outro compatível com OpenAI) e, se
+   quiseres, o modelo (`advisor_online_model`).
+2. A chave da API **só** numa variável de ambiente, antes de abrir a Perennia:
+   `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, `GEMINI_API_KEY` ou `PERENNIA_AI_API_KEY` (nunca se
+   escreve na Perennia, na base de dados ou nos backups).
+3. O que o agente pode ver escolhe-se nas opções de partilha do agente (treino, saúde…).
+Nesta versão o agente online fica **preparado**: mostra o pedido e os tokens, sem enviar nada.
+
+**Base de dados (automático, ao abrir):**
+
+| Onde | O quê |
+|---|---|
+| `athlete.birth_date` (coluna nova, TEXT) | a data de nascimento; `birth_year` acompanha-a |
+| `route_manual` (tabela nova) | os percursos «GPX - MANUAL CONVERTED»: desporto, rota de origem, parâmetros e troços (início, comprimento, declive, posição) |
+| `routes.kind` | passa a aceitar `manual` |
+| `event_dates` (tabela nova) | a data (opcional) dos Iron Challenges e dos Perennia Games |
+| `coach_events.kind` | passa a aceitar `single` (sem mudar o esquema) |
+| definições `home_tile_order`, `longevity_snapshot`, `intraday_import_log` | a ordem dos cartões; o índice guardado e o registo da última importação das séries (estes dois são caches: não vão nos backups) |
+
+*Backups:* `route_manual` vai nas **Rotas**, `event_dates` nos **Desafios**; os módulos novos
+estão na lista de preparação do backup.
+*Rebuild:* sem pacotes novos (módulos novos: `manual_routes`, `event_days`, `index_hooks`,
+`garmin_config`, `home_settings`, `garmin_config_screens`).
+
 ### Ronda 49: os treinos virtuais do Garmin Connect com potência, FC, altitude e cadência
 
 **Porque faltavam.** A potência, a FC, a altitude e a cadência ao segundo de uma atividade
@@ -5513,7 +5628,7 @@ abrir a versão nova a Perennia faz sozinha o que precisa. O que muda no que já
 
 | Onde | O quê |
 |---|---|
-| definição `longevity_formula` (tabela `settings`) | a **fórmula da Longevidade** que editaste (pesos e doses de referência dos eixos, mistura com os testes, minutos dos hábitos e os **parâmetros próprios**). Vazia = a fórmula de origem. O índice continua a não guardar nada: recalcula-se sempre. Vai no backup, na componente «Definições» |
+| definição `longevity_formula` (tabela `settings`) | a **fórmula da Longevidade** que editaste (pesos e doses de referência dos eixos, mistura com os testes, minutos dos hábitos e os **parâmetros próprios**). Vazia = a fórmula de origem. Desde a ronda 50 o índice fica guardado e recalcula-se sozinho (ver «Ronda 50»). Vai no backup, na componente «Definições» |
 | `strength_workouts.modality`, `strength_sessions.modality`, `exercise_modalities` | a modalidade **Longevidade** deixou de existir: **uma vez** (ao abrir), os treinos e as sessões que lhe pertenciam passam para a **Força**, o treino de origem passa de «Longevidade · força e equilíbrio» para «Força e equilíbrio» e os exercícios que só estavam na Longevidade ficam na Força. Nada se apaga (as tuas sessões e o histórico mantêm-se) |
 | `session_tags` / `tag_catalog` | as sessões de **ginásio** passam a ter etiquetas (`sport = 'strength'`: `Perennia`, `Indoor Strength` e as que escolhas) e o `.fit` leva-as; as sessões antigas não têm etiquetas (não se alteram) |
 | `daily_values`, `day_notes` | o **.csv da Saúde** escreve aqui, com `source = 'csv'` (para as apagares: `DELETE FROM daily_values WHERE source = 'csv'`) |
@@ -5774,7 +5889,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1757 testes a passar).
+**Verificado com testes automáticos nesta versão** (1784 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,

@@ -636,6 +636,18 @@ class SyncPanel:
                                  value=_day(min(dates)), enabled=False,
                                  detail=tr("o mais antigo das datas de início do GarminDB",
                                            "the earliest GarminDB start date")))
+        if o.period in ("all", "range"):
+            # (ronda 50) o limite das atividades: `download_all_activities` (1000 de origem)
+            from perennia.core import garmin_config as gcf
+            cfg, _ok = gcf.load(db=self.app.db)
+            n = gcf.get(cfg, gcf.BY_KEY["data.download_all_activities"])
+            rows.append(Item(tr("Limite de atividades", "Activity limit"),
+                             value=str(n or "—"),
+                             detail=tr("o GarminDB descarrega no máximo as últimas {n} · "
+                                       "Enter: mudar na configuração do GarminDB",
+                                       "GarminDB downloads at most the last {n} · Enter: "
+                                       "change it in the GarminDB config", n=n or "—"),
+                             action=self._edit_garmin_config, data="garmin_limit"))
         rows.append(Item(tr("— Dados —", "— Data —"), enabled=False,
                          detail=tr("←/→ liga/desliga · todos = --all",
                                    "←/→ on/off · all = --all")))
@@ -734,6 +746,10 @@ class SyncPanel:
         últimas linhas do que o GarminDB escreveu — como na linha de comandos."""
         from perennia.ui.background import log_items
         return log_items(self.log, self.busy)
+
+    def _edit_garmin_config(self) -> None:
+        from perennia.ui.garmin_config_screens import GarminConfigScreen
+        self.app.push(GarminConfigScreen(self.app))
 
     def requirement_rows(self, o: gs.Options) -> list[Item]:
         """O que é preciso para sincronizar, com ✓/✗ e, no que falta, como se resolve."""
