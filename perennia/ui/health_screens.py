@@ -2011,7 +2011,10 @@ class TestRunScreen(SnapshotUnsaved, EditScreen):
         return (self.value, self.notes, self.done_on)
 
     def has_unsaved(self) -> bool:
-        return self.started and not self.finished or super().has_unsaved()
+        # um teste a decorrer pergunta antes de sair — mas só depois de contar algum tempo
+        # (sair logo a seguir a abrir não perde nada)
+        return (self.started and not self.finished and self.elapsed >= 1.0) or \
+            super().has_unsaved()
 
     def on_save(self) -> bool:
         if not self.finished:
