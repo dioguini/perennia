@@ -473,13 +473,13 @@ OPTIONS: tuple[Opt, ...] = (
                "deleted or discontinued ones do not come back)"),
     # ------------------------------------------------------------ treinador e assistente
     _o("advisor_coach_mode", "coach", "Treinador: aconselhamento", "Coach: advice from",
-       CHOICE, "rules", choices=(("rules", "Regras da Perennia (offline, já funciona)", "Perennia rules (offline, works now)"), ("local", "LLM local (offline, por ligar)", "Local LLM (offline, not connected yet)"), ("online", "Agente online (por ligar)", "Online agent (not connected yet)")),
-       hint_pt="as regras funcionam já, sem rede; o LLM local e o agente online ficam "
-               "preparados (mostram o pedido e os tokens, sem enviar)",
-       hint_en="the rules work now, offline; the local LLM and the online agent are prepared "
-               "(they show the request and the tokens, without sending)"),
+       CHOICE, "rules", choices=(("rules", "Regras da Perennia (offline, já funciona)", "Perennia rules (offline, works now)"), ("local", "LLM local (offline, por ligar)", "Local LLM (offline, not connected yet)"), ("online", "Agente online (Claude ligado)", "Online agent (Claude connected)")),
+       hint_pt="as regras funcionam sem rede; o agente online envia ao Claude (Anthropic) depois "
+               "de confirmares; o LLM local mostra o pedido e os tokens, ainda sem enviar",
+       hint_en="the rules work offline; the online agent sends to Claude (Anthropic) after you "
+               "confirm; the local LLM shows the request and the tokens, not sending yet"),
     _o("advisor_health_mode", "coach", "Assistente de saúde: aconselhamento",
-       "Health assistant: advice from", CHOICE, "rules", choices=(("rules", "Regras da Perennia (offline, já funciona)", "Perennia rules (offline, works now)"), ("local", "LLM local (offline, por ligar)", "Local LLM (offline, not connected yet)"), ("online", "Agente online (por ligar)", "Online agent (not connected yet)"))),
+       "Health assistant: advice from", CHOICE, "rules", choices=(("rules", "Regras da Perennia (offline, já funciona)", "Perennia rules (offline, works now)"), ("local", "LLM local (offline, por ligar)", "Local LLM (offline, not connected yet)"), ("online", "Agente online (Claude ligado)", "Online agent (Claude connected)"))),
     _o("advisor_online_provider", "coach", "Agente online: fornecedor", "Online agent: provider",
        CHOICE, "anthropic",
        choices=(("anthropic", "Claude (Anthropic)", "Claude (Anthropic)"),
@@ -489,8 +489,34 @@ OPTIONS: tuple[Opt, ...] = (
        hint_pt="a chave vem SEMPRE de uma variável de ambiente (ver RUN.md); nunca se escreve aqui",
        hint_en="the key ALWAYS comes from an environment variable (see RUN.md); never typed here"),
     _o("advisor_online_model", "coach", "Agente online: modelo", "Online agent: model", TEXT, "",
-       hint_pt="o nome do modelo no fornecedor (vazio: o de omissão do fornecedor)",
-       hint_en="the model name at the provider (empty: the provider's default)"),
+       hint_pt="o nome do modelo no fornecedor (vazio: o de omissão; no Claude, "
+               "claude-opus-5-5; mais barato: claude-sonnet-5-5 ou claude-haiku-5-5)",
+       hint_en="the model name at the provider (empty: the default; for Claude, "
+               "claude-opus-5-5; cheaper: claude-sonnet-5-5 or claude-haiku-5-5)"),
+    _o("advisor_online_max_tokens", "coach", "Agente online: máximo da resposta",
+       "Online agent: max response", INT, 8000, lo=1024, hi=16000, step=512, unit="tokens",
+       hint_pt="inclui o raciocínio do modelo (o Claude pensa antes de responder): abaixo de "
+               "~4000 a resposta pode ficar cortada",
+       hint_en="includes the model's reasoning (Claude thinks before answering): below ~4000 "
+               "the answer may be cut short"),
+    _o("advisor_online_effort", "coach", "Agente online: esforço", "Online agent: effort",
+       CHOICE, "medium",
+       choices=(("low", "Baixo (mais rápido e barato)", "Low (faster, cheaper)"),
+                ("medium", "Médio", "Medium"),
+                ("high", "Alto (mais cuidadoso, mais tokens)", "High (more careful, more "
+                 "tokens)")),
+       hint_pt="quanto o Claude pensa antes de responder (só no Claude)",
+       hint_en="how much Claude thinks before answering (Claude only)"),
+    _o("advisor_online_fallback", "coach", "Agente online: modelo de recurso",
+       "Online agent: fallback model", BOOL, True,
+       hint_pt="se o modelo recusar o pedido por segurança, a Anthropic tenta outro modelo na "
+               "mesma chamada (só nos modelos que o permitem)",
+       hint_en="if the model declines the request for safety, Anthropic tries another model "
+               "in the same call (only on models that allow it)"),
+    _o("advisor_online_timeout_s", "coach", "Agente online: tempo máximo de espera",
+       "Online agent: timeout", INT, 300, lo=30, hi=900, step=30, unit="s",
+       hint_pt="quanto tempo espera pela resposta antes de desistir",
+       hint_en="how long to wait for the reply before giving up"),
     _o("advisor_local_url", "coach", "LLM local: endereço", "Local LLM: address", TEXT,
        "http://127.0.0.1:11434",
        hint_pt="onde o teu LLM local (Ollama, LM Studio, llama.cpp) escuta — só no teu computador",

@@ -2639,6 +2639,69 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 51: o Treinador e o Assistente de saúde a falar com o Claude
+
+O modo **Agente online** já envia mesmo ao **Claude (Anthropic)**. ChatGPT, Gemini e «outro»
+continuam só em pré-visualização, e o **LLM local** também (mostra o pedido e os tokens, não
+envia).
+
+**Para testar (uma vez):**
+1. Instala o pacote oficial da Anthropic no mesmo Python da Perennia: `pip install anthropic`
+   (já vem no `requirements.txt`; é opcional: sem ele, tudo o resto funciona igual e o ecrã diz
+   o que falta).
+2. A credencial — **nunca se escreve na Perennia**, quem a lê é o pacote da Anthropic:
+   - o mais simples: `ant auth login` (abre o browser e entra na tua conta da Claude Console;
+     não há chave para copiar). Se usares o Claude Code e ele avisar que o seu `/login` está a
+     expirar, faz `/login` primeiro, senão o Claude Code pode passar a usar esta sessão da
+     Console sem perguntar (e a conversa passa a ser faturada nessa organização);
+   - ou uma chave da Console em `ANTHROPIC_API_KEY`, definida antes de abrir a Perennia
+     (Windows: `setx ANTHROPIC_API_KEY "…"` e abre uma consola nova; Linux/macOS:
+     `export ANTHROPIC_API_KEY=…` na mesma consola onde corres o `perennia.sh`).
+3. Abre o **Treinador** (ou o **Assistente de saúde**), em **Aconselhamento** escolhe **Agente
+   online**, escreve se quiseres **A tua pergunta** e carrega em **Ver o pedido e enviar ao
+   Claude**. Vês o pedido inteiro, os tokens e as categorias partilhadas (podes desligar
+   algumas); **Enviar** pede confirmação com o modelo, o limite da resposta e o custo máximo.
+4. A chamada corre em segundo plano (vê-se no topo, ao lado de «Perennia», como as
+   sincronizações) e a resposta abre num ecrã próprio, com o modelo, os tokens gastos e o
+   custo. Fica também no ecrã do Treinador («Resposta do Claude») até fechares a Perennia.
+   **Guardar num ficheiro** escreve `data/out/conselhos/<figura>_<tema>_<data>.txt`.
+
+**Modelo e custo.** Por omissão `claude-opus-5-5` (US$ 4 por milhão de tokens enviados e
+US$ 20 por milhão de tokens da resposta, preços da Anthropic em novembro de 2026). Para gastar
+menos, põe `claude-sonnet-5-5` (US$ 2 / US$ 10) ou `claude-haiku-5-5` (US$ 0,10 / US$ 0,50) em
+«Agente online: modelo». Para ver o custo antes de enviar, põe os preços do modelo em
+**Definições → Avançado → Agente de IA** («Preço por milhão de tokens enviados / da resposta»).
+Um pedido típico do Treinador tem 1 000–3 000 tokens; a resposta inclui o raciocínio do modelo.
+
+**Se correr mal**, a mensagem diz porquê, em português: sem credencial, chave inválida, modelo
+inexistente, limite de pedidos, sem internet, tempo esgotado ou recusa do modelo. Nos modelos
+que o permitem (Opus 5.5, Opus 5, Sonnet 5.5, Fable 5.1/5.2), uma recusa por segurança passa
+automaticamente para outro modelo na mesma chamada («modelo de recurso», desligável); o ecrã
+da resposta diz quando isso aconteceu.
+
+**Segurança:**
+- a Perennia **não lê nem guarda** a chave: só verifica se a variável existe (ou se há uma
+  sessão do `ant auth login`) e o pacote da Anthropic lê-a sozinho. Nada vai para a base, os
+  backups, os registos ou as mensagens de erro;
+- só segue o que vês em «Ver o pedido»: as categorias autorizadas e os factos do conselho,
+  **nunca nada do Strava**; cada envio pede confirmação;
+- a resposta fica **só em memória**; só vai para disco se carregares em Guardar.
+
+**Opções novas** (Definições → Avançado → Treinador):
+
+| Opção | Valores | Por omissão | Para quê |
+|---|---|---|---|
+| Agente online: máximo da resposta (`advisor_online_max_tokens`) | 1024 a 16000 tokens | 8000 | inclui o raciocínio do modelo; abaixo de ~4000 a resposta pode ficar cortada |
+| Agente online: esforço (`advisor_online_effort`) | Baixo, Médio, Alto | Médio | quanto o Claude pensa antes de responder |
+| Agente online: modelo de recurso (`advisor_online_fallback`) | ligado / desligado | ligado | se o modelo recusar por segurança, a Anthropic tenta outro na mesma chamada |
+| Agente online: tempo máximo de espera (`advisor_online_timeout_s`) | 30 a 900 s | 300 s | quanto espera pela resposta |
+
+O «Agente online: modelo» vazio quer dizer `claude-opus-5-5`.
+
+**Base de dados:** nada a fazer. Não há tabelas nem colunas novas; as quatro opções ficam em
+`settings` só quando as mudas (vão no backup, nas «Definições»). As respostas não se guardam.
+*Rebuild:* pacote novo **opcional** `anthropic` (no `requirements.txt` e no `perennia.spec`).
+
 ### Ronda 50: ecrã inicial, calendários, eventos, longevidade, GarminDB e gráficos
 
 **Ecrã inicial.** Em cima: **Ginásio, Remo, Natação, Corrida, Ciclismo e Rotas**; em baixo:
@@ -2741,6 +2804,7 @@ offline (as regras do Treinador). Para preparar um agente:
    escreve na Perennia, na base de dados ou nos backups).
 3. O que o agente pode ver escolhe-se nas opções de partilha do agente (treino, saúde…).
 Nesta versão o agente online fica **preparado**: mostra o pedido e os tokens, sem enviar nada.
+(Desde a ronda 51 o **Claude** já envia: ver «Ronda 51».)
 
 **Base de dados (automático, ao abrir):**
 
@@ -3440,10 +3504,14 @@ de omissão. Não estão disponíveis durante uma sessão.
 | Diário: dias de treino a resumir (`health_feedback_days`) | 1 a 7 d | 1 d | 1 = só o dia anterior ao do diário |
 | Saúde: acrescentar as métricas do catálogo (`health_catalog_seed`) | sim / não | sim | na primeira abertura cria as perguntas de alimentação, digestão, sono e rotina (uma só vez) |
 | **Treinador e Assistente de saúde** | | | |
-| Treinador: aconselhamento (`advisor_coach_mode`) | Regras da Perennia, LLM local, Agente online | Regras da Perennia (offline, já funciona) | as regras funcionam já, sem rede; o LLM local e o agente online ficam preparados (mostram o pedido e os tokens, sem enviar) |
+| Treinador: aconselhamento (`advisor_coach_mode`) | Regras da Perennia, LLM local, Agente online | Regras da Perennia (offline, já funciona) | as regras funcionam sem rede; o agente online envia ao Claude depois de confirmares; o LLM local mostra o pedido e os tokens, ainda sem enviar |
 | Assistente de saúde: aconselhamento (`advisor_health_mode`) | Regras da Perennia, LLM local, Agente online | Regras da Perennia (offline, já funciona) |  |
 | Agente online: fornecedor (`advisor_online_provider`) | Claude, ChatGPT, Gemini, Outro | Claude (Anthropic) | a chave vem SEMPRE de uma variável de ambiente (ver RUN.md); nunca se escreve aqui |
-| Agente online: modelo (`advisor_online_model`) | texto | (vazio) | o nome do modelo no fornecedor (vazio: o de omissão do fornecedor) |
+| Agente online: modelo (`advisor_online_model`) | texto | (vazio) | o nome do modelo no fornecedor (vazio: o de omissão; no Claude, `claude-opus-5-5`; mais barato: `claude-sonnet-5-5` ou `claude-haiku-5-5`) |
+| Agente online: máximo da resposta (`advisor_online_max_tokens`) | 1024 a 16000 tokens | 8000 tokens | inclui o raciocínio do modelo: abaixo de ~4000 a resposta pode ficar cortada |
+| Agente online: esforço (`advisor_online_effort`) | Baixo, Médio, Alto | Médio | quanto o Claude pensa antes de responder |
+| Agente online: modelo de recurso (`advisor_online_fallback`) | ligado / desligado | ligado | se o modelo recusar o pedido por segurança, a Anthropic tenta outro modelo na mesma chamada |
+| Agente online: tempo máximo de espera (`advisor_online_timeout_s`) | 30 a 900 s | 300 s | quanto tempo espera pela resposta antes de desistir |
 | LLM local: endereço (`advisor_local_url`) | texto | http://127.0.0.1:11434 | onde o teu LLM local (Ollama, LM Studio, llama.cpp) escuta — só no teu computador |
 | LLM local: modelo (`advisor_local_model`) | texto | (vazio) | por exemplo «qwen2.5:7b» ou «llama3.1:8b» |
 | LLM local: janela de contexto (`advisor_local_context_tokens`) | 1024 a 262144 tokens | 8192 tokens | um pedido maior do que isto não cabe no modelo local: a Perennia avisa |
@@ -4249,18 +4317,19 @@ O Treinador e o Assistente de saúde têm, no topo, a linha **Aconselhamento** (
 |---|---|---|
 | **Regras da Perennia (offline)** | as regras descritas acima, com os limiares das opções; sem rede e sem IA | **funciona já** |
 | **LLM local (offline)** | um modelo a correr no teu computador (Ollama, LM Studio, llama.cpp); nada sai da máquina | preparado, **por ligar** |
-| **Agente online** | Claude, ChatGPT, Gemini ou outro compatível; **os dados do pedido seriam partilhados com o fornecedor** | preparado, **por ligar** |
+| **Agente online** | Claude, ChatGPT, Gemini ou outro compatível; **os dados do pedido são partilhados com o fornecedor** | **Claude ligado** (ronda 51); os outros preparados, por ligar |
 
 Nos dois modos com LLM, **antes de qualquer envio** vês: os **tokens do pedido** (≈), se **cabe
 na janela do modelo local** ou o **custo máximo** no online, os **dados partilhados** (as
 categorias autorizadas; **nada do Strava**), e **«Ver o que seria enviado»** mostra o pedido
 inteiro, os tokens por partes e deixa desligar categorias. Podes juntar **a tua pergunta**.
-Como as chamadas ainda não estão ativas, o botão Enviar fica desligado e o ecrã mostra a leitura
-das regras. A escolha guarda-se por figura.
+Com o **Claude**, **Enviar** pede confirmação e envia (ver «Ronda 51»); nos outros (LLM local,
+ChatGPT, Gemini) as chamadas ainda não estão ativas e o botão fica desligado. A leitura das
+regras aparece sempre por baixo. A escolha guarda-se por figura.
 
 - **Chave do fornecedor: só por variável de ambiente** — `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`,
-  `GEMINI_API_KEY` ou `PERENNIA_AI_API_KEY` (outro). Nunca se escreve na aplicação nem fica na
-  base; o ecrã só diz «definida» ou «em falta».
+  `GEMINI_API_KEY` ou `PERENNIA_AI_API_KEY` (outro); no Claude também serve o `ant auth login`.
+  Nunca se escreve na aplicação nem fica na base; o ecrã só diz «definida» ou «em falta».
 - **LLM local:** o endereço (por omissão `http://127.0.0.1:11434`; ou a variável
   `PERENNIA_LLM_URL`) e o nome do modelo estão em Definições → Avançado. Se o endereço não for
   deste computador, o ecrã avisa que isso já não seria offline.
@@ -5829,7 +5898,7 @@ O que está bem:
 - **Comandos:** todos os programas externos correm com a lista de argumentos (sem `shell=True`) e
   nenhum leva uma palavra-passe.
 - **Segredos por variável de ambiente:** `PERENNIA_STRAVA_CLIENT_ID`,
-  `PERENNIA_STRAVA_CLIENT_SECRET`, `ANTHROPIC_API_KEY` (para quando houver IA). **Não há
+  `PERENNIA_STRAVA_CLIENT_SECRET`, `ANTHROPIC_API_KEY` (o agente online com o Claude; ou `ant auth login`). **Não há
   palavras-passe nem chaves escritas no código** (verificado).
 - **Strava Client Secret:** agora fica **só em memória** se o escreveres nas Definições (antes ia
   para a base de dados). Para o guardar, usa a variável de ambiente; ou liga

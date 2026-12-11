@@ -41,6 +41,7 @@ def take(package):
 take("bleak")             # Bluetooth
 take("libusb_package")    # a libusb da antena ANT+ (Windows e macOS)
 take("openpyxl")          # importar o Excel das análises
+take("anthropic")         # o agente online (Claude), opcional
 if sys.platform == "win32":
     take("winrt")         # o Bluetooth do Windows, usado pelo bleak
     take("bleak_winrt")
