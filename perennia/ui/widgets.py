@@ -1707,6 +1707,15 @@ class Tile:
         self.icon = icons.sprite(icon_name, 0, 0, 72, batch=batch, opacity=235)
         self.selected = False
 
+    def delete(self) -> None:
+        """Tira o cartão do desenho (a ordem dos cartões mudou)."""
+        for part in (self.outline, self.bg, self.border, self.title, self.note, self.icon):
+            if part is not None and hasattr(part, "delete"):
+                try:
+                    part.delete()
+                except Exception:
+                    pass
+
     def layout(self, x: float, y: float, w: float, h: float) -> None:
         self.bg.x, self.bg.y, self.bg.width, self.bg.height = x, y, w, h
         o = self.outline

@@ -95,7 +95,8 @@ def new_segment(app, rid: str) -> None:
 
 def start_free(app, sport: str, rid: str) -> None:
     from perennia.ui.session_setup import SessionSetup
-    app.push(SessionSetup(app, sport, kind="free", route_id=rid))
+    # (ronda 50) começar a partir de uma rota: a rota fica fixa na preparação
+    app.push(SessionSetup(app, sport, kind="free", route_id=rid, locked_route=True))
 
 
 def manual_limit(app, sport: str) -> str:
@@ -108,13 +109,10 @@ def manual_limit(app, sport: str) -> str:
 
 
 def convert_to_manual(app, sport: str, rid: str) -> None:
-    """Um treino manual feito do .gpx: o construtor (manual) com o conversor já neste .gpx —
-    a inclinação da passadeira (até à máxima das Definições) ou os níveis do rolo."""
-    from perennia.ui.builder_screens import BlockBuilder
+    """(Ronda 50) O GPX Conversor sobre este .gpx: sai uma rota «GPX - MANUAL CONVERTED» com
+    a posição do aparelho (nível do rolo / inclinação da passadeira) em cada troço."""
     from perennia.ui.gpx_convert_screens import GpxConverter
-    b = BlockBuilder(app, sport, None, control="manual")
-    app.push(b)
-    conv = GpxConverter(app, b)
+    conv = GpxConverter(app, None, sport=sport)
     conv.set_route(rid)
     app.push(conv)
 
@@ -407,8 +405,10 @@ class GpxActions(PopupMixin, Screen):
                  Item(tr("Criar um segmento", "Create a segment"), data="segment",
                       action=lambda: self._go(lambda: new_segment(a, self.rid))),
                  Item(tr("Converter para modo manual", "Convert to manual mode"),
-                      data="convert", detail=tr("um treino manual: passadeira ou rolo",
-                                                "a manual workout: treadmill or trainer"),
+                      data="convert",
+                      detail=tr("uma rota «GPX - MANUAL CONVERTED»: as posições da passadeira "
+                                "ou do rolo", "a «GPX - MANUAL CONVERTED» route: the treadmill "
+                                "or trainer settings"),
                       action=self._convert),
                  Item(tr("Abrir a rota", "Open the route"), data="open",
                       detail=tr("subidas, segmentos e as sessões feitas nela",

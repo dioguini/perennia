@@ -1039,27 +1039,30 @@ class HomeScreen(Screen):
     do mês, grande, no resto da largura."""
 
     ROOT = True
-    # Os desportos, a saúde e o Treinador na primeira fila; rotas, segmentos, estatísticas
-    # e inventários na segunda (ao centro). O calendário está por baixo, no
-    # próprio ecrã. Dispositivos, Backups, Definições e Sair estão na faixa do
-    # topo (sempre à vista).
-    TILES = (("home.cycling", "bike", ""), ("home.rowing", "rower", ""),
-             ("home.running", "runner", ""), ("home.swimming", "swimmer", ""),
-             ("home.gym", "kettlebell", ""), ("home.health", "heart", ""),
-             ("home.coach", "target", ""),
-             ("home.routes", "road", ""),
-             ("home.stats", "stats", ""),
-             ("home.inventory", "box", ""), ("home.exercises", "checklist", ""),
-             ("home.longevity", "recover", ""))
-    BIG = 7               # cartões por fila
+    # (ronda 50) Os cartões: na fila de cima os desportos e as Rotas, na de baixo o Treinador,
+    # a Longevidade, a Saúde, os inventários e as Estatísticas. A ordem escolhe-se em
+    # Definições → Ecrã e idioma → «Ordem do menu principal» (`tile_order`); os cartões por
+    # fila são uma opção (`home_tiles_per_row`). O calendário está por baixo, no próprio ecrã.
+    # Dispositivos, Backups, Definições e Sair estão na faixa do topo (sempre à vista).
+    TILE_DEFS = {"gym": ("home.gym", "kettlebell"), "rowing": ("home.rowing", "rower"),
+                 "swimming": ("home.swimming", "swimmer"),
+                 "running": ("home.running", "runner"), "cycling": ("home.cycling", "bike"),
+                 "routes": ("home.routes", "road"), "coach": ("home.coach", "target"),
+                 "longevity": ("home.longevity", "recover"), "health": ("home.health", "heart"),
+                 "inventory": ("home.inventory", "box"),
+                 "exercises": ("home.exercises", "checklist"), "stats": ("home.stats", "stats")}
+    DEFAULT_ORDER = ("gym", "rowing", "swimming", "running", "cycling", "routes",
+                     "coach", "longevity", "health", "inventory", "exercises", "stats")
+    BIG = 6               # cartões por fila (a opção `home_tiles_per_row` muda-o)
     UPCOMING_DAYS = 14
     UPCOMING_ROWS = 12
 
     def __init__(self, app: "App"):
         super().__init__(app)
         self.batch = pyglet.graphics.Batch()
-        self.tiles = [Tile(t(key_), icon, t(note) if note else "", batch=self.batch)
-                      for key_, icon, note in self.TILES]
+        self.tiles: list = []
+        self.order: tuple = ()
+        self._build_tiles()
         self.selected = 0
         self.streak_title = make_label("", font_size=15, bold=True, color=ACCENT,
                                        anchor_y="top", batch=self.batch)
@@ -1083,28 +1086,58 @@ class HomeScreen(Screen):
         self.pulse = icons.sprite("pulse", 0, 0, 24, batch=self.batch, opacity=240)
         self._layout()
 
-    def _actions(self):
+    @classmethod
+    def tile_order(cls, db) -> tuple:
+        """A ordem gravada (as chaves de `TILE_DEFS`); o que faltar vai para o fim."""
+        saved = db.get("home_tile_order", None) if db is not None else None
+        order = [k for k in (saved if isinstance(saved, list) else [])
+                 if k in cls.TILE_DEFS]
+        order = list(dict.fromkeys(order))
+        return tuple(order + [k for k in cls.DEFAULT_ORDER if k not in order])
+
+    def _build_tiles(self) -> None:
+        """(Re)faz os cartões pela ordem gravada e os cartões por fila da opção."""
+        db = getattr(self.app, "db", None)
+        try:
+            self.BIG = int(opt_mod.get(db, "home_tiles_per_row")) if db is not None else 6
+        except Exception:
+            self.BIG = 6
+        order = self.tile_order(db)
+        if order == self.order and self.tiles:
+            return
+        for tile in self.tiles:
+            tile.delete()
+        self.order = order
+        self.tiles = [Tile(t(self.TILE_DEFS[k][0]), self.TILE_DEFS[k][1], "", batch=self.batch)
+                      for k in order]
+
+    def _action(self, k: str):
         a = self.app
         hub = _hubs()
-        return [lambda: a.push(hub.SportHub(a, "cycling")),
-                lambda: a.push(hub.SportHub(a, "rowing")),
-                lambda: a.push(hub.SportHub(a, "running")),
-                lambda: a.push(hub.SportHub(a, "swimming")),
-                lambda: a.push(hub.SportHub(a, "gym")),
-                lambda: a.push(_extra_health().HealthMenu(a)),
-                lambda: a.push(_coach_ui().CoachMenu(a)),
-                lambda: a.push(_routes().RoutesScreen(a)),     # (ronda 46) rotas e segmentos
-                lambda: a.push(hub.stats_screen(a, None)),
-                lambda: a.push(hub.InventoryScreen(a)),
-                lambda: a.push(hub.ExerciseInventory(a)),
-                lambda: a.push(_longevity_ui().LongevityMenu(a))]
+        if k in ("cycling", "rowing", "running", "swimming", "gym"):
+            return lambda: a.push(hub.SportHub(a, k))
+        return {"health": lambda: a.push(_extra_health().HealthMenu(a)),
+                "coach": lambda: a.push(_coach_ui().CoachMenu(a)),
+                "routes": lambda: a.push(_routes().RoutesScreen(a)),     # rotas e segmentos
+                "stats": lambda: a.push(hub.stats_screen(a, None)),
+                "inventory": lambda: a.push(hub.InventoryScreen(a)),
+                "exercises": lambda: a.push(hub.ExerciseInventory(a)),
+                "longevity": lambda: a.push(_longevity_ui().LongevityMenu(a))}[k]
+
+    def _actions(self):
+        return [self._action(k) for k in self.order]
+
+    def tile_rows(self) -> int:
+        return max(1, -(-len(self.tiles) // self.BIG))
 
     def tile_geometry(self, w: int, h: int) -> tuple[float, float, float]:
         """(largura, altura, topo) dos cartões — todos iguais."""
         top = h - 120
         gap = 14
+        rows = self.tile_rows()
         tw = (w - 96 - (self.BIG - 1) * gap) / self.BIG
-        th = max(84.0, min(112.0, (top - 60 - 300 - gap) / 2))
+        th = max(64.0 if rows > 2 else 84.0,
+                 min(112.0, (top - 60 - 300 - (rows - 1) * gap) / rows))
         return tw, th, top
 
     def _layout(self) -> None:
@@ -1118,7 +1151,8 @@ class HomeScreen(Screen):
             in_row = min(self.BIG, n - r * self.BIG)
             shift = (self.BIG - in_row) * (tw + gap) / 2
             tile.layout(48 + shift + c * (tw + gap), top - (r + 1) * th - r * gap, tw, th)
-        sy = top - 2 * th - gap - 30          # topo da faixa de baixo
+        rows = self.tile_rows()
+        sy = top - rows * th - (rows - 1) * gap - 30          # topo da faixa de baixo
         bottom = 56
         # esquerda: sequência e forma
         lx = 48
@@ -1152,6 +1186,11 @@ class HomeScreen(Screen):
 
     def enter(self) -> None:
         a = self.app
+        old = (self.order, self.BIG)
+        self._build_tiles()                    # a ordem ou os cartões por fila mudaram?
+        if (self.order, self.BIG) != old:
+            self.selected = min(self.selected, len(self.tiles) - 1)
+            self._layout()
         athlete = a.db.athlete()
         self.chrome.set("Perennia", "",                 # sem texto por baixo do título
                         "←→↑↓ escolher · Enter abrir · no calendário: PgUp/PgDn mês · T hoje · "
@@ -1274,9 +1313,10 @@ class HomeScreen(Screen):
         from datetime import date as _date, timedelta as _td
         n_tiles = len(self.tiles)
         if self.cal.focused:
-            moves = {key.LEFT: -1, key.RIGHT: 1, key.UP: -7, key.DOWN: 7}
+            moves = {key.LEFT: -1, key.RIGHT: 1, key.UP: -7, key.DOWN: 7}    # dias / semanas
             if symbol == key.UP and self.cal.first_week():
-                self._select(min(n_tiles - 1, self.BIG + 2))      # de volta aos cartões
+                last_row = (self.tile_rows() - 1) * self.BIG       # de volta aos cartões
+                self._select(min(n_tiles - 1, last_row + self.BIG // 2))
             elif symbol in moves:
                 self.cal.go(self.cal.sel + _td(days=moves[symbol]))
             elif symbol in (key.PAGEUP, key.PAGEDOWN):
@@ -1299,7 +1339,8 @@ class HomeScreen(Screen):
         elif symbol == key.LEFT:
             self._select(max(0, self.selected - 1))
         elif symbol == key.DOWN:
-            if self.selected >= self.BIG:
+            if self.selected + self.BIG >= n_tiles and \
+                    self.selected // self.BIG == self.tile_rows() - 1:
                 self._focus_calendar()
             else:
                 self._select(min(n_tiles - 1, self.selected + self.BIG))
@@ -1794,6 +1835,10 @@ class RideScreen(Screen):
         self.engine = self.build_engine(sensors=a.hub, trainer=a.hub)
         self.engine.manual = self.is_manual()
         self.hud = Hud(a.window, a.db, self.engine.athlete)
+        # (ronda 50) rota «GPX - MANUAL CONVERTED» para o rolo: o painel do plano diz o nível
+        from perennia.core import manual_routes as _mr
+        conv = _mr.get(a.db, self.route_id) if self.route_id and not self.workout_id else None
+        self.hud.manual_conv = conv if conv is not None and conv["sport"] == "cycling" else None
         if self.workout_id and not self.ftp_protocol:
             try:                                   # objetivo de cada bloco, no plano
                 self.hud.set_brief(_brief().endurance_brief(a.db, "cycling", self.workout_id))
@@ -2910,13 +2955,14 @@ class SettingsScreen(Screen):
                "@pmc_head", "pmc_synced"),
               ("difficulty", "lookahead", "auto_pause", "connection", "auto_connect"),
               ("@sports",),
-              ("theme", "font", "units", "language", "render", "display", "msaa"),
+              ("theme", "font", "units", "language", "render", "display", "msaa",
+               "home_order", "sport_colors"),
               ("strava", "@garmin_head", "garmin_user", "garmin_password", "garmin_cfg"),
               ("@shortcuts",),
               ("@sounds",),
               ("@paths",),
               ("@options",))
-    ATH_FIELDS = ("name", "birth_year", "weight_kg", "ftp_w", "lthr")
+    ATH_FIELDS = ("name", "birth_year", "birth_date", "weight_kg", "ftp_w", "lthr")
 
     # Durante uma sessão de treino as Definições abrem por cima dela (e param-na), mas só com
     # o que se pode mexer sem a estragar: **Geral** (os passos seguintes do treino), **Desportos**
@@ -3164,7 +3210,7 @@ class SettingsScreen(Screen):
         user0, has_pw = gsync.credentials(gsync.config_path(a.db))
         user = self.get("@garmin_user", None)
         pw = self.get("@garmin_password", None)
-        age = (date.today().year - ath.birth_year) if ath.birth_year else None
+        age = ath.age
         rows = self._rows_dict(a, ath, units, wv, wu, diff, gsync, rw, arrows, on, off, user0,
                                has_pw, user, pw, age)
         typed = tr(" · ou escreve o valor", " · or type the value")
@@ -3178,11 +3224,13 @@ class SettingsScreen(Screen):
         return {
             "name": Item(t("set.name"), value=(ath.name or "") + "▏", detail=t("set.name_hint"),
                          data="text:name"),
-            "age": Item(t("set.age"), value=str(age or "—"),
-                        detail=tr("estima a FC máxima (220 − idade) quando não há outra · "
-                                  "←/→ ano de nascimento",
-                                  "estimates max HR (220 − age) when there is no other · "
-                                  "←/→ year of birth"), data="age"),
+            # (ronda 50) a data de nascimento; a idade é calculada (Treinador, FC máxima…)
+            "age": Item(tr("Data de nascimento", "Date of birth"),
+                        value=self._birth_text(ath, age),
+                        detail=tr("Enter: escolher ou escrever a data · a idade é calculada "
+                                  "sozinha (FC máxima estimada, Treinador)",
+                                  "Enter: pick or type the date · the age is worked out by "
+                                  "itself (estimated max HR, Coach)"), data="age"),
             "weight": Item(t("set.weight"), value=f"{wv:.1f} {wu}",
                            detail=tr("para os W/kg e a física da estrada (subidas) · ←/→ ±0,1 · "
                                      "Shift ±1", "for W/kg and the road physics (climbs) · "
@@ -3231,6 +3279,22 @@ class SettingsScreen(Screen):
                             detail=t("set.display_hint"), data="display"),
             "msaa": Item(t("set.msaa"), value=self._msaa_text(), detail=t("set.msaa_hint"),
                          data="msaa"),
+            # (ronda 50) a ordem dos cartões do ecrã inicial e as cores dos desportos
+            "home_order": Item(tr("Ordem do menu principal", "Main menu order"),
+                               value=" · ".join(t(HomeScreen.TILE_DEFS[k][0]) for k in
+                                                HomeScreen.tile_order(a.db)[:3]) + " …",
+                               detail=tr("Enter: escolher o cartão de cada lugar",
+                                         "Enter: pick the tile for each place"),
+                               action=lambda: a.push(_home_settings().TileOrderScreen(a)),
+                               data="home_order"),
+            "sport_colors": Item(tr("Cores dos desportos", "Sport colours"),
+                                 value=" · ".join(_calendar().cv.palette_label(
+                                     _calendar().cv.color_name(s_)) for s_ in
+                                     _calendar().cv.COLOR_SPORTS[:3]) + " …",
+                                 detail=tr("calendários, blocos e gráficos · Enter: escolher",
+                                           "calendars, blocks and charts · Enter: pick"),
+                                 action=lambda: a.push(_home_settings().SportColorsScreen(a)),
+                                 data="sport_colors"),
             "lookahead": Item(t("set.lookahead"), value=str(self.get("workout_lookahead", 2)),
                               detail=t("set.lookahead_hint"), data="lookahead"),
             "auto_pause": Item(t("set.auto_pause"),
@@ -3740,8 +3804,37 @@ class SettingsScreen(Screen):
     CHOICE_ROWS = ("units", "language", "render", "connection", "msaa", "display",
                    "auto_pause", "auto_connect", "pmc_synced")
 
+    @staticmethod
+    def _birth_text(ath, age) -> str:
+        if ath.birth_date:
+            try:
+                shown = date.fromisoformat(ath.birth_date[:10]).strftime("%d/%m/%Y")
+            except ValueError:
+                shown = ath.birth_date
+            return tr("{d} · {n} anos", "{d} · {n} years", d=shown, n=age)
+        if ath.birth_year:
+            return tr("{y} · {n} anos (falta o dia)", "{y} · {n} years (day missing)",
+                      y=ath.birth_year, n=age)
+        return "—"
+
+    def _pick_birth(self) -> None:
+        from perennia.ui.pickers import pick_date
+        ath = self.ath
+        cur = ath.birth_date or (f"{ath.birth_year:04d}-01-01" if ath.birth_year else
+                                 f"{date.today().year - 40:04d}-01-01")
+
+        def done(iso: str) -> None:
+            self.ath.birth_date = iso
+            self.ath.birth_year = int(iso[:4])
+            self.enter()
+        pick_date(self.app, tr("Data de nascimento", "Date of birth"), cur, done,
+                  max_day=date.today())
+
     def _enter_row(self, item) -> bool:
         d = item.data
+        if d == "age":
+            self._pick_birth()
+            return True
         if d == "theme":
             from perennia.gfx import theme as theme_mod
             from perennia.ui.pickers import ChoicePopup
@@ -3830,7 +3923,7 @@ class SettingsScreen(Screen):
     # As linhas numéricas aceitam o valor escrito: «280» no FTP, «4:45» no ritmo, «72,5» no peso.
     # Só conta quando está dentro dos limites (enquanto escreves «2», «28», fica o valor de antes).
 
-    NUMERIC_ROWS = ("age", "weight", "ftp", "lthr", "row_ftp", "run_pace", "swim_pace",
+    NUMERIC_ROWS = ("weight", "ftp", "lthr", "row_ftp", "run_pace", "swim_pace",
                     "difficulty", "lookahead")
 
     def _typed_field(self) -> str | None:
@@ -3875,8 +3968,6 @@ class SettingsScreen(Screen):
             unit_kg = 1.0 if self.get("units", a.units) == "metric" else 0.45359237
             if 35 <= num * unit_kg <= 200:
                 ath.weight_kg = round(num, 1) * unit_kg
-        elif field == "age" and num is not None and 10 <= num <= 110:
-            ath.birth_year = date.today().year - int(num)
         elif field == "difficulty" and num is not None and 0 <= num <= 150:
             self.put("trainer_difficulty", round(num / 100, 2))
         elif field == "lookahead" and num is not None and 0 <= num <= 4:
@@ -3962,7 +4053,14 @@ class SettingsScreen(Screen):
             self.put("workout_lookahead", max(0, min(4, int(self.get("workout_lookahead", 2))
                                                     + unit)))
         elif field == "age":
+            # ←/→ um ano para trás/para a frente (a data escolhe-se com Enter)
             ath.birth_year = (ath.birth_year or 1990) - unit
+            if ath.birth_date:
+                try:
+                    ath.birth_date = date.fromisoformat(ath.birth_date[:10]).replace(
+                        year=ath.birth_year).isoformat()
+                except ValueError:                # 29 de fevereiro num ano comum
+                    ath.birth_date = f"{ath.birth_year:04d}-02-28"
         elif field == "weight":
             # passo de 0,1 na unidade mostrada (kg ou lb); Shift dá passos de 1
             unit_kg = 1.0 if self.get("units", a.units) == "metric" else 0.45359237
@@ -6537,3 +6635,8 @@ def _ride_report():
 def _sport_ch():
     from perennia.core import sport_challenges
     return sport_challenges
+
+
+def _home_settings():
+    from perennia.ui import home_settings
+    return home_settings

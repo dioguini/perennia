@@ -512,9 +512,19 @@ class Athlete:
     bike_weight_kg: float = 8.0
     cda: float = 0.32
     crr: float = 0.004
+    birth_date: str | None = None        # (ronda 50) AAAA-MM-DD; a idade calcula-se daqui
 
     @property
     def age(self) -> int | None:
+        """A idade de hoje: exata pela data de nascimento (ronda 50), senão pelo ano."""
+        if self.birth_date:
+            try:
+                b = datetime.strptime(self.birth_date[:10], "%Y-%m-%d").date()
+            except ValueError:
+                b = None
+            if b is not None:
+                today = datetime.now().date()
+                return today.year - b.year - ((today.month, today.day) < (b.month, b.day))
         if self.birth_year is None:
             return None
         return datetime.now().year - self.birth_year
@@ -658,6 +668,8 @@ class Database:
             # «stage» = a rota de uma etapa de um evento (não aparece no separador GPX)
             "routes": [("active", "INTEGER NOT NULL DEFAULT 1"),
                        ("kind", "TEXT NOT NULL DEFAULT 'gpx'")],
+            # (ronda 50) a data de nascimento (a idade calcula-se; o ano fica igual a ela)
+            "athlete": [("birth_date", "TEXT")],
         }
         for table, columns in additions.items():
             cols = {r["name"] for r in self.conn.execute(f"PRAGMA table_info({table})")}
@@ -733,14 +745,20 @@ class Database:
             name=r["name"], birth_year=r["birth_year"], weight_kg=r["weight_kg"],
             ftp_w=r["ftp_w"], max_hr=r["max_hr"], lthr=r["lthr"],
             bike_weight_kg=r["bike_weight_kg"], cda=r["cda"], crr=r["crr"],
+            birth_date=r["birth_date"] if "birth_date" in r.keys() else None,
         )
 
     def save_athlete(self, a: Athlete) -> None:
+        if a.birth_date:                      # o ano acompanha sempre a data
+            try:
+                a.birth_year = int(a.birth_date[:4])
+            except ValueError:
+                a.birth_date = None
         self.conn.execute(
             "UPDATE athlete SET name=?, birth_year=?, weight_kg=?, ftp_w=?, max_hr=?, lthr=?,"
-            " bike_weight_kg=?, cda=?, crr=? WHERE id = 1",
+            " bike_weight_kg=?, cda=?, crr=?, birth_date=? WHERE id = 1",
             (a.name, a.birth_year, a.weight_kg, a.ftp_w, a.max_hr, a.lthr,
-             a.bike_weight_kg, a.cda, a.crr),
+             a.bike_weight_kg, a.cda, a.crr, a.birth_date),
         )
         self.conn.commit()
 
@@ -788,7 +806,9 @@ class Database:
         """As rotas para escolher: os .gpx ativos (sem as etapas dos eventos nem os .gpx
         desativados). `everything=True`: todos os .gpx, também os desativados (o separador
         GPX), mas nunca as etapas."""
-        where = "r.kind = 'gpx'" if everything else "r.kind = 'gpx' AND r.active = 1"
+        # (ronda 50) os percursos «GPX - MANUAL CONVERTED» (kind 'manual') também se escolhem
+        kinds = "r.kind IN ('gpx', 'manual')"
+        where = kinds if everything else f"{kinds} AND r.active = 1"
         return self.conn.execute(
             "SELECT r.*, (SELECT COUNT(*) FROM climbs c WHERE c.route_id = r.id) AS climb_count"
             f" FROM routes r WHERE {where} ORDER BY r.favorite DESC, r.imported_at DESC"
@@ -807,7 +827,7 @@ class Database:
 
     def set_route_kind(self, route_id: str, kind: str) -> None:
         self.conn.execute("UPDATE routes SET kind = ? WHERE id = ?",
-                          ("stage" if kind == "stage" else "gpx", route_id))
+                          (kind if kind in ("stage", "manual") else "gpx", route_id))
 
     def route(self, route_id: str) -> sqlite3.Row | None:
         return self.conn.execute("SELECT * FROM routes WHERE id = ?", (route_id,)).fetchone()

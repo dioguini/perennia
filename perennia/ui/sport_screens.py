@@ -2000,9 +2000,13 @@ class GeneralStatsScreen(StatsScreen):
     RECORD_ROWS = 5
     STATS_SPORT = None
     SPORTS = stats.SPORTS
-    SPORT_COLORS = {"cycling": (108, 170, 220), "strength": (236, 128, 160),
-                    "rowing": (120, 200, 150), "running": (240, 180, 90),
-                    "swimming": (90, 200, 230)}
+
+    @staticmethod
+    def sport_rgb(sport: str) -> tuple:
+        """(Ronda 50) A cor do desporto é a das Definições (Ecrã e idioma → Cores dos
+        desportos): a mesma dos calendários, dos blocos do Conditioning e destes gráficos."""
+        from perennia.core import calendar_view as cv
+        return cv.sport_color("gym" if sport == "strength" else sport)
 
     def __init__(self, app):
         super().__init__(app)
@@ -2112,7 +2116,7 @@ class GeneralStatsScreen(StatsScreen):
             self.chart.show_stacked(
                 f"{t(f'gen.metric.{self.smetric}')} · {t(f'stats.group.{self.grouping}')}",
                 [[by[s] for s in self.SPORTS] for _, by in self._series],
-                [self.SPORT_COLORS[s] for s in self.SPORTS],
+                [self.sport_rgb(s) for s in self.SPORTS],
                 [lab for lab, _ in self._series], empty, fmt=self._fmt_general,
                 legend=[t(f"gen.sport.{s}") for s in self.SPORTS])
             if self.chart.points:

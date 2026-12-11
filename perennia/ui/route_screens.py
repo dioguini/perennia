@@ -293,7 +293,8 @@ class RouteOverview(Screen):
 
     def _start(self, sport: str) -> None:
         from perennia.ui.session_setup import SessionSetup
-        self.app.push(SessionSetup(self.app, sport, kind="free", route_id=self.route_id))
+        self.app.push(SessionSetup(self.app, sport, kind="free", route_id=self.route_id,
+                                   locked_route=True))      # (ronda 50) a rota fica fixa
 
     def _new_segment(self) -> None:
         from perennia.ui.segment_screens import SegmentEditor

@@ -1,8 +1,13 @@
-"""O GPX Conversor, no construtor de treinos manuais (ciclismo e corrida).
+"""O GPX Conversor (ciclismo e corrida).
 
-Escolhe-se um percurso (.gpx), a fórmula e a precisão, e os blocos do treino são
-gerados a partir do perfil: o nível do rolo ou a inclinação (e a velocidade) da
-passadeira em cada troço. Ver `perennia.core.gpx_convert` para as fórmulas."""
+Escolhe-se um percurso (.gpx), a fórmula e a precisão, e o perfil traduz-se no nível do rolo
+ou na inclinação (e na velocidade) da passadeira em cada troço. Ver
+`perennia.core.gpx_convert` para as fórmulas.
+
+* Do **menu Rotas** (ronda 50): o resultado é uma **rota** «GPX - MANUAL CONVERTED»
+  (`perennia.core.manual_routes`), que se escolhe numa sessão normal; a sessão diz a posição
+  a pôr no aparelho em cada troço. Não se cria nenhum treino.
+* Do **construtor de treinos manuais**: os blocos do treino (como antes)."""
 from __future__ import annotations
 
 from perennia.core import gpx_convert as gc
@@ -20,10 +25,10 @@ class GpxConverter(PopupMixin, EditScreen):
     AGENT = False
     DATE_FIELDS: tuple = ()
 
-    def __init__(self, app, builder):
+    def __init__(self, app, builder, sport: str | None = None):
         super().__init__(app)
-        self.builder = builder
-        self.sport = builder.sport
+        self.builder = builder                   # None: o resultado é uma rota (menu Rotas)
+        self.sport = builder.sport if builder is not None else (sport or "running")
         lim = wm.device_limits(app.db)
         ath = app.db.athlete()
         self.p = gc.Params(
@@ -157,13 +162,17 @@ class GpxConverter(PopupMixin, EditScreen):
             sub = tr("Escolhe um percurso para ver o treino que daí sai",
                      "Pick a route to see the workout it makes")
         rows.append(Item(tr("Resultado", "Result"), value=sub, enabled=False))
+        go = tr("Converter e aplicar", "Convert and apply") if self.builder is not None else \
+            tr("Criar a rota convertida", "Create the converted route")
         rows += [Item(tr("Cancelar", "Cancel"), button=True, action=self.app.pop),
-                 Item(tr("Converter e aplicar", "Convert and apply"), button=True, primary=True,
-                      enabled=bool(secs), action=self.apply)]
-        self.chrome.set(tr("GPX Conversor", "GPX Converter"),
-                        tr("Do percurso para os níveis do {d}", "From the route to the {d}'s "
-                           "levels", d=tr("rolo", "trainer") if self.sport == "cycling"
-                           else tr("passadeira", "treadmill")), "")
+                 Item(go, button=True, primary=True, enabled=bool(secs), action=self.apply)]
+        dev = tr("rolo", "trainer") if self.sport == "cycling" else tr("passadeira", "treadmill")
+        sub = tr("Do percurso para os níveis do {d}", "From the route to the {d}'s levels", d=dev)
+        if self.builder is None:
+            sub = tr("Sai uma rota «GPX - MANUAL CONVERTED» com a posição da {d} em cada troço "
+                     "(para uma sessão normal)", "Makes a «GPX - MANUAL CONVERTED» route with "
+                     "the {d} setting for each section (for a normal session)", d=dev)
+        self.chrome.set(tr("GPX Conversor", "GPX Converter"), sub, "")
         self.list.set_items(rows, keep_index=True)
 
     def _formula_help(self) -> str:
@@ -185,6 +194,9 @@ class GpxConverter(PopupMixin, EditScreen):
     def apply(self) -> None:
         secs = self.secs()
         if not secs:
+            return
+        if self.builder is None:
+            self._make_route()
             return
         b = self.builder
         ctx = b.ctx
@@ -208,3 +220,21 @@ class GpxConverter(PopupMixin, EditScreen):
         b.enter()
         self.app.message(tr("{n} blocos criados a partir de «{r}»", "{n} blocks made from "
                             "“{r}”", n=len(blocks), r=self.route_name))
+
+    def _make_route(self) -> None:
+        """(Ronda 50) Grava a rota convertida e abre-a no menu Rotas."""
+        from perennia.core import manual_routes as mr
+        rid = mr.create(self.app.db, self.route_id, self.p)
+        if rid is None:
+            self.app.message(tr("O .gpx não tem pontos que cheguem.",
+                                "The .gpx doesn't have enough points."))
+            return
+        self.app.pop()
+        self.app.message(tr("Rota «{n}» criada · escolhe-a numa sessão livre",
+                            "Route “{n}” created · pick it in a free session",
+                            n=self.app.db.route(rid)["name"]))
+        cur = self.app.current
+        if hasattr(cur, "select_route"):
+            cur.select_route(rid)
+        elif hasattr(cur, "enter"):
+            cur.enter()
