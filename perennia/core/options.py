@@ -188,6 +188,12 @@ OPTIONS: tuple[Opt, ...] = (
        hint_pt="a cor dos treinos de outros desportos nos calendários, nos blocos e nos gráficos",
        hint_en="the colour of other sports workouts in the calendars, blocks and charts",
        binds=(("perennia.core.calendar_view", "COLOR_OTHER"),)),
+    _o("strength_import_round_rest_s", "workouts", "Ginásio importado: descanso entre voltas",
+       "Imported gym workout: rest between rounds", INT, 90, lo=0, hi=600, step=15, unit="s",
+       hint_pt="num .txt com «5 voltas» (circuito), o descanso no fim de cada volta quando o "
+               "ficheiro não diz («5 voltas · descanso 120»)",
+       hint_en="in a .txt with “5 rounds” (circuit), the rest at the end of each round when the "
+               "file does not say (“5 rounds · rest 120”)"),
     _o("history_default_view", "workouts", "Histórico: vista ao abrir",
        "History: view when opening", CHOICE, "calendar",
        choices=(("calendar", "Calendário", "Calendar"), ("list", "Lista", "List")),

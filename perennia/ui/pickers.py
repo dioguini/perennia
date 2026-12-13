@@ -106,9 +106,11 @@ class ChoicePopup(PopupMixin, Screen):
     W, H = 640, 560
     SEARCH_ENTER_PICKS = True
 
-    def __init__(self, app, title: str, options: list[str], current: int, on_pick):
+    def __init__(self, app, title: str, options: list[str], current: int, on_pick,
+                 sub: str = ""):
         super().__init__(app)
         self.title_text = title
+        self.sub_text = sub                   # (ronda 53) o que não cabe no título (um nome)
         self.options = options
         self.current = current
         self.on_pick = on_pick
@@ -121,9 +123,10 @@ class ChoicePopup(PopupMixin, Screen):
                       action=lambda k=k: self._pick(k), data=k)
                  for k, opt in enumerate(self.options)]
         items.append(Item(tr("Cancelar", "Cancel"), button=True, action=self.app.pop))
-        self.chrome.set(self.title_text,
-                        tr("Escreve para filtrar · ↑↓ · Enter escolhe · Esc fecha",
-                           "Type to filter · ↑↓ · Enter picks · Esc closes"), "")
+        hint = tr("Escreve para filtrar · ↑↓ · Enter escolhe · Esc fecha",
+                  "Type to filter · ↑↓ · Enter picks · Esc closes")
+        self.chrome.set(self.title_text, f"«{self.sub_text}» · {hint}" if self.sub_text else hint,
+                        "")
         self.list.set_items(items, keep_index=True)
         self.list.select_data(self.current)
 

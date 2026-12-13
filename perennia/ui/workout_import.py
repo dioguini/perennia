@@ -121,12 +121,12 @@ class WorkoutFilePopup(PopupMixin, Screen):
 
     def _pick_gym(self, path) -> None:
         """Um treino de força de um ficheiro (.csv, .json, .txt, .fit): ver strength_import."""
-        from perennia.core import gym
+        from perennia.core import gym, options
         from perennia.core import strength_import as si
         from perennia.ui.pickers import ChoicePopup
         a = self.app
         try:
-            loaded = si.read(path)
+            loaded = si.read(path, int(options.get(a.db, "strength_import_round_rest_s")))
         except Exception as e:
             a.message(tr("Não consegui ler {f}: {e}", "Could not read {f}: {e}", f=path.name,
                          e=e))
@@ -139,9 +139,10 @@ class WorkoutFilePopup(PopupMixin, Screen):
 
         def chosen(k: int) -> None:                     # em que modalidade fica
             self._save_gym(loaded, keys[k], keep=True)
-        a.push(ChoicePopup(a, tr("Em que modalidade fica «{n}»?", "Which modality does «{n}» go "
-                                 "in?", n=loaded.name), [m.name for m in mods],
-                           keys.index("strength") if "strength" in keys else 0, chosen))
+        a.push(ChoicePopup(a, tr("Em que modalidade fica?", "Which modality does it go in?"),
+                           [m.name for m in mods],
+                           keys.index("strength") if "strength" in keys else 0, chosen,
+                           sub=loaded.name))
 
     def _gym_keep_or_session(self, loaded, mod: str, path) -> None:
         a = self.app
