@@ -2639,6 +2639,79 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 52: medições corporais (pregas, perímetros e a % de massa gorda)
+
+Em **Saúde** há um separador novo, **Medições corporais**, para acompanhar as alterações do corpo
+com os teus **adipómetros** (pregas, em mm) e **fitas** (perímetros, em cm) e estimar a
+**composição**: a % de massa gorda, a massa gorda e a massa magra.
+
+**Antes da primeira medição:**
+1. **O teu perfil** (primeira linha): sexo, altura e data de nascimento — as fórmulas precisam
+   dos três (a idade é a do dia da medição).
+2. **Os teus instrumentos**: escreve os nomes dos teus adipómetros e fitas (até 10 de cada). Em
+   cada medição escolhes qual usaste, e a Perennia avisa quando comparas medições feitas com
+   adipómetros diferentes (cada um mede um pouco diferente: usa sempre o mesmo).
+3. **Como medir**: onde e como se toma cada prega e cada perímetro, e as regras (lado direito,
+   de pé e relaxado, de manhã em jejum, sem treino antes, pinça 1 cm ao lado dos dedos, leitura
+   em 1–2 s, 2–3 leituras por local).
+
+**Uma medição** (**+ Medição**): dia, hora, peso (vem do último peso do diário), as pregas a
+medir (Jackson-Pollock 7, Jackson-Pollock 3, Durnin-Womersley 4, todas, ou só a fita), o
+adipómetro e a fita. Em cada prega escreves **2 ou 3 leituras separadas por espaço** (aceita
+vírgula decimal, «12,5»); conta a mediana (ou a média, nas opções) e, se as leituras se afastam
+mais de 2 mm, a linha pede mais uma. Os perímetros (pescoço, ombros, peito, cintura, abdómen,
+anca, braço relaxado e contraído, antebraço, pulso, coxa, gémeo) são todos opcionais. O
+**Resultado** atualiza-se enquanto escreves:
+- a % de massa gorda por **todas** as fórmulas que as medidas permitem — **Jackson-Pollock 7 e 3
+  pregas**, **Durnin-Womersley 4 pregas** (densidade → % por **Siri** ou **Brožek**) e a da
+  **Marinha dos EUA** (só fita: pescoço, abdómen/cintura e, nas mulheres, anca) — com ★ na
+  principal e a **diferença entre fórmulas** (se passar de 5 pontos, a linha diz para confiares
+  mais na tendência do que no número);
+- a **categoria** (essencial, atleta, em forma, média, elevada; limites do ACE, mudáveis);
+- a **massa gorda e magra** (kg), o **IMC**, o **FFMI** (e normalizado a 1,80 m), a
+  **cintura/altura** e a **cintura/anca**;
+- **Desde a anterior**: os dias, a variação em pontos, kg e cm, e o aviso de adipómetro diferente.
+
+Valores impossíveis (uma prega de 200 mm, uma cintura de 20 cm) são recusados com o nome do
+local; o dia não pode ser no futuro. **Evolução** mostra o gráfico de qualquer métrica (% de massa
+gorda, massa gorda/magra, peso, soma das pregas, cintura/altura, FFMI ou qualquer prega ou
+perímetro) em 90 dias, 6 meses, 1 ano, 2 anos ou tudo, com a variação. O **Assistente de saúde**
+(componente «Corpo») lê a última medição e a variação; o agente online também, se autorizares a
+categoria saúde.
+
+**No diário:** cada medição escreve a **% de massa gorda** (métrica nova «Massa gorda», grupo
+Corpo, criada uma vez), a **cintura** e o **peso** desse dia, com a fonte «body». **Nunca por cima
+do que escreveste à mão** nem do que veio do Garmin; ao apagar a medição, saem só os valores que
+ela escreveu. Desliga-se em `body_sync_diary`.
+
+**Limites honestos:** as pregas estimam a gordura debaixo da pele; o erro típico é de 3–4 pontos
+contra uma DEXA. O que importa é a **tendência** com o mesmo adipómetro, a mesma pessoa a medir e
+as mesmas condições. As fórmulas foram feitas em populações gerais: em atletas muito magros ou
+pessoas com muita massa gorda erram mais.
+
+**Opções novas** (Definições → Avançado → Saúde):
+
+| Opção | Valores | Por omissão | Para quê |
+|---|---|---|---|
+| Altura (`athlete_height_cm`) | 0 a 230 cm | 0 (por definir) | entra na fórmula da Marinha, no IMC, no FFMI e na cintura/altura; muda-se no «O teu perfil» das Medições corporais |
+| Medições corporais: pregas a medir por omissão (`body_protocol`) | JP 3, JP 7, DW 4, todas, só fita | JP 7 | as pregas que aparecem numa medição nova (cada medição pode mudar) |
+| Medições corporais: leituras de cada prega (`body_reading_mode`) | Mediana, Média | Mediana | como 2–3 leituras do mesmo local passam a um valor |
+| Medições corporais: diferença que pede outra leitura (`body_spread_mm`) | 0.5 a 10 mm | 2 mm | se as leituras de uma prega se afastam mais do que isto, a Perennia pede mais uma |
+| Medições corporais: fórmula principal (`body_fat_method`) | Automática, JP 7, JP 3, DW 4, Marinha | Automática | a que dá a % de massa gorda, a massa gorda/magra e a categoria; automática = a melhor que as medidas permitem |
+| Medições corporais: densidade → % (`body_density_eq`) | Siri, Brožek | Siri |  |
+| Medições corporais: categorias de homem (`body_cat_male`) | 4 números «a/b/c/d» | 6/14/18/25 | limites (%) entre essencial, atleta, em forma, média e elevada (ACE) |
+| Medições corporais: categorias de mulher (`body_cat_female`) | 4 números «a/b/c/d» | 14/21/25/32 |  |
+| Medições corporais: cintura/altura que merece aviso (`body_whtr_warn`) | 0.35 a 0.7 | 0.5 | o Assistente de saúde avisa a partir daqui |
+| Medições corporais: peso do diário até (`body_weight_days`) | 0 a 60 d | 7 d | o peso de uma medição nova vem do diário se houver um registo nestes dias (0 = só o do atleta) |
+| Medições corporais: passar ao diário (`body_sync_diary`) | sim / não | sim | a % de massa gorda, a cintura e o peso vão para o diário (nunca por cima do que escreveste) |
+
+**Base de dados:** duas tabelas novas, criadas sozinhas ao abrir a Perennia (nada a fazer):
+`body_sessions` (uma medição: dia, hora, peso, pregas escolhidas, adipómetro, fita, nota, fonte)
+e `body_values` (uma linha por local: as leituras em JSON e o valor que conta). Settings novos:
+`body_calipers`, `body_tapes` (os nomes dos instrumentos), `body_metric_seeded` e
+`athlete_height_cm`. O **backup** leva tudo no componente **Saúde** (o restauro cria as tabelas se
+faltarem). *Rebuild:* sem pacotes novos.
+
 ### Ronda 51: o Treinador e o Assistente de saúde a falar com o Claude
 
 O modo **Agente online** já envia mesmo ao **Claude (Anthropic)**. ChatGPT, Gemini e «outro»
@@ -3491,6 +3564,17 @@ de omissão. Não estão disponíveis durante uma sessão.
 | Pressão muito alta: mínima a partir de (`bp_crisis_dia`) | 95 a 140 mmHg | 110 mmHg |  |
 | Período «manhã» até às (`bp_morning_until_h`) | 6 a 14 h | 12 h | a hora da medição sugere o período (podes sempre escolher outro) |
 | Período «tarde» até às (`bp_afternoon_until_h`) | 14 a 22 h | 19 h |  |
+| Altura (`athlete_height_cm`) | 0 a 230 cm | 0 (por definir) | entra na fórmula da Marinha, no IMC, no FFMI e na cintura/altura; muda-se no «O teu perfil» das Medições corporais |
+| Medições corporais: pregas a medir por omissão (`body_protocol`) | JP 3, JP 7, DW 4, todas, só fita | JP 7 | as pregas que aparecem numa medição nova (cada medição pode mudar) |
+| Medições corporais: leituras de cada prega (`body_reading_mode`) | Mediana, Média | Mediana | como 2–3 leituras do mesmo local passam a um valor |
+| Medições corporais: diferença que pede outra leitura (`body_spread_mm`) | 0.5 a 10 mm | 2 mm | se as leituras de uma prega se afastam mais do que isto, a Perennia pede mais uma |
+| Medições corporais: fórmula principal (`body_fat_method`) | Automática, JP 7, JP 3, DW 4, Marinha | Automática | a que dá a % de massa gorda, a massa gorda/magra e a categoria; automática = a melhor que as medidas permitem |
+| Medições corporais: densidade → % (`body_density_eq`) | Siri, Brožek | Siri |  |
+| Medições corporais: categorias de homem (`body_cat_male`) | 4 números «a/b/c/d» | 6/14/18/25 | limites (%) entre essencial, atleta, em forma, média e elevada (ACE) |
+| Medições corporais: categorias de mulher (`body_cat_female`) | 4 números «a/b/c/d» | 14/21/25/32 |  |
+| Medições corporais: cintura/altura que merece aviso (`body_whtr_warn`) | 0.35 a 0.7 | 0.5 | o Assistente de saúde avisa a partir daqui |
+| Medições corporais: peso do diário até (`body_weight_days`) | 0 a 60 d | 7 d | o peso de uma medição nova vem do diário se houver um registo nestes dias (0 = só o do atleta) |
+| Medições corporais: passar ao diário (`body_sync_diary`) | sim / não | sim | a % de massa gorda, a cintura e o peso vão para o diário (nunca por cima do que escreveste) |
 | Assistente de saúde: período recente (`health_window_days`) | 3 a 60 d | 14 d | os dias mais recentes, que se comparam com o período de base |
 | Assistente de saúde: período de base (`health_baseline_days`) | 14 a 365 d | 90 d |  |
 | Sono: mínimo desejável (`health_sleep_min_h`) | 4 a 10 h | 7 h |  |
@@ -5617,6 +5701,14 @@ fazer um backup antes). Nenhuma tabela antiga muda de colunas:
 O **perfil por desporto não guarda nada**: calcula-se na hora a partir das sessões. As tabelas
 criam-se com `CREATE TABLE IF NOT EXISTS` em `programs.ensure`. Os backups levam-nas com
 **Ginásio e exercícios**.
+
+**A ronda 52 cria 2 tabelas novas — sozinha, ao abrir** (nada a fazer; backups na **Saúde**):
+
+| O quê | Como fica |
+|---|---|
+| tabela `body_sessions` | as medições corporais (dia, hora, peso, pregas escolhidas, adipómetro, fita, nota, origem) |
+| tabela `body_values` | uma linha por prega ou perímetro de cada medição: as leituras (JSON) e o valor que conta |
+| definições `body_calipers`, `body_tapes`, `body_metric_seeded`, `athlete_height_cm` | os teus instrumentos, a métrica «Massa gorda» já criada no diário, a altura |
 
 **A ronda 16 cria 4 tabelas novas — sozinha, na primeira vez que são precisas** (**não tens de
 fazer nada** na base local; antes de abrires a versão nova podes fazer um backup). Nenhuma tabela
