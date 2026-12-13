@@ -30,7 +30,7 @@ def component_name(c: str) -> str:
             "labs": tr("Análises clínicas", "Lab results"),
             "bp": tr("Pressão arterial", "Blood pressure"),
             "recovery": tr("Recuperação e sono", "Recovery and sleep"),
-            "body": tr("Corpo (peso, cintura)", "Body (weight, waist)"),
+            "body": tr("Corpo (peso, cintura, massa gorda)", "Body (weight, waist, body fat)"),
             "habits": tr("Hábitos diários", "Daily habits"),
             "training": tr("Sinais do treino", "Training signals"),
             "notes": tr("Os teus separadores", "Your tabs")}.get(c, c)
@@ -346,6 +346,26 @@ def body(db: Database, today: date | None = None) -> Advice:
         else:
             t += "."
         parts.append(t)
+    from . import body as bd
+    comp = bd.as_context(db)
+    if comp:
+        data["medicao_corporal"] = comp
+        if comp.get("massa_gorda_pct") is not None:
+            t = tr("Massa gorda: {p} % ({c}, medição de {d}", "Body fat: {p} % ({c}, measured "
+                   "{d}", p=_n(comp["massa_gorda_pct"], 1),
+                   c=bd.category_name(comp.get("categoria")), d=comp["data"])
+            if comp.get("variacao_pct_pontos") is not None:
+                t += tr("; {v:+.1f} pontos em {n} dias", "; {v:+.1f} points in {n} days",
+                        v=comp["variacao_pct_pontos"], n=comp["dias_desde_a_anterior"])
+            parts.append(t + ").")
+            if comp.get("categoria") in ("high", "essential"):
+                a.worst("warn")
+                a.verdict = a.verdict or tr("A massa gorda está na categoria «{c}».",
+                                            "Body fat is in the '{c}' category.",
+                                            c=bd.category_name(comp["categoria"]))
+        if comp.get("massa_magra_kg") is not None:
+            parts.append(tr("Massa magra: {v} kg.", "Lean mass: {v} kg.",
+                            v=_n(comp["massa_magra_kg"], 1)))
     c = windows(db, "waist", today)
     if c["n"]:
         data["cintura_cm"] = round(c["recent"], 1)
@@ -357,13 +377,19 @@ def body(db: Database, today: date | None = None) -> Advice:
         if height > 0:
             ratio = c["recent"] / height
             data["cintura_altura"] = round(ratio, 2)
-            parts.append(tr("Cintura/altura: {r:.2f} (a referência habitual é abaixo de 0,50).",
-                            "Waist/height: {r:.2f} (the usual reference is below 0.50).",
-                            r=ratio))
+            limit = float(_opt(db, "body_whtr_warn"))
+            parts.append(tr("Cintura/altura: {r} (a referência é abaixo de {l}).",
+                            "Waist/height: {r} (the reference is below {l}).",
+                            r=_n(ratio, 2), l=_n(limit, 2)))
+            if ratio >= limit:
+                a.worst("warn")
+                a.verdict = a.verdict or tr("A cintura/altura está em {r}, acima de {l}.",
+                                            "Waist/height is {r}, above {l}.", r=_n(ratio, 2),
+                                            l=_n(limit, 2))
     if not parts:
         a.tone = "info"
-        a.verdict = tr("Sem registos recentes de peso ou cintura.",
-                       "No recent weight or waist records.")
+        a.verdict = tr("Sem registos recentes de peso, cintura ou medições corporais.",
+                       "No recent weight, waist or body measurement records.")
     else:
         a.add(tr("O que vejo", "What I see"), " ".join(parts))
         if not a.verdict:

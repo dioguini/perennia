@@ -209,11 +209,13 @@ class _ChromeProxy:
 
 class HealthMenu(Screen):
     """A Saúde por separadores: Análises (o report de cada colheita) · Diários ·
-    Tendências · Métricas. Os testes de longevidade passaram para o menu Longevidade."""
+    Tendências · Métricas · Pressão arterial · Medições corporais (ronda 52) · Assistente.
+    Os testes de longevidade passaram para o menu Longevidade."""
 
     TABBED = True
     # os separadores fixos; a seguir vêm os que criaste (`health_tabs`), um por cada
-    TAB_KEYS = ("labs", "labs_glossary", "diary", "trends", "metrics", "bp", "assistant")
+    TAB_KEYS = ("labs", "labs_glossary", "diary", "trends", "metrics", "bp", "body",
+                "assistant")
     CUSTOM = "tab:"
 
     @staticmethod
@@ -259,6 +261,7 @@ class HealthMenu(Screen):
                  "diary": tr("Diários", "Daily logs"),
                  "trends": tr("Tendências", "Trends"), "metrics": tr("Métricas", "Metrics"),
                  "bp": tr("Pressão arterial", "Blood pressure"),
+                 "body": tr("Medições corporais", "Body measurements"),
                  "assistant": tr("Assistente de saúde", "Health assistant")}
         return [fixed[k] for k in self.TAB_KEYS] + [t_["name"]
                                                    for t_ in health_tabs.tabs(self.app.db)]
@@ -297,6 +300,10 @@ class HealthMenu(Screen):
             self._trends()
         elif k == "metrics":
             self._embed(MetricsManager).enter()
+        elif k == "body":
+            from perennia.ui import body_screens
+            self.inner = None
+            body_screens.body_tab(self)
         else:
             from perennia.ui import health_extra_screens as hx
             self.inner = None
