@@ -1,4 +1,5 @@
 Põe aqui os treinos a importar:
 - ciclismo, remo, corrida e natação: .zwo (Zwift), .erg, .mrc (TrainerRoad, PerfPRO) ou .fit;
-- ginásio: .csv, .json, .txt ou .fit.
+- ginásio: .csv, .json, .txt ou .fit (no .txt, circuitos: «5 voltas» e um exercício por linha,
+  «- 8 Bear hug squat»; ver sandbag-forca-circuitos.txt).
 A Perennia encontra-os em «Carregar do computador» / «Importar treino» de cada desporto.

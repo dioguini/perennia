@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1825 testes
+python -m unittest discover -s tests -t .       # 1834 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -64,6 +64,10 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 53** — **Ginásio**: um treino em .txt pode ter **circuitos** («5 voltas» e um
+  exercício por linha, «- 8 Bear hug squat»), que entram no construtor por blocos com as voltas e
+  o descanso no fim de cada volta; os exercícios «com sandbag» (ou outro material) não se
+  confundem com os de barra. Vem um treino de **sandbag** pronto a importar. Ver «Ronda 53».
 - **Ronda 52** — **Saúde → Medições corporais**: pregas (adipómetro, 2–3 leituras por local) e
   perímetros (fita) com os teus instrumentos; a **% de massa gorda** por Jackson-Pollock 7 e 3,
   Durnin-Womersley 4 e Marinha dos EUA, a categoria, a massa gorda/magra, IMC, FFMI e
@@ -732,7 +736,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1825 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1834 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

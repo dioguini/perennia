@@ -2639,6 +2639,57 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 53: importar treinos de ginásio com circuitos (e um treino de sandbag)
+
+Um treino de ginásio em **.txt** (ou .md) pode ter **circuitos**, escritos como se escrevem num
+papel ou num post: uma linha com as **voltas** e, por baixo, um exercício por linha com as
+repetições à frente.
+
+```
+Sandbag · Força em circuitos
+
+5 voltas · descanso 120
+- 8 Bear hug squat
+- 2 Sandbag ao ombro (do chão ao ombro; alterna o ombro em cada repetição)
+
+3 voltas · descanso 90
+- 8 Supino inclinado com sandbag (costas num banco inclinado ou num degrau)
+- 10 Agachamento búlgaro com sandbag (por perna; sandbag ao peito, em bear hug)
+- 12 Hip thrust com sandbag (sandbag na anca, costas apoiadas num banco)
+```
+
+- **A linha das voltas:** `5 voltas`, `5 rounds`, `5 rondas`, `Circuito 5 voltas`; o descanso
+  no fim de cada volta vai à frente (`· descanso 120`, `rest 120`). Sem ele, conta a opção
+  «Ginásio importado: descanso entre voltas» (90 s).
+- **Cada exercício:** `- 8 Nome`, `-8 Nome`, `- 30 s Prancha` (por tempo), `Nome x12`; a carga
+  e o RPE também (`- 10 Hip thrust com sandbag 40 kg rpe 7`). O que está entre parênteses vira a
+  **nota** do exercício.
+- A primeira linha que não é exercício nem voltas é o **nome do treino** (sem ela, o nome do
+  ficheiro). As linhas `Supino 4x8 40kg` de sempre continuam a funcionar, e podem misturar-se com
+  circuitos.
+- Fica um treino do **construtor por blocos**: um bloco **Circuito** por grupo, com as voltas,
+  uma série por exercício e o descanso no fim de cada volta. Na sessão dá-se a volta toda (A1,
+  A2, A1, A2…), como em qualquer circuito do construtor; a carga de cada sandbag escreve-se no
+  construtor ou na sessão.
+- **Exercícios:** os que já existem são achados pelo nome (sem contar acentos nem maiúsculas;
+  «sandbag bear hug squats» acha o «Bear hug squat» do catálogo). Um nome que refere um
+  **material** («… com sandbag», «kettlebell»…) **não se confunde** com um exercício que não o
+  usa: o «Hip thrust com sandbag» não passa a ser o «Hip thrust» com barra (o histórico e a 1RM
+  ficam separados). Os novos criam-se na modalidade escolhida, **com esse material** e o **grupo
+  muscular** do exercício mais parecido (o búlgaro → pernas, o supino inclinado → peito, o hip
+  thrust → anca).
+
+**O treino de sandbag** vem com a aplicação: `modelos/in/treinos/sandbag-forca-circuitos.txt`,
+copiado para `data/in/treinos` ao abrir a Perennia (um ficheiro teu com o mesmo nome nunca é
+substituído). Para o ter: **Ginásio → Lista de treinos → + Carregar do computador**, escolhe
+`sandbag-forca-circuitos.txt` e a modalidade **Sandbag**. Fica na lista, pronto a começar e a
+editar no construtor. Também se pode carregar só para uma sessão: **Treinar → Do computador**.
+
+**Base de dados:** nada a fazer — o treino grava-se nas tabelas de sempre
+(`strength_workouts`, `strength_workout_items`, `strength_structures`) e os exercícios novos em
+`exercises`, `exercise_modalities` e `exercise_equipment`. Uma opção nova (acima). *Rebuild:* sem
+pacotes novos (o .txt novo em `modelos/` já vai no pacote, como os outros modelos).
+
 ### Ronda 52: medições corporais (pregas, perímetros e a % de massa gorda)
 
 Em **Saúde** há um separador novo, **Medições corporais**, para acompanhar as alterações do corpo
@@ -3528,6 +3579,7 @@ de omissão. Não estão disponíveis durante uma sessão.
 | Forma: constante da CTL (`pmc_ctl_days`) | 7 a 90 d | 42 d | CTL hoje = CTL ontem + (TSS − CTL ontem) / 42, como o TrainingPeaks |
 | Forma: constante da ATL (`pmc_atl_days`) | 2 a 28 d | 7 d | o mesmo para a fadiga |
 | Notas do treinador: tamanho máximo (`workout_notes_max`) | 200 a 20000 car. | 2000 | quantos caracteres cabem nas notas do treinador de cada treino |
+| Ginásio importado: descanso entre voltas (`strength_import_round_rest_s`) | 0 a 600 s | 90 s | num .txt com «5 voltas» (circuito), o descanso no fim de cada volta quando o ficheiro não diz (ronda 53) |
 | Histórico: vista ao abrir (`history_default_view`) | Calendário / Lista | Calendário | o Histórico de cada desporto abre no calendário (só desse desporto) ou na lista (ronda 39) |
 | Importadas: a mesma atividade se a duração difere até (`import_same_activity_pct`) | 5 a 60 % | 25 % | não contar duas vezes uma sessão da Perennia e a mesma importada |
 | Histórico: atividades importadas a mostrar (`history_imported_max`) | 20 a 5000 | 200 | no fim do Histórico de cada desporto |
