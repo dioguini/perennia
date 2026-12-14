@@ -2639,6 +2639,73 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 54: pirâmide alimentar — o que comes ao lado da pirâmide de 2026
+
+Em **Saúde** há um separador novo, **Pirâmide alimentar**: o que comes, contado pelas **vezes**
+que registas no diário (sem gramas nem litros), ao lado da **pirâmide invertida** das *Dietary
+Guidelines for Americans 2025–2030*, publicadas pelos EUA a 7 de janeiro de 2026.
+
+**A referência** (por dia, adulto ~2000 kcal; todas são opções e podes mudá-las):
+- em cima, a parte larga: **proteína** 3–4 porções (1,2–1,6 g/kg), **laticínios** 3 (gordos, sem
+  açúcar), **legumes** 3, **fruta** 2 e **gorduras saudáveis** (sem número);
+- em baixo, a ponta: **cereais integrais** 2–4 (antes eram 4–6);
+- **a limitar**: açúcar adicionado (nenhuma quantidade recomendada), ultraprocessados, cereais
+  refinados e álcool («menos é melhor»). Para a **carne vermelha** a pirâmide não dá máximo: pões o
+  teu em «Carne vermelha: máximo por semana» (o Fundo Mundial de Pesquisa do Cancro sugere até ~3).
+
+Os números vêm de resumos das diretrizes (a página oficial, realfood.gov, não estava acessível
+daqui); confirma-os lá e, se forem outros, muda as opções.
+
+**O separador:** o **Período** (7, 14, 30, 90 dias ou 1 ano, numa lista pendente) e quantos dias
+têm registo; cada camada da pirâmide com as tuas vezes **por dia** e a referência (abaixo, dentro,
+acima); **de onde vem a proteína** por semana (carne vermelha, processada, branca, peixe, ovos,
+leguminosas, frutos secos); e **a limitar** por semana. **Enter numa linha** escolhe **o que conta**
+para esse grupo (as perguntas do diário); **+ Nova** cria uma pergunta nova no diário
+(Alimentação, um número: as vezes do dia — por exemplo «Laticínios», «Fruta», «Ovos») e já a marca.
+
+**Ver a pirâmide:** o desenho — a pirâmide de 2026 em **contorno** (a referência, larga em cima,
+estreita em baixo) e a **tua** por cima, a crescer do centro (verde dentro, laranja abaixo, azul
+acima); na proteína, as cores mostram de onde vem. Ao lado, as fontes de proteína e o que é a
+limitar. **Como se conta** explica tudo e diz a fonte.
+
+**Como se conta:**
+- um «sim» numa pergunta sim/não conta 1; um número conta o número; uma escolha conta 1 quando a
+  resposta é a indicada («Tipo de refeição = fast food»);
+- **1 vez ≈ 1 porção** (aproximação honesta: um prato grande é uma vez, como um pequeno);
+- a média é **por dia com registo de alimentação** — os dias em que não abriste o diário não
+  contam como «não comi»;
+- se duas perguntas dizem o mesmo no mesmo dia («Bebi álcool ao almoço? sim» e «Bebidas
+  alcoólicas: 2»), conta a **maior**, não a soma;
+- por omissão contam as perguntas que já existem (carne vermelha/branca, peixe, legumes, doces,
+  sobremesa, álcool, fast food) e as **tuas** cujo nome diz o grupo («Laticínios», «Iogurte»,
+  «Fruta», «Ovos», «Leguminosas», «Pão integral», «Azeite»…); um nome que serve a dois grupos vai
+  para um só («Cereais refinados» é dos refinados, não dos integrais).
+
+O **Assistente de saúde** (Hábitos diários) diz os grupos **abaixo da pirâmide** e o que passa do
+teu máximo semanal; o agente online também o recebe (categoria saúde).
+
+**Opções novas** (Definições → Avançado → **Alimentação e pirâmide alimentar**):
+
+| Opção | Valores | Por omissão | Para quê |
+|---|---|---|---|
+| Pirâmide: período ao abrir (`food_window_days`) | 7, 14, 30, 90 dias, 1 ano | 30 dias | os dias que a comparação junta (muda-se também no separador) |
+| Pirâmide: dias com registo para comparar (`food_min_days`) | 1 a 60 d | 5 d | com menos, mostra as contas mas não diz abaixo/dentro/acima |
+| Pirâmide: proteína por dia (`food_target_protein`) | texto «a-b» | 3-4 | porções (vezes) por dia; 2026: 3–4 (1,2–1,6 g/kg) |
+| Pirâmide: laticínios por dia (`food_target_dairy`) | texto | 3 | gordos, sem açúcar adicionado |
+| Pirâmide: legumes por dia (`food_target_vegetables`) | texto | 3 |  |
+| Pirâmide: fruta por dia (`food_target_fruit`) | texto | 2 | fruta inteira |
+| Pirâmide: cereais integrais por dia (`food_target_grains`) | texto | 2-4 | antes 4–6 |
+| Carne vermelha: máximo por semana (`food_red_meat_week_max`) | 0 a 21 | 0 (sem máximo) | a pirâmide de 2026 não dá um; o Fundo Mundial de Pesquisa do Cancro sugere até ~3 |
+| Açúcar adicionado e doces: máximo por semana (`food_limit_sugar_week`) | 0 a 50 | 0 («o menos possível») |  |
+| Ultraprocessados: máximo por semana (`food_limit_ultra_week`) | 0 a 50 | 0 |  |
+| Cereais refinados: máximo por semana (`food_limit_refined_week`) | 0 a 50 | 0 |  |
+| Álcool (pirâmide): máximo por semana (`food_limit_alcohol_week`) | 0 a 50 | 0 («menos é melhor») | o Assistente de saúde usa o seu próprio máximo (`health_alcohol_week_max`) |
+
+**Base de dados:** nada a fazer — não há tabelas novas. Lê o diário de sempre (`daily_values`,
+`metric_defs`); «O que conta» fica na definição `food_pyramid_map` (vai no backup, componente
+**Saúde**); as perguntas novas que criares são métricas do diário como as outras. *Rebuild:* sem
+pacotes novos.
+
 ### Ronda 53: importar treinos de ginásio com circuitos (e um treino de sandbag)
 
 Um treino de ginásio em **.txt** (ou .md) pode ter **circuitos**, escritos como se escrevem num
@@ -3627,6 +3694,18 @@ de omissão. Não estão disponíveis durante uma sessão.
 | Medições corporais: cintura/altura que merece aviso (`body_whtr_warn`) | 0.35 a 0.7 | 0.5 | o Assistente de saúde avisa a partir daqui |
 | Medições corporais: peso do diário até (`body_weight_days`) | 0 a 60 d | 7 d | o peso de uma medição nova vem do diário se houver um registo nestes dias (0 = só o do atleta) |
 | Medições corporais: passar ao diário (`body_sync_diary`) | sim / não | sim | a % de massa gorda, a cintura e o peso vão para o diário (nunca por cima do que escreveste) |
+| Pirâmide: período ao abrir (`food_window_days`) | 7, 14, 30, 90 dias, 1 ano | 30 dias | os dias que a comparação junta (muda-se também no separador) |
+| Pirâmide: dias com registo para comparar (`food_min_days`) | 1 a 60 d | 5 d | com menos, mostra as contas mas não diz abaixo/dentro/acima |
+| Pirâmide: proteína por dia (`food_target_protein`) | texto «a-b» | 3-4 | porções (vezes) por dia; 2026: 3–4 (1,2–1,6 g/kg) |
+| Pirâmide: laticínios por dia (`food_target_dairy`) | texto | 3 | gordos, sem açúcar adicionado |
+| Pirâmide: legumes por dia (`food_target_vegetables`) | texto | 3 |  |
+| Pirâmide: fruta por dia (`food_target_fruit`) | texto | 2 | fruta inteira |
+| Pirâmide: cereais integrais por dia (`food_target_grains`) | texto | 2-4 | antes 4–6 |
+| Carne vermelha: máximo por semana (`food_red_meat_week_max`) | 0 a 21 | 0 (sem máximo) | a pirâmide de 2026 não dá um; o Fundo Mundial de Pesquisa do Cancro sugere até ~3 |
+| Açúcar adicionado e doces: máximo por semana (`food_limit_sugar_week`) | 0 a 50 | 0 («o menos possível») |  |
+| Ultraprocessados: máximo por semana (`food_limit_ultra_week`) | 0 a 50 | 0 |  |
+| Cereais refinados: máximo por semana (`food_limit_refined_week`) | 0 a 50 | 0 |  |
+| Álcool (pirâmide): máximo por semana (`food_limit_alcohol_week`) | 0 a 50 | 0 («menos é melhor») | o Assistente de saúde usa o seu próprio máximo (`health_alcohol_week_max`) |
 | Assistente de saúde: período recente (`health_window_days`) | 3 a 60 d | 14 d | os dias mais recentes, que se comparam com o período de base |
 | Assistente de saúde: período de base (`health_baseline_days`) | 14 a 365 d | 90 d |  |
 | Sono: mínimo desejável (`health_sleep_min_h`) | 4 a 10 h | 7 h |  |

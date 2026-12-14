@@ -119,7 +119,9 @@ def _is_ligacao(k: str) -> bool:
 HEALTH_SETTINGS = ("health_seeded", "health_catalog_seeded",   # vão com as métricas (Saúde)
                    "health_supplements_seeded",
                    # (ronda 52) a métrica «Massa gorda» já criada e os teus instrumentos
-                   "body_metric_seeded", "body_calipers", "body_tapes")
+                   "body_metric_seeded", "body_calipers", "body_tapes",
+                   # (ronda 54) o que conta em cada grupo da pirâmide alimentar
+                   "food_pyramid_map")
 
 
 def _is_saude(k: str) -> bool:
