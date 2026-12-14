@@ -718,7 +718,8 @@ class TestHealthUI(tg.GuiCase):
         m = self.open_health()
         self.assertEqual(m.tab_labels(), ["Análises", "Glossário das análises", "Diários",
                                           "Tendências", "Métricas", "Pressão arterial",
-                                          "Medições corporais", "Assistente de saúde"])
+                                          "Medições corporais", "Pirâmide alimentar",
+                                          "Assistente de saúde"])
 
     def test_three_readings_in_a_row_give_one_value(self):
         from perennia.ui import health_extra_screens as hx
@@ -840,7 +841,7 @@ class TestHealthUI(tg.GuiCase):
         self.assertEqual(m.tab_labels()[-1], "Fisio")
         self.pick("Apagar separador")
         self.pick("Apagar")
-        self.assertEqual(len(m.tab_labels()), 8)          # 7 fixos (+ medições, ronda 52) + o glossário
+        self.assertEqual(len(m.tab_labels()), 9)          # 8 fixos (+ pirâmide, ronda 54) + o glossário
         self.assertEqual(health_tabs.tabs(self.app.db), [])
         # um nome repetido ou vazio não cria nada
         hx.new_tab(m)

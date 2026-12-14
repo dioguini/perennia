@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1834 testes
+python -m unittest discover -s tests -t .       # 1844 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -64,6 +64,11 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 54** — **Saúde → Pirâmide alimentar**: o que comes, pelas vezes do diário, ao lado da
+  pirâmide invertida de 2026 (proteína, laticínios, legumes, fruta, gorduras; cereais integrais na
+  ponta; a limitar doces, ultraprocessados, refinados e álcool), de onde vem a proteína (carne
+  vermelha, peixe, ovos…), o desenho da tua pirâmide sobre a referência e o que conta em cada
+  grupo à tua escolha. Ver «Ronda 54» no RUN.md.
 - **Ronda 53** — **Ginásio**: um treino em .txt pode ter **circuitos** («5 voltas» e um
   exercício por linha, «- 8 Bear hug squat»), que entram no construtor por blocos com as voltas e
   o descanso no fim de cada volta; os exercícios «com sandbag» (ou outro material) não se
@@ -634,6 +639,7 @@ perennia/core/           lógica — sem interface, sem rádio, inteiramente tes
   health_assistant.py  o Assistente de saúde: avaliação geral e por componente
   bp.py              pressão arterial: medições, médias por período e diária
   body.py            medições corporais: pregas, perímetros, % de massa gorda, composição
+  food_pyramid.py    a alimentação (vezes do diário) ao lado da pirâmide de 2026
   programs.py        planos de X semanas: formato, validação, calendário, cargas
   program_library.py os planos que vêm com a aplicação e o ficheiro modelo
   profile.py         perfil por desporto: tipo de ciclista, perfil de força
@@ -722,7 +728,7 @@ perennia/ui/             app.py (ecrãs) · sport_screens.py (força, construtor
                      option_screens.py (Definições → Avançado) ·
                      coach_screens.py (Treinador) · advice_screens.py (conselhos e pedido ao LLM) ·
                      health_extra_screens.py (pressão arterial, separadores, assistente) ·
-                     body_screens.py (medições corporais) ·
+                     body_screens.py (medições corporais) · food_screens.py (pirâmide alimentar) ·
                      program_screens.py (planos de X semanas) · profile_screens.py (Perfil) ·
                      widgets.py (inclui a barra do topo e os separadores)
 perennia/paths.py        onde está a aplicação (script ou executável)
@@ -736,7 +742,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1834 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1844 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

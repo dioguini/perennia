@@ -214,7 +214,7 @@ class HealthMenu(Screen):
 
     TABBED = True
     # os separadores fixos; a seguir vêm os que criaste (`health_tabs`), um por cada
-    TAB_KEYS = ("labs", "labs_glossary", "diary", "trends", "metrics", "bp", "body",
+    TAB_KEYS = ("labs", "labs_glossary", "diary", "trends", "metrics", "bp", "body", "food",
                 "assistant")
     CUSTOM = "tab:"
 
@@ -262,6 +262,7 @@ class HealthMenu(Screen):
                  "trends": tr("Tendências", "Trends"), "metrics": tr("Métricas", "Metrics"),
                  "bp": tr("Pressão arterial", "Blood pressure"),
                  "body": tr("Medições corporais", "Body measurements"),
+                 "food": tr("Pirâmide alimentar", "Food pyramid"),
                  "assistant": tr("Assistente de saúde", "Health assistant")}
         return [fixed[k] for k in self.TAB_KEYS] + [t_["name"]
                                                    for t_ in health_tabs.tabs(self.app.db)]
@@ -304,6 +305,10 @@ class HealthMenu(Screen):
             from perennia.ui import body_screens
             self.inner = None
             body_screens.body_tab(self)
+        elif k == "food":
+            from perennia.ui import food_screens
+            self.inner = None
+            food_screens.food_tab(self)
         else:
             from perennia.ui import health_extra_screens as hx
             self.inner = None

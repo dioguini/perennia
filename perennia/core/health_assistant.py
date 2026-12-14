@@ -434,6 +434,27 @@ def habits(db: Database, today: date | None = None) -> Advice:
     if co["n"] >= _min_days(db):
         data["cafes"] = round(co["recent"], 1)
         parts.append(tr("Cafés: {v} por dia.", "Coffees: {v} a day.", v=_n(co["recent"], 1)))
+    # (ronda 54) a alimentação ao lado da pirâmide de 2026
+    from . import food_pyramid as fp
+    ft = fp.tally(db, int(_opt(db, "food_window_days")), today)
+    if ft["enough"]:
+        data["piramide_2026"] = fp.summary(db, int(_opt(db, "food_window_days")), today)
+        low = fp.below_reference(ft)
+        high = fp.above_limit(ft)
+        bits = [f"{g.name().lower()} {fp.fmt(ft['groups'][g.key]['per_day'])}/"
+                + tr("dia", "day") + f" ({tr('ref.', 'ref.')} {fp.target_text(db, g)})"
+                for g in low]
+        if bits:
+            parts.append(tr("Abaixo da pirâmide de 2026: {b}.", "Below the 2026 pyramid: {b}.",
+                            b="; ".join(bits)))
+            flags.append(tr("abaixo da pirâmide em {g}", "below the pyramid in {g}",
+                            g=", ".join(g.name().lower() for g in low)))
+        elif any(ft["groups"][g.key]["entries"] for g in fp.PYRAMID):
+            parts.append(tr("Dentro da pirâmide de 2026 no que registas.",
+                            "Within the 2026 pyramid for what you log."))
+        for g in high:
+            flags.append(tr("{g} acima do teu máximo semanal", "{g} above your weekly maximum",
+                            g=g.name().lower()))
     if not parts:
         a.tone = "info"
         a.verdict = tr("Sem registos recentes de hábitos no diário.",
