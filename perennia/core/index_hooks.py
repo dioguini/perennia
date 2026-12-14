@@ -17,6 +17,16 @@ def activity_done(db) -> None:
         lg.activity_done(db)
     except Exception:            # o índice nunca impede gravar uma sessão
         pass
+    thresholds_dirty(db)
+
+
+def thresholds_dirty(db) -> None:
+    """(Ronda 55) Há atividades ou testes novos: as sugestões de limiares refazem-se."""
+    try:
+        from . import thresholds
+        thresholds.mark_dirty(db)
+    except Exception:
+        pass
 
 
 def once_at_end(fn):
@@ -24,6 +34,9 @@ def once_at_end(fn):
     @functools.wraps(fn)
     def wrapper(db, *args, **kwargs):
         from . import longevity as lg
-        with lg.batch(db, always=False):
-            return fn(db, *args, **kwargs)
+        try:
+            with lg.batch(db, always=False):
+                return fn(db, *args, **kwargs)
+        finally:
+            thresholds_dirty(db)         # (ronda 55) uma importação traz atividades
     return wrapper

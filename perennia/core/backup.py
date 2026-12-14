@@ -98,7 +98,9 @@ SECRET_WORDS = ("secret", "token", "password", "passwd", "api_key", "apikey")
 SKIP_SETTINGS = ("zone_cache_key",
                  # (ronda 50) caches que se refazem sozinhos: o índice de longevidade guardado e
                  # o registo da última importação das séries do dia
-                 "longevity_snapshot", "intraday_import_log")
+                 "longevity_snapshot", "intraday_import_log",
+                 # (ronda 55) as contas das sugestões de limiares (refazem-se sozinhas)
+                 "thr_candidates", "thr_dirty", "thr_checked_at")
 
 
 def _is_atalho(k: str) -> bool:
@@ -142,8 +144,10 @@ FILE_FOLDERS = ("in/gpx", "in/treinos", "in/planos", "in/csv", "in/atividades", 
 
 COMPONENTS: tuple[Component, ...] = (
     Component("perfil", "Perfil do atleta", "Athlete profile",
-              "nome, peso, FTP e limiares", "name, weight, FTP and thresholds",
-              tables=("athlete",)),
+              "nome, peso, FTP e limiares, e o histórico das sugestões de limiares aceites",
+              "name, weight, FTP and thresholds, and the history of accepted threshold "
+              "suggestions",
+              tables=("athlete", "threshold_changes")),
     Component("definicoes", "Definições", "Settings",
               "unidades, tema, zonas, Geral, Avançado (as opções afináveis: pausa automática, "
               "tolerâncias, tokens do agente, Análise AdHoc…) e as vistas guardadas da Análise "
@@ -316,7 +320,7 @@ ENSURE_MODULES = ("calendar_view", "endurance", "feedback", "fitness_tests", "ga
                   "muscles", "strength_builder", "tags", "workout_meta", "bp", "health_tabs",
                   "coach", "programs", "glossary", "block_log", "complexes", "indexes",
                   "lab_glossary", "iron", "pgames", "route_goals", "intraday", "manual_routes",
-                  "event_days", "body")
+                  "event_days", "body", "thresholds")
 
 
 def prepare(db) -> None:

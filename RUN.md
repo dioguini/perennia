@@ -2639,6 +2639,72 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 55: sugestões de limiares (FTP, LTHR, FC máxima…) com aviso
+
+A Perennia passa a **propor valores novos** para os limiares — **FTP** (ciclismo), **LTHR**,
+**FC máxima**, **FTP do remo**, **ritmo de limiar** (corrida) e **CSS** (natação) — a partir de:
+
+- **os testes do modo teste** dos últimos 60 dias: o mais recente de cada métrica conta e pode
+  **subir ou descer** o valor (é uma medição);
+- **as atividades do último mês** (as da Perennia e as importadas do Garmin/TrainingPeaks): dão
+  um **mínimo** — quem aguentou 300 W durante 20 min tem uma FTP de pelo menos 285 W. Por isso as
+  atividades **só sobem**; para baixar um valor é preciso um teste. Com as duas, fica a maior.
+
+**As contas** (os fatores são todos opções):
+
+| Métrica | Dos testes | Das atividades |
+|---|---|---|
+| FTP | o valor do teste de 20 min, rampa ou 2 × 8 min | melhores 20 min × 95 %, melhor hora × 100 %; importadas: a NP (ou média) da atividade |
+| LTHR | FC média de 20 min do teste de 20 min × 95 % (Joe Friel) | a mesma regra nas voltas; as importadas pela FC média (ciclismo, ou todos os desportos) |
+| FC máxima | — | a maior FC do período (sem os picos acima de 220) |
+| FTP do remo | 2000 m × 85 %, 30 min × 95 % (a potência da sessão, ou pela fórmula da Concept2) | sessões livres e importadas, como na FTP |
+| Ritmo de limiar | 1, 3, 5 km ou Cooper levados a 1 hora (Riegel, expoente 1,06) | cada corrida levada a 1 hora (Riegel) |
+| CSS | (T400 − T200) / 2, ou o ritmo do T30 | — |
+
+Só se sugere uma mudança a partir de **2 %** (potência e ritmo) ou **2 bpm** (FC).
+
+**O aviso:** ao voltar ao **ecrã inicial** ou ao **menu de um desporto** (e ao abrir a
+aplicação), se há valores novos aparece uma janela com uma linha por valor («FTP (ciclismo): 250 W
+→ 262 W») e **Mais tarde · Ver e alterar**. Cada valor avisa **uma vez**.
+
+**Sugestões de limiares** (do aviso, ou em **Definições → Atleta → Sugestões de limiares**): cada
+sugestão com o valor de agora, o novo e **de onde vem** («300 W em 20 min (Volta da serra,
+2026-12-09) × 95 %»); **Enter** → **Aceitar** ou **Ignorar** (não volta a aparecer); **Aceitar
+todas**; **Recalcular**; os **valores de agora**; e as **alterações aceites** (o histórico). Nada
+muda sem aceitares. A FTP aceite também entra no histórico da FTP.
+
+**O remo** muda: o teste de 2000 m deixava a FTP do remo mudada sozinha; agora fica uma sugestão
+(como os outros testes). Quem preferir o antigo liga «Remo: o teste de 2000 m muda logo a FTP».
+
+**Desempenho:** as contas pesadas (os picos das voltas, já em cache) só correm depois de uma
+atividade, de um teste ou de uma importação, e uma vez por arranque; o resto lê o que ficou
+guardado.
+
+**Opções novas** (Definições → Avançado → **Sugestões de limiares (FTP, LTHR…)**):
+
+| Opção | Valores | Por omissão | Para quê |
+|---|---|---|---|
+| Avisar quando há valores novos (`thr_notify`) | sim/não | sim | ao voltar ao ecrã inicial ou ao menu de um desporto |
+| Testes: dos últimos (`thr_test_days`) | 7 a 365 d | 60 d | só os testes deste período sugerem (o mais recente conta) |
+| Atividades: dos últimos (`thr_activity_days`) | 7 a 180 d | 30 d | o «último mês»: sessões da Perennia e importadas |
+| Atividades: duração mínima (`thr_activity_min_min`) | 10 a 120 min | 20 min | as mais curtas não contam |
+| Mudança mínima (potência e ritmo) (`thr_min_change_pct`) | 0,5 a 20 % | 2 % | abaixo disto não se sugere nada |
+| Mudança mínima (FC) (`thr_min_change_bpm`) | 1 a 20 bpm | 2 bpm |  |
+| FTP: % dos melhores 20 min (`thr_ftp_20min_pct`) | 80 a 100 % | 95 % | com 60 min ou mais, 100 % |
+| LTHR: % da FC dos melhores 20 min (`thr_lthr_20min_pct`) | 80 a 100 % | 95 % | Joe Friel |
+| LTHR: atividades de (`thr_lthr_sports`) | ciclismo · todos os desportos | ciclismo | na corrida a FC é 5–10 bpm mais alta |
+| FC máxima: ignorar acima de (`thr_maxhr_cap`) | 150 a 240 bpm | 220 bpm | picos do sensor |
+| Remo: FTP = % da potência dos 2000 m (`thr_row_2000_pct`) | 70 a 100 % | 85 % | antes era fixo no código |
+| Remo: FTP = % da potência dos 30 min (`thr_row_30min_pct`) | 80 a 105 % | 95 % |  |
+| Remo: o teste de 2000 m muda logo a FTP (`thr_row_test_auto`) | sim/não | não | desligado: fica uma sugestão, como nos outros testes |
+| Corrida: expoente de Riegel (`thr_riegel_exp`) | 1,01 a 1,15 | 1,06 | leva um tempo ao ritmo de 1 hora |
+
+**Base de dados:** uma tabela nova, `threshold_changes` (o histórico das sugestões aceites: métrica,
+valor antigo, novo, origem e porquê), criada sozinha ao abrir; vai no backup com o **Perfil do
+atleta**. Definições novas: `thr_dismissed` e `thr_notified` (vão com as Definições);
+`thr_candidates`, `thr_dirty` e `thr_checked_at` são contas em cache e não vão no backup. Não é
+preciso fazer nada à base de dados. *Rebuild:* sem pacotes novos.
+
 ### Ronda 54: pirâmide alimentar — o que comes ao lado da pirâmide de 2026
 
 Em **Saúde** há um separador novo, **Pirâmide alimentar**: o que comes, contado pelas **vezes**
@@ -3706,6 +3772,20 @@ de omissão. Não estão disponíveis durante uma sessão.
 | Ultraprocessados: máximo por semana (`food_limit_ultra_week`) | 0 a 50 | 0 |  |
 | Cereais refinados: máximo por semana (`food_limit_refined_week`) | 0 a 50 | 0 |  |
 | Álcool (pirâmide): máximo por semana (`food_limit_alcohol_week`) | 0 a 50 | 0 («menos é melhor») | o Assistente de saúde usa o seu próprio máximo (`health_alcohol_week_max`) |
+| Avisar quando há valores novos (`thr_notify`) | sim/não | sim | ao voltar ao ecrã inicial ou ao menu de um desporto |
+| Testes: dos últimos (`thr_test_days`) | 7 a 365 d | 60 d | só os testes deste período sugerem (o mais recente conta) |
+| Atividades: dos últimos (`thr_activity_days`) | 7 a 180 d | 30 d | o «último mês»: sessões da Perennia e importadas |
+| Atividades: duração mínima (`thr_activity_min_min`) | 10 a 120 min | 20 min | as mais curtas não contam |
+| Mudança mínima (potência e ritmo) (`thr_min_change_pct`) | 0,5 a 20 % | 2 % | abaixo disto não se sugere nada |
+| Mudança mínima (FC) (`thr_min_change_bpm`) | 1 a 20 bpm | 2 bpm |  |
+| FTP: % dos melhores 20 min (`thr_ftp_20min_pct`) | 80 a 100 % | 95 % | com 60 min ou mais, 100 % |
+| LTHR: % da FC dos melhores 20 min (`thr_lthr_20min_pct`) | 80 a 100 % | 95 % | Joe Friel |
+| LTHR: atividades de (`thr_lthr_sports`) | ciclismo · todos os desportos | ciclismo | na corrida a FC é 5–10 bpm mais alta |
+| FC máxima: ignorar acima de (`thr_maxhr_cap`) | 150 a 240 bpm | 220 bpm | picos do sensor |
+| Remo: FTP = % da potência dos 2000 m (`thr_row_2000_pct`) | 70 a 100 % | 85 % | antes era fixo no código |
+| Remo: FTP = % da potência dos 30 min (`thr_row_30min_pct`) | 80 a 105 % | 95 % |  |
+| Remo: o teste de 2000 m muda logo a FTP (`thr_row_test_auto`) | sim/não | não | desligado: fica uma sugestão, como nos outros testes |
+| Corrida: expoente de Riegel (`thr_riegel_exp`) | 1,01 a 1,15 | 1,06 | leva um tempo ao ritmo de 1 hora |
 | Assistente de saúde: período recente (`health_window_days`) | 3 a 60 d | 14 d | os dias mais recentes, que se comparam com o período de base |
 | Assistente de saúde: período de base (`health_baseline_days`) | 14 a 365 d | 90 d |  |
 | Sono: mínimo desejável (`health_sleep_min_h`) | 4 a 10 h | 7 h |  |

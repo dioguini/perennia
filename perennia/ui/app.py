@@ -2932,6 +2932,16 @@ def _session_sport(scr) -> str | None:
             "gym": "gym"}.get(getattr(scr, "KEY_SCOPE", None))
 
 
+def _thr_count(db) -> str:
+    """(Ronda 55) Quantas sugestões de limiares há (das contas já feitas)."""
+    try:
+        from perennia.core import thresholds as th
+        n = len(th.suggestions(db))
+    except Exception:
+        return ""
+    return tr("{n} por ver", "{n} to review", n=n) if n else tr("nada a mudar", "nothing to change")
+
+
 class SettingsScreen(Screen):
     """Definições por separadores: Atleta · Geral · Desportos · Ecrã e idioma ·
     Ligações Externas · Atalhos de teclado. (A Sincronização está no menu
@@ -2952,7 +2962,7 @@ class SettingsScreen(Screen):
     TABBED = True
     # que linhas vão em cada separador (pelo nome; ver `_rows`)
     GROUPS = (("name", "age", "weight", "ftp", "lthr", "row_ftp", "run_pace", "swim_pace",
-               "@pmc_head", "pmc_synced"),
+               "thr_suggest", "@pmc_head", "pmc_synced"),
               ("difficulty", "lookahead", "auto_pause", "connection", "auto_connect",
                "longevity_recalc"),
               ("@sports",),
@@ -3065,6 +3075,17 @@ class SettingsScreen(Screen):
             self.app.ask_unsaved(self)
             return
         self.app.pop()
+
+    def _open_thresholds(self) -> None:
+        """(Ronda 55) As sugestões mudam valores logo; com alterações por guardar aqui,
+        guarda-se (ou cancela-se) primeiro, para não se pisarem."""
+        if self.dirty:
+            self.app.message(tr("Guarda ou cancela primeiro as alterações",
+                                "Save or cancel your changes first"))
+            return
+        from perennia.ui.threshold_screens import ThresholdScreen
+        self._thr_back = True
+        self.app.push(ThresholdScreen(self.app))
 
     # ------------------------------------------------------------ rascunho
 
@@ -3200,6 +3221,10 @@ class SettingsScreen(Screen):
 
     def _rows(self) -> dict[str, Item]:
         a = self.app
+        if getattr(self, "_thr_back", False):       # (ronda 55) voltou das sugestões
+            self._thr_back = False
+            self.ath = a.db.athlete()
+            self._ath0 = self._ath_sig()
         ath = self.ath
         units = self.get("units", a.units)
         wv, wu = weight(ath.weight_kg, units)
@@ -3250,10 +3275,18 @@ class SettingsScreen(Screen):
             "row_ftp": Item(tr("FTP do remo", "Rowing FTP"),
                             value=f"{int(self.get('row_ftp_w', rw.row_ftp(a.db)))} W",
                             detail=tr("a potência de limiar no remo: zonas e carga do remo · "
-                                      "←/→ ±1 · Shift ±10 · o teste de 2000 m atualiza-a",
+                                      "←/→ ±1 · Shift ±10 · o teste de 2000 m sugere-a",
                                       "rowing threshold power: rowing zones and load · "
-                                      "←/→ ±1 · Shift ±10 · the 2000 m test updates it"),
+                                      "←/→ ±1 · Shift ±10 · the 2000 m test suggests it"),
                             data="row_ftp"),
+            # (ronda 55) os valores que os testes e as atividades do último mês sugerem
+            "thr_suggest": Item(tr("Sugestões de limiares", "Threshold suggestions"),
+                                value=_thr_count(a.db),
+                                detail=tr("FTP, LTHR, FC máxima, FTP do remo, ritmos: o que os "
+                                          "testes e as atividades do último mês sugerem · Enter",
+                                          "FTP, LTHR, max HR, rowing FTP, paces: what tests and "
+                                          "last month's activities suggest · Enter"),
+                                action=self._open_thresholds, data="thr_suggest"),
             "@pmc_head": Item(tr("Forma, fadiga e fitness (como o TrainingPeaks)",
                                  "Form, fatigue and fitness (like TrainingPeaks)"), header=True),
             "pmc_synced": Item(tr("Contar as atividades importadas", "Count imported activities"),
@@ -5252,6 +5285,7 @@ class App:
             # a aplicação fechou a meio de uma sessão: perguntar o que fazer
             from perennia.ui.sport_screens import RecoveryScreen
             self.push(RecoveryScreen(self))
+        self.thresholds_notice()              # (ronda 55) valores novos para os limiares?
         if self.db.get("auto_connect", True) and self.db.known_devices():
             self.start_auto_connect()
 
@@ -5374,6 +5408,19 @@ class App:
             self.stack[-1].on_modal_closed()      # a sessão de baixo continua; em pausa, se foi o menu
             return                 # a sessão de baixo nunca deixou de correr
         self.stack[-1].enter()
+        self.thresholds_notice()
+
+    def thresholds_notice(self) -> None:
+        """(Ronda 55) De volta ao ecrã inicial ou ao menu de um desporto: se os testes ou as
+        atividades sugerem valores novos (FTP, LTHR…), uma janela avisa — uma vez por valor."""
+        top = self.current
+        if not isinstance(top, (HomeScreen, SportHub)):
+            return
+        try:
+            from perennia.ui.threshold_screens import maybe_notify
+            maybe_notify(self)
+        except Exception:
+            pass
 
     def confirm(self, title: str, sub: str, on_yes: Callable, yes: str | None = None,
                 no: str | None = None) -> None:
@@ -5510,6 +5557,7 @@ class App:
             self.stack[-1].enter()
         else:
             self.push(HomeScreen(self))
+        self.thresholds_notice()
 
     @property
     def current(self) -> Screen | None:
