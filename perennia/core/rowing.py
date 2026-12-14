@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Callable
 
-from . import block_log, index_hooks, naming, physics
+from . import block_log, index_hooks, naming, options, physics
 from . import strength as st
 from .boards import Board, Row
 from .db import Athlete, Database, new_id, now_iso
@@ -1330,10 +1330,13 @@ class RowEngine:
             link_tests(self.db)
             ft.record_protocol(self.db, self.protocol, self.result_value, None,
                                extra={"row_session": self.session_id})
-            if self.protocol == "row_2000" and self.avg_power_w:
+            if self.protocol == "row_2000" and self.avg_power_w and \
+                    bool(options.get(self.db, "thr_row_test_auto")):
                 # FTP do remo ≈ 85 % da potência média de 2 km (como no ciclismo:
-                # o esforço de ~7 min fica bem acima do limiar)
-                self.db.set("row_ftp_w", int(round(self.avg_power_w * 0.85)))
+                # o esforço de ~7 min fica bem acima do limiar). (Ronda 55) Por omissão
+                # fica uma sugestão para aceitar (ver core/thresholds.py).
+                pct = float(options.get(self.db, "thr_row_2000_pct"))
+                self.db.set("row_ftp_w", int(round(self.avg_power_w * pct / 100)))
         summ.update(session_id=self.session_id, name=name, fit_path=fit_path,
                     game=getattr(self, "game_result", None), tags=tag_info)
         index_hooks.activity_done(self.db)       # (ronda 50) o índice de longevidade, já

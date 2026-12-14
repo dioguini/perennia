@@ -206,6 +206,7 @@ class TestRowEngine(unittest.TestCase):
         t_ = next(x for x in ft.tests(self.db, "rowing") if x["name"] == "500 m")
         self.assertEqual(t_["protocol"], "row_500")
         self.assertEqual(t_["last"], 100.0)
+        self.db.set("thr_row_test_auto", True)    # (ronda 55) senão fica uma sugestão
         e2 = rw.RowEngine(self.db, self.db.athlete(), r, protocol="row_2000", out_dir=self.tmp)
         self.run_for(e2, 420)
         e2.finish()

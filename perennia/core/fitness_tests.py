@@ -211,11 +211,15 @@ def update_result(db: Database, result_id: int, value: float, *, done_on: str,
     db.conn.execute("UPDATE test_results SET value = ?, done_on = ?, notes = ? WHERE id = ?",
                     (float(value), done_on, notes, result_id))
     db.conn.commit()
+    from . import index_hooks             # (ronda 55) as sugestões de limiares refazem-se
+    index_hooks.thresholds_dirty(db)
 
 
 def delete_result(db: Database, result_id: int) -> None:
     db.conn.execute("DELETE FROM test_results WHERE id = ?", (result_id,))
     db.conn.commit()
+    from . import index_hooks
+    index_hooks.thresholds_dirty(db)
 
 
 def results(db: Database, test_id: int) -> list[dict]:
