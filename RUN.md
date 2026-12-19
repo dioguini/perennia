@@ -2639,6 +2639,83 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 57: exportar para o cofre do Obsidian (o vault do agente de conhecimento)
+
+O cofre é uma pasta de notas markdown que o Obsidian abre, lida por um **agente de conhecimento**
+à parte, que a sincroniza com o GitHub e responde a perguntas sobre ela. A Perennia passa a
+escrever lá os teus dados de treino e de saúde, **só num sentido**: a base de dados continua a ser
+a fonte da verdade e a Perennia nunca lê do cofre.
+
+**Ligar.** Em Definições → Avançado → **Cofre do Obsidian (agente de conhecimento)**, em «Pasta
+do cofre», escreve a pasta do cofre (ex.: `C:\Users\eu\knowledge`). A pasta tem de existir; a
+Perennia escreve **só** em `<cofre>/Perennia/`. Depois, em **Backups → Cofre do Obsidian**,
+exporta tudo uma vez (ou `python main.py --cofre`).
+
+**O que fica no cofre:**
+
+```
+Perennia/
+  Leia-me.md                         o que significa cada propriedade e cada unidade
+  Recordes.md                        melhores marcas por desporto e por exercício
+  Sessões/AAAA/AAAA-MM-DD hhmm <Desporto>.md
+  Semanas/AAAA-Www.md                totais da semana por desporto e as sessões
+  Meses/AAAA-MM.md                   totais do mês, por semana e por desporto
+  Exercícios/<nome>.md               cada exercício que fizeste: evolução e sessões
+  Saúde/AAAA-MM.md                   o diário de saúde do mês (métricas, tensão, peso, notas)
+  Saúde/Análises/AAAA-MM-DD <lab>.md as análises (só se as ligares)
+  Anexos/fit/AAAA/<o mesmo nome>.fit o .fit original de cada sessão
+```
+
+- **Uma nota por sessão**, de todos os desportos e também as **importadas** (GarminDB,
+  TrainingPeaks, histórico, upload). Cada nota tem:
+  - os números nas **propriedades**: `duracao_min`, `distancia_km`, `carga`, `fc_media`,
+    `potencia_media`, `ritmo_medio`, `rpe`… (a lista completa está no `Leia-me.md`);
+  - o resumo, as zonas de FC, as voltas e as séries do ginásio;
+  - o teu feedback e a análise do Treinador;
+  - a ligação para o `.fit`, para a semana e para o mês.
+- **Semanas e meses** com os totais nas propriedades (`sessoes`, `horas`, `distancia_km`, `carga` e
+  os mesmos por desporto: `cycling_horas`, `running_km`…). Assim, uma pergunta como «quanto corri em
+  novembro?» tem a resposta escrita numa nota, e dá para fazer tabelas no Obsidian (Bases).
+- **Os `.fit`** são copiados tal como estão. No cofre, o agente deixa-os só no PC por omissão (não
+  vão para o GitHub nem para o telemóvel). Para os veres na lista de ficheiros do Obsidian, liga
+  «Detetar todas as extensões de ficheiro».
+
+**Quando exporta:**
+- **Depois de cada atividade** (fim de uma sessão, feedback, medição, teste, importação): o mês
+  atual e o anterior.
+- **«Exportar tudo»** (Backups) e `--cofre`: tudo. Na exportação completa, as notas das sessões que
+  apagaste saem, **mas só se ninguém lhes mexeu**.
+- Só reescreve os ficheiros cujo conteúdo mudou (escrita atómica: ficheiro temporário + rename).
+  Exportar outra vez não duplica nada: cada nota tem `perennia_id`.
+
+**Regras:**
+- As notas são **geradas** e reescritas a cada exportação. As tuas notas sobre um treino vão
+  noutra nota do cofre, ligada com `[[…]]`.
+- Escreve só dentro de `<cofre>/Perennia/` (um nome estranho não sai de lá) e **nunca faz git**: é
+  o agente do cofre que sincroniza.
+- **Nada do Strava:** as atividades que vieram do Strava não entram, porque o acordo da API do
+  Strava proíbe usar os dados dele em sistemas de IA, e o cofre é lido por um agente de IA.
+- Uma atividade importada que é a mesma de uma sessão da Perennia (mesmo dia e desporto, duração a
+  ± 25 %) aparece uma vez só.
+- **Dados de saúde:** o cofre vai para o teu repositório privado do GitHub. No agente, usa o motor
+  local para as perguntas sobre estes dados. As análises clínicas estão desligadas por omissão.
+
+**Opções novas** (Definições → Avançado → **Cofre do Obsidian (agente de conhecimento)**):
+
+| Opção | Valores | Por omissão | Notas |
+|---|---|---|---|
+| Pasta do cofre (`vault_dir`) | texto | vazio (não exporta) | a pasta tem de existir |
+| Servidor do cofre (`vault_server_url`) | texto | `http://127.0.0.1:8765` | para perguntar ao cofre (próxima ronda) |
+| Exportar depois de cada sessão (`vault_auto`) | sim/não | sim | o mês atual e o anterior |
+| Copiar os .fit (`vault_fit`) | sim/não | sim | para `Perennia/Anexos/fit` |
+| Exportar o diário de saúde (`vault_health`) | sim/não | sim | por mês, em `Perennia/Saúde` |
+| Exportar a suplementação (`vault_supplements`) | sim/não | sim | dentro do diário |
+| Exportar as análises clínicas (`vault_labs`) | sim/não | não | uma nota por colheita |
+
+**Base de dados:** nenhuma tabela nova. Duas definições internas: `vault_manifest` (o que foi
+escrito, para saber o que mudou e o que se pode apagar) e `vault_last_export` (o resumo da última
+exportação). *Rebuild:* sem pacotes novos.
+
 ### Ronda 56: pedir uma alteração ao Claude Code a partir do ecrã onde estás (F6)
 
 Estás num ecrã qualquer e queres mudar alguma coisa nele: carrega em **F6** (ou no botão

@@ -1,6 +1,7 @@
 """(Ronda 50) Quando recalcular o índice de longevidade.
 
 * depois de cada atividade (fim de uma sessão, um resultado de teste) → `activity_done(db)`;
+* (ronda 57) e também a exportação para o cofre do Obsidian (o período recente);
 * numa importação (GarminDB, TrainingPeaks, histórico, upload…) só uma vez, no fim: a função
   que importa leva `@once_at_end` (ou `with longevity.batch(db)`) e o que estiver no meio só
   marca que falta recalcular.
@@ -18,6 +19,16 @@ def activity_done(db) -> None:
     except Exception:            # o índice nunca impede gravar uma sessão
         pass
     thresholds_dirty(db)
+    vault_export(db)
+
+
+def vault_export(db) -> None:
+    """(Ronda 57) O cofre do Obsidian recebe o período recente (se estiver ligado)."""
+    try:
+        from . import vault
+        vault.after_activity(db)
+    except Exception:
+        pass
 
 
 def thresholds_dirty(db) -> None:
@@ -39,4 +50,5 @@ def once_at_end(fn):
                 return fn(db, *args, **kwargs)
         finally:
             thresholds_dirty(db)         # (ronda 55) uma importação traz atividades
+            vault_export(db)             # (ronda 57) e o cofre também
     return wrapper

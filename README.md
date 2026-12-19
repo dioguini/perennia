@@ -64,6 +64,14 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 57** — **Exportar para o cofre do Obsidian** (o vault do agente de conhecimento): uma nota
+  por sessão em `<cofre>/Perennia/Sessões/`, com os números nas propriedades (para tabelas no
+  Obsidian), as zonas, as voltas, as séries do ginásio, o feedback e a análise do Treinador; o `.fit`
+  original em `Perennia/Anexos/fit/`; os totais por semana e por mês, os exercícios com a evolução da
+  carga, os recordes, o diário de saúde (com ou sem a suplementação) e, se quiseres, as análises.
+  Depois de cada sessão (o período recente) e com **Backups → Cofre do Obsidian** ou
+  `python main.py --cofre` (tudo). Só reescreve o que mudou, só dentro de `Perennia/`, nunca com git
+  e **nada do Strava**. Ver «Ronda 57» no RUN.md.
 - **Ronda 56** — **Pedir uma alteração ao Claude Code (F6)**: em qualquer ecrã, F6 (ou o botão
   **Claude** do topo) tira a imagem do ecrã e abre o pedido, com o ecrã (classe e ficheiro do
   código), a imagem, o texto do ecrã e as imagens que arrastares; o `claude` local trabalha na
@@ -651,6 +659,7 @@ perennia/core/           lógica — sem interface, sem rádio, inteiramente tes
   food_pyramid.py    a alimentação (vezes do diário) ao lado da pirâmide de 2026
   thresholds.py      sugestões de limiares (FTP, LTHR, FC máx., ritmos) dos testes e atividades
   claude_requests.py os pedidos ao Claude Code: a pasta do pedido e o `claude` local (stdin)
+  vault.py           a exportação para o cofre do Obsidian: sessões, .fit, semanas, meses, saúde
   programs.py        planos de X semanas: formato, validação, calendário, cargas
   program_library.py os planos que vêm com a aplicação e o ficheiro modelo
   profile.py         perfil por desporto: tipo de ciclista, perfil de força
