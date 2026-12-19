@@ -153,6 +153,9 @@ def main() -> int:
     parser.add_argument("--powerbi", nargs="?", const="", default=None, metavar="PASTA",
                         help="exporta tudo para o Power BI (Excel + CSV + .pbids + medidas DAX) "
                              "e sai; por omissão em data/out/powerbi")
+    parser.add_argument("--cofre", action="store_true",
+                        help="exporta tudo para o cofre do Obsidian (<cofre>/Perennia: sessões, "
+                             ".fit, semanas, meses, exercícios, recordes, saúde) e sai")
     parser.add_argument("--destino", default=None,
                         help="pasta onde gravar (por omissão, a pasta data/out desse tipo: "
                              "csv, planos…)")
@@ -187,6 +190,8 @@ def main() -> int:
         return adhoc_cli(args)
     if args.powerbi is not None:
         return powerbi_cli(args)
+    if args.cofre:
+        return vault_cli(args)
     if args.plano_modelo is not None or args.plano_importar or args.plano_exportar:
         return plan_cli(args)
 
@@ -248,6 +253,22 @@ def csv_cli(args) -> int:
     finally:
         db.close()
     return 0
+
+
+def vault_cli(args) -> int:
+    """(Ronda 57) Tudo para o cofre do Obsidian, sem abrir a janela."""
+    from perennia.core import vault
+    from perennia.core.db import Database
+    from perennia.datadir import data_dir_for, database_path
+    data_dir = data_dir_for(args.data_dir)
+    db = Database(database_path(data_dir))
+    try:
+        return vault.cli_export(db, data_dir)
+    except OSError as e:
+        print(f"Erro: {e}", file=sys.stderr)
+        return 2
+    finally:
+        db.close()
 
 
 def powerbi_cli(args) -> int:
