@@ -1129,7 +1129,7 @@ def tr(pt: str, en: str, **kwargs) -> str:
 # Modo Challenge, testes, treino livre / Conditioning, saúde e agente.
 
 _STRINGS[PT].update({
-    "agent.hint": "F1 resumo · F2 contexto",
+    "agent.hint": "F1 resumo · F2 contexto · F6 pedir alteração",
     "home.health": "Saúde",
     "home.longevity": "Longevidade",
     "home.coach": "Treinador",
@@ -1241,7 +1241,7 @@ _STRINGS[PT].update({
 })
 
 _STRINGS[EN].update({
-    "agent.hint": "F1 summary · F2 context",
+    "agent.hint": "F1 summary · F2 context · F6 ask for a change",
     "home.health": "Health",
     "home.longevity": "Longevity",
     "home.coach": "Coach",

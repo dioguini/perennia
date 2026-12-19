@@ -3145,6 +3145,8 @@ class SettingsScreen(Screen):
         if any(k in opt_mod.BY_KEY for k in draft):
             opt_mod.apply(db)                       # as opções com constantes nos módulos
             a.hub._stale = float(opt_mod.get(db, "device_stale_after_s"))
+            if "claude_req_topbar" in draft:
+                a.refresh_claude_button()
         if "bp_daily_mode" in draft or "bp_discard_first" in draft:
             from perennia.core import bp           # a forma de calcular mudou: refazer as médias
             bp.resync_all(db)
@@ -5449,6 +5451,13 @@ class App:
         uma atividade (.fit ou .tcx) abre o upload manual; (ronda 46) uma rota (.gpx) entra no
         menu Rotas — e, na preparação de uma sessão, fica a rota da sessão."""
         try:
+            # (ronda 56) a conversa com o Claude Code (também por baixo do editor) junta imagens
+            for scr in reversed(self.stack[-2:]):
+                hook = getattr(scr, "on_files_dropped", None)
+                if callable(hook) and hook(list(paths or [])):
+                    return
+                if not scr.MODAL:
+                    break
             if self.drop_gpx(list(paths or [])):
                 return
             from perennia.ui import upload_screens
@@ -5679,8 +5688,22 @@ class App:
         self.topbar.set_texts(tr("Dispositivos", "Devices"), tr("Definições", "Settings"),
                               tr("Desligar", "Power off"),
                               tr("Backups e Sincronização", "Backups and Sync"),
-                              tr("Glossário", "Glossary"), self.font_text())
+                              tr("Glossário", "Glossary"), self.font_text(), "Claude")
+        self.refresh_claude_button()
         self.refresh_task_chip()
+
+    def refresh_claude_button(self) -> None:
+        """(Ronda 56) O botão «Claude» do topo: as Definições podem escondê-lo."""
+        tb = getattr(self, "topbar", None)
+        if tb is None or not hasattr(tb, "set_hidden"):
+            return
+        before = getattr(tb, "search_w", None)
+        tb.set_hidden("claude", not opt_mod.get(self.db, "claude_req_topbar"))
+        if getattr(tb, "search_w", None) != before:
+            for scr in getattr(self, "stack", []):
+                place = getattr(scr, "_place_search", None)
+                if place is not None:
+                    place()
 
     # ------------------------------------------------ tamanho da letra (ronda 41)
 
@@ -5928,6 +5951,21 @@ class App:
             self.pop()
         self.push(GlossaryScreen(self))
 
+    def open_claude(self) -> None:
+        """(Ronda 56) F6 ou «Claude»: pedir uma alteração ao Claude Code sobre este ecrã."""
+        from perennia.ui import claude_screens
+        claude_screens.open_request(self)
+
+    def capture_screen(self, path) -> bool:
+        """Guarda a imagem do ecrã de agora (o que está desenhado) num .png."""
+        try:
+            self.window.switch_to()
+            self._on_draw()
+            pyglet.image.get_buffer_manager().get_color_buffer().save(str(path))
+            return Path(path).is_file()
+        except Exception:
+            return False
+
     def open_settings(self) -> None:
         if isinstance(self.current, SettingsScreen):
             return
@@ -6003,6 +6041,7 @@ class App:
         self.topbar.set_enabled("backups", not busy)
         self.topbar.set_enabled("glossary", not busy)
         self.topbar.set_enabled("quit", not busy)
+        self.topbar.set_enabled("claude", not busy)
 
     def on_device_event(self, kind: str, data: dict) -> None:
         if kind == "disconnected":
@@ -6257,6 +6296,9 @@ class App:
         if symbol == key.F9:
             self.open_glossary()
             return True
+        if symbol == key.F6:
+            self.open_claude()
+            return True
         if symbol == key.Q and modifiers & key.MOD_CTRL:
             self.ask_quit()
             return True
@@ -6369,6 +6411,9 @@ class App:
             return
         if which == "glossary":
             self.open_glossary()
+            return
+        if which == "claude":
+            self.open_claude()
             return
         if which == "devices":
             self.open_devices()

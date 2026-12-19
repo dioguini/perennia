@@ -17,6 +17,14 @@ sys.path.insert(0, str(ROOT))
 
 TABLES = {
     "athlete": "O atleta: nome, ano de nascimento, peso, FTP, FC máxima, LTHR, bicicleta (peso, CdA, Crr).",
+    "threshold_changes": "(Ronda 55) As sugestões de limiares aceites: métrica, valor antigo e novo, origem e porquê.",
+    "claude_chats": "(Ronda 56) Os pedidos ao Claude Code (F6): ecrã, pasta em data/out/pedidos, id da conversa, destino, modo, estado e custo.",
+    "claude_messages": "(Ronda 56) As mensagens de cada pedido ao Claude Code (tu, o que fez, a resposta, notas) e as imagens juntas.",
+    "body_sessions": "(Ronda 52) As medições corporais de cada dia: método, instrumento, % de massa gorda calculada.",
+    "body_values": "(Ronda 52) Os valores de cada medição corporal (pregas, perímetros, peso).",
+    "event_dates": "As datas (opcionais) dos eventos dos Iron Challenges e dos Perennia Games.",
+    "intraday": "(Ronda 48) As séries do dia do Garmin: fases do sono, stress, FC e HRV.",
+    "route_manual": "(Ronda 50) Os percursos «GPX - MANUAL CONVERTED»: a posição do rolo / da passadeira de cada troço.",
     "settings": "Todas as opções e definições (chave → valor em JSON): Definições, Avançado, ligações, estado.",
     "schema_version": "A versão do esquema (migrações aplicadas).",
     "rides": "Sessões de ciclismo: início/fim, tempos, distância, potência média/NP/TSS/IF, FC, estado, ficheiro .fit.",

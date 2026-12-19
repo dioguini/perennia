@@ -99,13 +99,13 @@ class TestShortcutsSettings(tg.GuiCase):
         self.assertIs(self.screen(), scr)
         self.assertEqual(scr.capturing, None)  # F4 é a de origem: fica igual
         self.press(key.ENTER)
-        self.app._on_key_press(key.F6, 0)
+        self.app._on_key_press(key.F7, 0)
         self.assertTrue(scr.dirty)
-        self.assertEqual(scr.list.selected.value, "F6")
+        self.assertEqual(scr.list.selected.value, "F7")
         self.save()
-        self.assertEqual(self.app.db.get("keymap"), {"devices": ["F6", []]})
+        self.assertEqual(self.app.db.get("keymap"), {"devices": ["F7", []]})
         self.press(key.ESCAPE)                   # sai das Definições
-        self.app._on_key_press(key.F6, 0)
+        self.app._on_key_press(key.F7, 0)
         self.assertIsInstance(self.screen(), app_mod.DeviceScreen)
 
     def test_conflict_is_refused(self):
@@ -123,10 +123,10 @@ class TestShortcutsSettings(tg.GuiCase):
         scr = self._open()
         self.select("Dispositivos")
         self.press(key.ENTER)
-        self.app._on_key_press(key.F6, 0)
+        self.app._on_key_press(key.F7, 0)
         self.pick("Cancelar")
         self.assertFalse(scr.dirty)
-        self.app.db.set("keymap", {"devices": ["F6", []]})
+        self.app.db.set("keymap", {"devices": ["F7", []]})
         scr.enter()
         self.pick("Repor as teclas de origem")
         self.save()
