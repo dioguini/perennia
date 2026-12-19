@@ -291,6 +291,14 @@ COMPONENTS: tuple[Component, ...] = (
               "Strava (keys and session) and GarminDB (folders) — only if you ask: the file "
               "keeps your keys",
               settings=_is_ligacao, sensitive=True),
+    Component("pedidos", "Pedidos ao Claude Code", "Claude Code requests",
+              "as conversas dos pedidos de alteração (F6) e as pastas de cada pedido em "
+              "data/out/pedidos (o pedido, a imagem do ecrã e as imagens juntas); as regras do "
+              "projeto vão nas Definições",
+              "the conversations of the change requests (F6) and each request's folder in "
+              "data/out/pedidos (the request, the screen image and attached images); the "
+              "project rules go with Settings",
+              tables=("claude_chats", "claude_messages"), folders=("out/pedidos",)),
     Component("glossario", "Glossário", "Glossary",
               "os termos que acrescentaste e as edições ou remoções dos termos de origem (no "
               "Glossário e no Glossário das análises)",
@@ -320,7 +328,7 @@ ENSURE_MODULES = ("calendar_view", "endurance", "feedback", "fitness_tests", "ga
                   "muscles", "strength_builder", "tags", "workout_meta", "bp", "health_tabs",
                   "coach", "programs", "glossary", "block_log", "complexes", "indexes",
                   "lab_glossary", "iron", "pgames", "route_goals", "intraday", "manual_routes",
-                  "event_days", "body", "thresholds")
+                  "event_days", "body", "thresholds", "claude_requests")
 
 
 def prepare(db) -> None:

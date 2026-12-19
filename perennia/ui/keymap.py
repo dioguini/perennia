@@ -33,6 +33,8 @@ ACTIONS = (
     ("agent_page", "global", "F1", (), "Resumo da página (agente)", "Page summary (agent)"),
     ("agent_ctx", "global", "F2", (), "Resumo com contexto (agente)",
      "Summary with context (agent)"),
+    ("claude", "global", "F6", (), "Pedir uma alteração ao Claude Code (neste ecrã)",
+     "Ask Claude Code for a change (on this screen)"),
     # as cinco de qualquer sessão de treino (todos os desportos)
     ("lap", "session", "L", (), "Marcar volta", "Mark a lap"),
     ("pause", "session", "P", (), "Pausa / retomar", "Pause / resume"),

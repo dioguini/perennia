@@ -862,7 +862,15 @@ class SearchBox:
         else:
             shown = (tr("Escreve para filtrar…", "Type to filter…") if self.focused
                      else tr("Pesquisar · Ctrl+F", "Search · Ctrl+F"))
+            # sem texto não há contagem à direita: o convite pode ir até perto da borda
+            room = getattr(self, "_w", self.W) - 44
+            if not self.focused and text_px(shown, 12) > room:
+                shown = tr("Pesquisar", "Search")         # (ronda 56) estreita: sem o atalho
             self.label.color = DIM if not self.focused else TEXT
+            self.label.text = fit_text(shown, room, 12)
+            self.count.text = ""
+            self.outline.color = ACCENT[:3] if self.focused else BORDER
+            return
         self.label.text = fit_text(shown, getattr(self, "_w", self.W) - 84, 12)
         self.count.text = (f"−{hidden}" if hidden else "") if self.text else ""
         self.outline.color = ACCENT[:3] if self.focused else BORDER
@@ -2097,7 +2105,8 @@ class TopBar:
         self._task_rect: tuple[float, float] | None = None
         self.task_bg.opacity = self.task_dot.opacity = 0
         self.buttons: dict[str, tuple] = {}
-        for key_, icon in (("glossary", "checklist"), ("devices", "devices"),
+        for key_, icon in (("claude", "ui_edit"), ("glossary", "checklist"),
+                           ("devices", "devices"),
                            ("backups", "recover"), ("settings", "gear"),
                            ("quit", "power_button")):
             r = pyglet.shapes.Rectangle(0, 0, 10, self.H - 6,
@@ -2116,7 +2125,9 @@ class TopBar:
                          batch=self.batch)
         self.buttons["font"] = (r, lab, None)
         self.enabled = {"glossary": True, "devices": True, "backups": True, "settings": True,
-                        "quit": True, "font": True}
+                        "quit": True, "font": True, "claude": True}
+        # (ronda 56) os botões que as Definições escondem (o «Claude» dos pedidos de alteração)
+        self.hidden: set[str] = set()
         self.devices: list[tuple[str, str]] = []
         self._chip_rects: list[tuple[float, float, float]] = []
         # data e hora, ao lado do botão Dispositivos
@@ -2148,9 +2159,10 @@ class TopBar:
         return True
 
     def set_texts(self, devices: str, settings: str, quit_: str, backups: str = "Backups",
-                  glossary: str = "Glossário", font: str = "Aa") -> None:
+                  glossary: str = "Glossário", font: str = "Aa", claude: str = "Claude") -> None:
         self.full_labels = {"devices": devices, "settings": settings, "quit": quit_,
-                            "backups": backups, "glossary": glossary, "font": font}
+                            "backups": backups, "glossary": glossary, "font": font,
+                            "claude": claude}
         for k, txt in self.full_labels.items():
             self.buttons[k][1].text = txt
         self._clock_key = None
@@ -2158,22 +2170,37 @@ class TopBar:
         self.layout()
 
     SEARCH_MIN = 150
-    # numa janela estreita, o que encolhe (antes de a pesquisa tapar «Perennia» e a tarefa)
-    COMPACT = {"backups": "Backups"}
+    GAP = 4                 # entre os botões da direita
+    # numa janela estreita, o que encolhe (antes de a pesquisa tapar «Perennia» e a tarefa), por
+    # passos: 1) «Backups» e a hora curta; 2) (ronda 56) «Claude» só com o ícone; 3) também o
+    # «Glossário»; 4) «Aa» sem a percentagem. Vazio: só o ícone. Cada passo só se dá se a pesquisa
+    # ficasse com menos de SEARCH_MIN (estreita, diz só «Pesquisar»).
+    COMPACT_STEPS = ({}, {"backups": "Backups"},
+                     {"backups": "Backups", "claude": ""},
+                     {"backups": "Backups", "claude": "", "glossary": ""},
+                     {"backups": "Backups", "claude": "", "glossary": "", "font": "Aa"})
 
     def _place_buttons(self, w: float, h: float) -> float:
         """Os botões da direita e a hora; devolve onde acaba a hora (à esquerda)."""
         x = w - 12
-        for k in ("quit", "settings", "backups", "devices", "glossary", "font"):
+        for k in ("quit", "settings", "backups", "devices", "glossary", "claude", "font"):
             r, lab, ic = self.buttons[k]
+            if k in self.hidden:
+                r.width, r.opacity = 0, 0
+                lab.x = -10000
+                if ic is not None:
+                    ic.x = -10000
+                continue
             pad = 42 if ic is not None else 20
             bw = max(64 if ic is not None else 40, text_px(lab.text, 11, True) + pad)
             x -= bw
             r.x, r.y, r.width = x, h - self.H + 3, bw
             if ic is not None:
-                ic.x, ic.y = x + 7, h - self.H + 7
+                # só o ícone (numa janela estreita): ao centro do botão
+                ic.x = x + 7 if lab.text else x + (bw - 18) / 2
+                ic.y = h - self.H + 7
             lab.x, lab.y = (x + 29 if ic is not None else x + 10), h - self.H / 2
-            x -= 6
+            x -= self.GAP
         self.clock.x, self.clock.y = x - 8, h - self.H / 2
         return x - (8 + text_px(self.clock.text, 11, True) + 14)
 
@@ -2185,16 +2212,16 @@ class TopBar:
         if getattr(self, "task_text", ""):
             left += min(self.TASK_MAX_W, 40 + text_px(self.task_text, 11, True)) + 16
         full = getattr(self, "full_labels", {})
-        for compact in (False, True):
-            self.compact = compact
-            for k, short in self.COMPACT.items():
-                self.buttons[k][1].text = short if compact else full.get(
-                    k, self.buttons[k][1].text)
+        for step, shorts in enumerate(self.COMPACT_STEPS):
+            self.compact = step > 0
+            for k in self.COMPACT_STEPS[-1]:
+                lab = self.buttons[k][1]
+                lab.text = shorts[k] if k in shorts else full.get(k, lab.text)
             self._clock_key = None
             self.update_clock()
             x = self._place_buttons(w, h)
             if x - 12 - left >= self.SEARCH_MIN:
-                break
+                break                                 # senão, no último passo: 150 px no mínimo
         self._search_right = x
         # a pesquisa encolhe (até 150 px) antes de tapar «Perennia» e o indicador da tarefa
         self.search_w = max(self.SEARCH_MIN, min(self.SEARCH_W, x - 12 - left))
@@ -2296,9 +2323,22 @@ class TopBar:
         if not self.devices:
             self.more.text = ""
 
+    def set_hidden(self, key_: str, hidden: bool) -> None:
+        """Esconde (ou volta a mostrar) um botão; a pesquisa ganha o espaço."""
+        if (key_ in self.hidden) == hidden:
+            return
+        if hidden:
+            self.hidden.add(key_)
+        else:
+            self.hidden.discard(key_)
+            self.set_enabled(key_, self.enabled.get(key_, True))
+        self.layout()
+
     def set_enabled(self, key_: str, on: bool) -> None:
         self.enabled[key_] = on
         r, lab, ic = self.buttons[key_]
+        if key_ in self.hidden:
+            return
         lab.color = HEADER_TEXT if on else HEADER_DIM
         r.opacity = 255 if on else 110
         if ic is not None:
@@ -2308,7 +2348,7 @@ class TopBar:
         if my < self.window.height - self.H:
             return None
         for k, (r, _lab, _ic) in self.buttons.items():
-            if r.x <= mx <= r.x + r.width:
+            if k not in self.hidden and r.x <= mx <= r.x + r.width:
                 return k
         if self._task_rect is not None and self._task_rect[0] <= mx <= self._task_rect[1]:
             return "task"

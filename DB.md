@@ -2,7 +2,7 @@
 
 Gerado por `python tools/db_doc.py`. É uma base **SQLite** num só ficheiro: `data/perennia.db` (ver RUN.md, «A base de dados»). Ao lado ficam `perennia.db-wal` e `perennia.db-shm` (o modo WAL): para copiar a base, fecha a Perennia antes.
 
-93 tabelas descritas.
+101 tabelas descritas.
 
 ## `athlete`
 
@@ -20,6 +20,7 @@ O atleta: nome, ano de nascimento, peso, FTP, FC máxima, LTHR, bicicleta (peso,
 | `bike_weight_kg` | REAL | quilogramas |
 | `cda` | REAL |  |
 | `crr` | REAL |  |
+| `birth_date` | TEXT |  |
 
 ## `block_events`
 
@@ -41,6 +42,36 @@ Alterações feitas aos blocos durante uma sessão (+/−).
 | `changes` | INTEGER |  |
 | `t_s` | REAL | segundos |
 | `updated_at` | TEXT | última alteração |
+
+## `body_sessions`
+
+(Ronda 52) As medições corporais de cada dia: método, instrumento, % de massa gorda calculada.
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `id` | INTEGER | chave |
+| `day` | TEXT | dia (AAAA-MM-DD) |
+| `at` | TEXT |  |
+| `weight_kg` | REAL | quilogramas |
+| `protocol` | TEXT |  |
+| `caliper` | TEXT |  |
+| `tape` | TEXT |  |
+| `notes` | TEXT | notas |
+| `source` | TEXT |  |
+| `created_at` | TEXT | quando foi criado |
+
+## `body_values`
+
+(Ronda 52) Os valores de cada medição corporal (pregas, perímetros, peso).
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `id` | INTEGER | chave |
+| `session_id` | INTEGER | → a sessão |
+| `site` | TEXT |  |
+| `kind` | TEXT | tipo |
+| `readings` | TEXT |  |
+| `value` | REAL |  |
 
 ## `bp_readings`
 
@@ -106,6 +137,37 @@ Ciclismo: o jogo da perseguição (quanto aguentaste).
 | `caught` | INTEGER |  |
 | `clean` | INTEGER |  |
 | `created_at` | TEXT | quando foi criado |
+
+## `claude_chats`
+
+(Ronda 56) Os pedidos ao Claude Code (F6): ecrã, pasta em data/out/pedidos, id da conversa, destino, modo, estado e custo.
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `id` | INTEGER | chave |
+| `created_at` | TEXT | quando foi criado |
+| `updated_at` | TEXT | última alteração |
+| `screen` | TEXT |  |
+| `screen_title` | TEXT |  |
+| `folder` | TEXT |  |
+| `session_id` | TEXT | → a sessão |
+| `dest` | TEXT |  |
+| `mode` | TEXT |  |
+| `status` | TEXT | estado (recording, completed, aborted… ou active/deleted) |
+| `cost_usd` | REAL |  |
+
+## `claude_messages`
+
+(Ronda 56) As mensagens de cada pedido ao Claude Code (tu, o que fez, a resposta, notas) e as imagens juntas.
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `id` | INTEGER | chave |
+| `chat_id` | INTEGER |  |
+| `role` | TEXT |  |
+| `text` | TEXT |  |
+| `at` | TEXT |  |
+| `files` | TEXT |  |
 
 ## `climb_efforts`
 
@@ -327,6 +389,16 @@ O teu inventário (equipamento, quantidades, compra).
 | `purchase_date` | TEXT |  |
 | `purchase_price` | REAL |  |
 
+## `event_dates`
+
+As datas (opcionais) dos eventos dos Iron Challenges e dos Perennia Games.
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `kind` | TEXT | tipo |
+| `ref_id` | TEXT |  |
+| `day` | TEXT | dia (AAAA-MM-DD) |
+
 ## `exercise_complex_parts`
 
 As partes de um exercício complexo.
@@ -475,6 +547,19 @@ Os separadores personalizados da Saúde.
 | `name` | TEXT | nome |
 | `sort` | INTEGER | ordem |
 | `created_at` | TEXT | quando foi criado |
+
+## `intraday`
+
+(Ronda 48) As séries do dia do Garmin: fases do sono, stress, FC e HRV.
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `kind` | TEXT | tipo |
+| `ts` | TEXT |  |
+| `value` | REAL |  |
+| `stage` | TEXT |  |
+| `dur_s` | REAL | segundos |
+| `source` | TEXT |  |
 
 ## `iron_challenges`
 
@@ -901,6 +986,19 @@ Esforços completos numa rota (tempo, potência, FC).
 | `sport` | TEXT | cycling | running |
 | `deadline` | TEXT | completar até (AAAA-MM-DD) ou vazio |
 | `target_s` | REAL | completar em (segundos) ou vazio |
+| `created_at` | TEXT | quando foi criado |
+
+## `route_manual`
+
+(Ronda 50) Os percursos «GPX - MANUAL CONVERTED»: a posição do rolo / da passadeira de cada troço.
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `route_id` | TEXT | → routes.id |
+| `sport` | TEXT | desporto |
+| `source_id` | TEXT |  |
+| `params` | TEXT |  |
+| `sections` | TEXT |  |
 | `created_at` | TEXT | quando foi criado |
 
 ## `route_points`
@@ -1424,6 +1522,20 @@ Os resultados de cada teste.
 | `ride_id` | TEXT | → rides.id |
 | `extra` | TEXT |  |
 | `created_at` | TEXT | quando foi criado |
+
+## `threshold_changes`
+
+(Ronda 55) As sugestões de limiares aceites: métrica, valor antigo e novo, origem e porquê.
+
+| coluna | tipo | o que é |
+|---|---|---|
+| `id` | INTEGER | chave |
+| `key` | TEXT |  |
+| `old_value` | REAL |  |
+| `new_value` | REAL |  |
+| `source` | TEXT |  |
+| `basis` | TEXT |  |
+| `changed_at` | TEXT | data e hora (ISO) |
 
 ## `trainer_calibrations`
 

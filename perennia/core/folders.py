@@ -23,6 +23,7 @@ num executável, ao lado do `.exe`).
         powerbi/                 o modelo para o Power BI
         backups/                 os backups que fazes (e as cópias antes de repor)
         relatorios/              as exportações da Análise AdHoc
+        pedidos/                 os pedidos ao Claude Code (o pedido, a imagem do ecrã, anexos)
       garmin/
         config/                  a configuração do GarminDB (sem palavra-passe) e o token de
                                  sessão que o próprio GarminDB guarda
@@ -50,7 +51,7 @@ IN: dict[str, str] = {
 OUT: dict[str, str] = {
     "sessions": "sessoes", "workouts": "treinos", "plans": "planos", "csv": "csv",
     "powerbi": "powerbi", "backups": "backups", "reports": "relatorios",
-    "sync": "sincronizacoes", "advisor": "conselhos"}
+    "sync": "sincronizacoes", "advisor": "conselhos", "requests": "pedidos"}
 # desporto → pasta dentro de out/sessoes/
 SPORT_DIRS: dict[str, str] = {"cycling": "ciclismo", "rowing": "remo", "running": "corrida",
                               "swimming": "natacao", "gym": "ginasio", "strength": "ginasio"}
@@ -73,7 +74,8 @@ NAMES_OUT = {"sessions": ("Sessões (.fit)", "Sessions (.fit)"),
              "backups": ("Backups feitos", "Backups made"),
              "reports": ("Relatórios (AdHoc)", "Reports (AdHoc)"),
              "sync": ("Relatórios das sincronizações (.txt)", "Sync reports (.txt)"),
-             "advisor": ("Respostas do agente online (.txt)", "Online agent replies (.txt)")}
+             "advisor": ("Respostas do agente online (.txt)", "Online agent replies (.txt)"),
+             "requests": ("Pedidos ao Claude Code", "Claude Code requests")}
 
 # A pasta de dados em uso (posta pela aplicação e pela linha de comandos ao arrancar). As funções
 # que não recebem `data_dir` usam esta.

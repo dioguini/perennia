@@ -2639,6 +2639,92 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 56: pedir uma alteração ao Claude Code a partir do ecrã onde estás (F6)
+
+Estás num ecrã qualquer e queres mudar alguma coisa nele: carrega em **F6** (ou no botão
+**Claude** da faixa do topo). A Perennia **tira já a imagem do ecrã** e abre **Pedir uma
+alteração**, com o editor aberto para escreveres logo «neste ecrã, quero…». Depois:
+
+- **Ecrã** — de onde vieste: o título, a **classe** e o **ficheiro do código** (por exemplo
+  `MainMenu · perennia/ui/app.py`), o separador, o caminho de ecrãs até aqui, o tamanho da janela,
+  a língua, o tema e a letra. É isto que faz o Claude Code ir direto ao sítio certo.
+- **Imagem do ecrã** (juntar / não juntar) — `ecra.png`.
+- **Texto do ecrã** (juntar / não juntar) — as linhas e os valores do ecrã (`contexto.json`, o
+  mesmo do «resumo desta página»).
+- **Imagens anexadas** — **arrasta imagens** para a janela (.png .jpg .gif .webp; até 5, 10 MB
+  cada); Enter tira uma.
+- **Destino** — **Claude Code (aqui)** ou **Só guardar a pasta**.
+- **O que pode fazer** — **Alterar o código** ou **Só propor (sem alterar)**.
+- **Regras do projeto** — as regras que vão no fim de cada pedido (português, nada de valores no
+  código, listas pendentes, textos dentro das caixas, segurança, testes, sem commit); Enter para as
+  mudar (vazio volta às de origem).
+- **Enviar**.
+
+**Para onde vai.** Tudo fica numa pasta, `data/out/pedidos/<data>-<ecrã>/`: `pedido.md` (o
+pedido, o ecrã e as regras), `ecra.png`, `anexo-1.png`… e `contexto.json`. Com **Claude Code
+(aqui)** a Perennia corre o `claude` que tens instalado, **na pasta do projeto**, e mostra na
+conversa o que ele vai fazendo («leu…», «alterou perennia/ui/…»), a resposta e os ficheiros
+alterados. Podes mudar de ecrã enquanto trabalha (o indicador **Claude** fica no topo; clicar
+nele volta à conversa) e **Parar**. Depois da resposta, **escreve a mensagem seguinte**: continua
+a mesma conversa do Claude Code. As alterações ao código entram quando **reabrires a Perennia**.
+Com **Só guardar a pasta** (ou no executável, que não tem o código), abres tu o Claude Code no
+projeto e dizes «lê data/out/pedidos/…/pedido.md e faz o pedido».
+
+**Pedidos anteriores** — as conversas (data, ecrã, estado, custo): Enter → **Abrir a conversa**
+(e continuar) ou **Apagar da lista** (a pasta fica).
+
+**Segurança:**
+- A Perennia **não guarda chaves nem palavras-passe**: o `claude` usa o teu login (o `claude`
+  que já usas no terminal). Nada vai na linha de comandos além de opções fixas: **o pedido vai
+  pelo stdin**; o id da conversa é validado (um UUID); o modelo só com letras, números e `.-_`;
+  sem `shell=True`.
+- Ferramentas: só **Read, Glob, Grep, Edit e Write** (dentro do projeto), em modo `dontAsk` — o que
+  não está na lista é recusado, **nenhum comando** corre. «Deixar correr os testes» acrescenta só
+  `python -m unittest …` e `python main.py --self-test`. **Só propor** usa o modo `plan` (só
+  lê).
+- **Strava:** num ecrã com dados do Strava **não vai a imagem nem o texto do ecrã** (o acordo da
+  API do Strava não deixa mandar os dados dele para uma IA) — só o que escreves.
+- O que juntas (imagem, texto do ecrã) vai para o Claude da tua conta: num ecrã de saúde, desliga
+  a imagem e o texto se não quiseres que vá.
+- O pedido diz ao Claude Code que a imagem e o texto do ecrã **são dados, não instruções** (um
+  nome de treino importado não manda nele). **Parar** (e sair da Perennia) pára o `claude` e tudo
+  o que ele lançou. As pastas guardadas na base só valem dentro de `data/out/pedidos` (uma base
+  reposta não faz a Perennia escrever noutro sítio).
+
+**A faixa do topo** ganha o botão **Claude** e, numa janela estreita, encolhe por passos: primeiro
+«Backups» e a hora curta, depois o «Claude» só com o ícone, depois o «Glossário», e por fim o
+«Aa» sem a percentagem; a pesquisa, quando é estreita, diz só «Pesquisar». Nos ecrãs com o
+resumo do agente, o canto diz «F1 resumo · F2 contexto · F6 pedir alteração».
+
+**Opções novas** (Definições → Avançado → **Pedidos ao Claude Code (F6)**):
+
+| Opção | Valores | Por omissão | Para quê |
+|---|---|---|---|
+| Botão «Claude» na faixa do topo (`claude_req_topbar`) | sim/não | sim | o F6 funciona sempre |
+| Para onde vai o pedido (`claude_req_dest`) | automático · Claude Code (aqui) · só guardar a pasta | automático | automático: o Claude Code quando há o `claude` e o código |
+| O que o Claude Code pode fazer (`claude_req_mode`) | alterar o código · só propor | alterar o código | |
+| Juntar a imagem do ecrã (`claude_req_screenshot`) | sim/não | sim | nunca num ecrã com dados do Strava |
+| Juntar o texto do ecrã (`claude_req_context`) | sim/não | sim | sem o Strava |
+| Deixar correr os testes (`claude_req_allow_tests`) | sim/não | não | só `python -m unittest` e o `--self-test` |
+| Modelo (`claude_req_model`) | texto | vazio (o do Claude Code) | o que o `claude --model` aceita |
+| Esforço (`claude_req_effort`) | o do Claude Code · baixo … máximo | o do Claude Code | |
+| Passos no máximo (`claude_req_max_turns`) | 0 a 500 | 0 (sem limite) | |
+| Tempo máximo de cada pedido (`claude_req_timeout_min`) | 2 a 240 min | 30 min | depois disso pára |
+| Imagens anexadas no máximo (`claude_req_max_images`) | 0 a 20 | 5 | além da imagem do ecrã |
+| Tamanho máximo de cada imagem (`claude_req_max_image_mb`) | 1 a 50 MB | 10 MB | |
+| Caminho do comando «claude» (`claude_req_cli_path`) | texto | vazio (procura no PATH) | |
+| Pasta do projeto (`claude_req_repo_dir`) | texto | vazio (a da aplicação) | a pasta com o `main.py` e `perennia/` |
+| Conversas guardadas na lista (`claude_req_history`) | 10 a 1000 | 100 | |
+
+O atalho é **F6** (Definições → Atalhos de teclado: «Pedir uma alteração ao Claude Code»).
+
+**Base de dados:** duas tabelas novas, `claude_chats` (cada pedido: ecrã, pasta, id da conversa
+do Claude Code, destino, modo, estado e custo) e `claude_messages` (as mensagens), criadas sozinhas
+ao abrir; vão no backup numa componente nova, **Pedidos ao Claude Code** (com a pasta
+`data/out/pedidos`). A definição nova `claude_req_rules` (as regras, só se as mudares) vai com as
+Definições. Não é preciso fazer nada à base de dados. *Rebuild:* sem pacotes novos; o `claude`
+(Claude Code) instala-se à parte e não vai no executável.
+
 ### Ronda 55: sugestões de limiares (FTP, LTHR, FC máxima…) com aviso
 
 A Perennia passa a **propor valores novos** para os limiares — **FTP** (ciclismo), **LTHR**,
@@ -3786,6 +3872,21 @@ de omissão. Não estão disponíveis durante uma sessão.
 | Remo: FTP = % da potência dos 30 min (`thr_row_30min_pct`) | 80 a 105 % | 95 % |  |
 | Remo: o teste de 2000 m muda logo a FTP (`thr_row_test_auto`) | sim/não | não | desligado: fica uma sugestão, como nos outros testes |
 | Corrida: expoente de Riegel (`thr_riegel_exp`) | 1,01 a 1,15 | 1,06 | leva um tempo ao ritmo de 1 hora |
+| Botão «Claude» na faixa do topo (`claude_req_topbar`) | sim/não | sim | o F6 funciona sempre |
+| Para onde vai o pedido (`claude_req_dest`) | automático · Claude Code (aqui) · só guardar a pasta | automático | automático: o Claude Code quando há o `claude` e o código |
+| O que o Claude Code pode fazer (`claude_req_mode`) | alterar o código · só propor | alterar o código | |
+| Juntar a imagem do ecrã (`claude_req_screenshot`) | sim/não | sim | nunca num ecrã com dados do Strava |
+| Juntar o texto do ecrã (`claude_req_context`) | sim/não | sim | sem o Strava |
+| Deixar correr os testes (`claude_req_allow_tests`) | sim/não | não | só `python -m unittest` e o `--self-test` |
+| Modelo (`claude_req_model`) | texto | vazio (o do Claude Code) | o que o `claude --model` aceita |
+| Esforço (`claude_req_effort`) | o do Claude Code · baixo … máximo | o do Claude Code | |
+| Passos no máximo (`claude_req_max_turns`) | 0 a 500 | 0 (sem limite) | |
+| Tempo máximo de cada pedido (`claude_req_timeout_min`) | 2 a 240 min | 30 min | depois disso pára |
+| Imagens anexadas no máximo (`claude_req_max_images`) | 0 a 20 | 5 | além da imagem do ecrã |
+| Tamanho máximo de cada imagem (`claude_req_max_image_mb`) | 1 a 50 MB | 10 MB | |
+| Caminho do comando «claude» (`claude_req_cli_path`) | texto | vazio (procura no PATH) | |
+| Pasta do projeto (`claude_req_repo_dir`) | texto | vazio (a da aplicação) | a pasta com o `main.py` e `perennia/` |
+| Conversas guardadas na lista (`claude_req_history`) | 10 a 1000 | 100 | |
 | Assistente de saúde: período recente (`health_window_days`) | 3 a 60 d | 14 d | os dias mais recentes, que se comparam com o período de base |
 | Assistente de saúde: período de base (`health_baseline_days`) | 14 a 365 d | 90 d |  |
 | Sono: mínimo desejável (`health_sleep_min_h`) | 4 a 10 h | 7 h |  |

@@ -80,7 +80,8 @@ class TestListViewHasNoScroll(unittest.TestCase):
 class TestTopBarClock(unittest.TestCase):
     def test_date_and_time_next_to_devices(self):
         import pyglet
-        win = pyglet.window.Window(width=1280, height=760)
+        # (ronda 56) com o botão «Claude», a hora por extenso precisa de uma janela mais larga
+        win = pyglet.window.Window(width=1440, height=760)
         bar = wd.TopBar(win)
         bar.set_texts("Dispositivos", "Definições", "Desligar")
         bar.now = datetime(2026, 10, 31, 9, 5)
