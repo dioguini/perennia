@@ -42,6 +42,21 @@ SYSTEM_PROMPT = (
 )
 
 
+def is_strava_data(d: Any) -> bool:
+    """A linha de um ecrã (o `data` de um `Item`) vem do Strava? (Acordo da API do Strava: os
+    dados que vêm da API não vão para IA.) Conta: «strava», («strava», …), («lib», …) — a
+    biblioteca de segmentos do Strava — e qualquer chave «strava:…» (os segmentos do Strava
+    nas listas, `Segment.key`)."""
+    if isinstance(d, str):
+        return d == "strava" or d.startswith("strava:")
+    if isinstance(d, tuple) and d:
+        if d[0] in ("strava", "lib"):
+            return True
+        return any(isinstance(x, str) and (x == "strava" or x.startswith("strava:"))
+                   for x in d)
+    return False
+
+
 def allowed(db: Database) -> set[str]:
     return set(db.get("agent_share", list(CATEGORIES)))
 

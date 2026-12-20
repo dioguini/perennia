@@ -221,6 +221,8 @@ class RouteOverview(Screen):
         dv, du = km(row["distance_m"], a.units)
         items = [Item(tr("+ Novo segmento", "+ New segment"), top=True,
                       action=self._new_segment),
+                 Item(tr("Explorar: mapa, 3D, cortar", "Explore: map, 3D, cut"), top=True,
+                      data="viewer", action=self._viewer),
                  Item(tr("Rota", "Route"), header=True),
                  Item(tr("Distância", "Distance"), value=f"{dv:.2f} {du}",
                       detail=tr("subida {u} m · descida {d} m", "ascent {u} m · descent {d} m",
@@ -295,6 +297,11 @@ class RouteOverview(Screen):
         from perennia.ui.session_setup import SessionSetup
         self.app.push(SessionSetup(self.app, sport, kind="free", route_id=self.route_id,
                                    locked_route=True))      # (ronda 50) a rota fica fixa
+
+    def _viewer(self) -> None:
+        """(Ronda 58) A rota como no VeloViewer: arrastar no perfil corta um troço."""
+        from perennia.ui.segment_view_screens import open_viewer
+        open_viewer(self.app, "route", self.route_id)
 
     def _new_segment(self) -> None:
         from perennia.ui.segment_screens import SegmentEditor

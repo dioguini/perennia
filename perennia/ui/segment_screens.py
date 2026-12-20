@@ -438,6 +438,9 @@ class SegmentDetail(Screen):
     KEY_SCOPE = "routes"
 
     def __init__(self, app, source: str, seg_id: int):
+        # (ronda 58) acordo da API do Strava: um segmento do Strava não vai para a IA
+        self.SHOWS_STRAVA = source == "strava"
+        self.AGENT = source != "strava"
         super().__init__(app)
         self.source = source
         self.seg_id = int(seg_id)
@@ -457,7 +460,8 @@ class SegmentDetail(Screen):
         r = a.db.route(s.route_id)
         ef = seg_mod.efforts(a.db, self.source, self.seg_id)
         from perennia.core import sports as sp
-        items = []
+        items = [Item(tr("Ver mapa, 3D e altimetria", "View map, 3D and profile"), top=True,
+                      data="viewer", action=self._viewer)]
         if self.source == "perennia":
             items.append(Item(tr("Editar", "Edit"), top=True,
                               action=lambda: a.push(SegmentEditor(a, self.seg_id))))
@@ -494,6 +498,15 @@ class SegmentDetail(Screen):
                         self.footer())
         self.list.set_items(items, keep_index=True)
 
+    def _viewer(self) -> None:
+        """(Ronda 58) O segmento como no VeloViewer: mapa, 3D, altimetria e cortar troços."""
+        from perennia.ui.segment_view_screens import open_viewer
+        s = self._segment()
+        if s is None:
+            return
+        ref = self.seg_id if self.source == "perennia" else f"{s.route_id}:{self.seg_id}"
+        open_viewer(self.app, self.source, ref)
+
     def _open_route(self, rid: str) -> None:
         from perennia.ui.route_screens import RouteOverview
         self.app.push(RouteOverview(self.app, rid))
@@ -511,6 +524,7 @@ class LibrarySegmentDetail(Screen):
     primeiro), as rotas a que está ligado e as ações (atualizar, ligar, tirar)."""
 
     AGENT = False
+    SHOWS_STRAVA = True          # acordo da API do Strava: nada para a IA
     KEY_SCOPE = "routes"
 
     def __init__(self, app, segment_id: int, http=None):
@@ -536,6 +550,8 @@ class LibrarySegmentDetail(Screen):
                        enabled=not busy, action=self._refresh),
                  Item(tr("Ligar às minhas rotas", "Link to my routes"), top=True,
                       action=self._link),
+                 Item(tr("Ver mapa e altimetria", "View map and profile"), top=True,
+                      data="viewer", action=self._viewer),
                  Item(tr("Segmento", "Segment"), header=True),
                  Item(tr("Distância", "Distance"),
                       value=f"{(r['distance_m'] or 0) / 1000:.2f} km",
@@ -587,6 +603,11 @@ class LibrarySegmentDetail(Screen):
                                       "{n} imported efforts · best {b}", n=len(ef),
                                       b=hms(ef[0]["elapsed_s"]) if ef else "—"), self.footer())
         self.list.set_items(items, keep_index=True)
+
+    def _viewer(self) -> None:
+        """(Ronda 58) O mapa (e, ligado a uma rota, a altimetria e o 3D) deste segmento."""
+        from perennia.ui.segment_view_screens import open_viewer
+        open_viewer(self.app, "library", self.segment_id)
 
     def _link(self) -> None:
         r = lib_mod.link_all(self.app.db)

@@ -215,9 +215,9 @@ def shows_strava(screen) -> bool:
         except Exception:
             pass
     lst = getattr(screen, "list", None)
+    from .agent import is_strava_data
     for it in getattr(lst, "items", None) or []:
-        d = getattr(it, "data", None)
-        if d == "strava" or (isinstance(d, tuple) and d and d[0] == "strava"):
+        if is_strava_data(getattr(it, "data", None)):
             return True
     inner = getattr(screen, "inner", None)
     return inner is not None and inner is not screen and shows_strava(inner)
