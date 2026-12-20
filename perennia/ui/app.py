@@ -405,8 +405,12 @@ class Screen:
         """O que está no ecrã, para o «resumo desta página». Os ecrãs com
         gráficos ou dados próprios acrescentam-nos em `agent_data`."""
         rows = []
+        from perennia.core.agent import is_strava_data
+        if getattr(self, "SHOWS_STRAVA", False):     # o ecrã todo é do Strava
+            return {"ecra": type(self).__name__,
+                    "nota": "ecrã com dados do Strava: não vão para a IA (acordo da API)"}
         for it in self.list.items:
-            if isinstance(it.data, tuple) and it.data and it.data[0] == "strava":
+            if is_strava_data(it.data):
                 continue                     # acordo da API do Strava: nada para a IA
             row = {"rotulo": it.label}
             if it.value:
@@ -462,6 +466,11 @@ class Screen:
 
     def on_key(self, symbol: int, modifiers: int) -> bool:
         if self.AGENT and symbol in (key.F1, key.F2):
+            if getattr(self, "SHOWS_STRAVA", False):
+                # (ronda 57) acordo da API do Strava: um ecrã com dados do Strava não vai à IA
+                self.app.message(tr("Este ecrã mostra dados do Strava: não vão para a IA",
+                                    "This screen shows Strava data: it doesn't go to the AI"))
+                return True
             self.open_agent("page" if symbol == key.F1 else "context")
             return True
         if self.tabs is not None and symbol == key.TAB:

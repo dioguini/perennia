@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1878 testes
+python -m unittest discover -s tests -t .       # 1903 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -64,6 +64,12 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 57** — **Ver um segmento como no VeloViewer**: num segmento ou numa rota, o **perfil
+  colorido pela inclinação** (com a inclinação de cada km), o **mapa** e o **3D** (roda com o
+  rato); **arrastar no perfil corta um troço**, que fica marcado no mapa e no 3D, com distância,
+  subida, inclinação média e máxima em 100 m / 500 m / 1 km, índice Fiets, categoria e a
+  distribuição das inclinações; aproximar ao troço e guardá-lo como segmento. Os dados da API do
+  Strava (segmentos, PR, biblioteca) ficam fora da IA em todos os ecrãs. Ver «Ronda 57» no RUN.md.
 - **Ronda 56** — **Pedir uma alteração ao Claude Code (F6)**: em qualquer ecrã, F6 (ou o botão
   **Claude** do topo) tira a imagem do ecrã e abre o pedido, com o ecrã (classe e ficheiro do
   código), a imagem, o texto do ecrã e as imagens que arrastares; o `claude` local trabalha na
@@ -651,6 +657,7 @@ perennia/core/           lógica — sem interface, sem rádio, inteiramente tes
   food_pyramid.py    a alimentação (vezes do diário) ao lado da pirâmide de 2026
   thresholds.py      sugestões de limiares (FTP, LTHR, FC máx., ritmos) dos testes e atividades
   claude_requests.py os pedidos ao Claude Code: a pasta do pedido e o `claude` local (stdin)
+  segment_view.py    ver um segmento como no VeloViewer: amostras, números do troço, Fiets
   programs.py        planos de X semanas: formato, validação, calendário, cargas
   program_library.py os planos que vêm com a aplicação e o ficheiro modelo
   profile.py         perfil por desporto: tipo de ciclista, perfil de força
@@ -742,6 +749,7 @@ perennia/ui/             app.py (ecrãs) · sport_screens.py (força, construtor
                      body_screens.py (medições corporais) · food_screens.py (pirâmide alimentar) ·
                      threshold_screens.py (sugestões de limiares) ·
                      claude_screens.py (pedir uma alteração ao Claude Code, F6) ·
+                     segment_view_screens.py (mapa, 3D, altimetria e cortar troços) ·
                      program_screens.py (planos de X semanas) · profile_screens.py (Perfil) ·
                      widgets.py (inclui a barra do topo e os separadores)
 perennia/paths.py        onde está a aplicação (script ou executável)
@@ -755,7 +763,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1878 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1903 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

@@ -2639,6 +2639,91 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 57: ver um segmento como no VeloViewer (mapa, 3D, altimetria e cortar troços)
+
+Um segmento (ou uma rota inteira) num ecrã só, como no VeloViewer: a **lista à esquerda** (o
+troço e os números dele) e, à direita, o **mapa**, o **3D** e a **altimetria**. Abre-se:
+
+- num segmento (menu **Rotas** → Segmentos / Perennia / Strava → Enter): **Ver mapa, 3D e
+  altimetria**;
+- num segmento da **Biblioteca** do Strava: **Ver mapa e altimetria** (ligado a uma rota tem
+  tudo; sem rota o Strava só dá o traçado, e mostra-se o mapa e a distância);
+- numa rota: **Explorar: mapa, 3D, cortar** (na ficha da rota) ou **Explorar: mapa, 3D e
+  altimetria** (Enter num .gpx do menu Rotas).
+
+**Os painéis:**
+
+- **Altimetria** — o perfil **colorido pela inclinação**, com a **inclinação média de cada km**
+  por cima (ou de cada 100 m, 250 m, 500 m, 2 km… conforme cabem), as altitudes e os km.
+  Numa vista da rota inteira, o segmento fica marcado numa faixa por cima.
+- **Mapa** — o traçado visto de cima (o norte para cima), colorido pela inclinação, com o
+  **início** (verde), o **fim** (vermelho), as **marcas de km**, a **escala** e o **N**.
+- **3D** — o relevo em perspetiva: uma «cortina» colorida pela inclinação por cima da sombra do
+  traçado no chão. **Arrasta com o rato** para rodar (esquerda/direita) e inclinar (cima/baixo),
+  ou usa as listas **3D: rodar**, **3D: inclinar** e **3D: exagero** (automático: o relevo ocupa
+  cerca de um terço da altura).
+
+**Cortar um troço:** **arrasta o rato no perfil**, ou escolhe **Início** e **Fim** nas listas. O
+troço fica forte no perfil, **no mapa e no 3D** (o resto esbatido), e a lista mostra os números
+dele:
+
+| Número | O que é |
+|---|---|
+| Distância | do início ao fim do troço |
+| Subida · descida | a soma do que sobe e do que desce (a líquida no texto do rato) |
+| Inclinação | a média do troço e a mais alta a cada passo (10 m, opção) |
+| Máx. em 100 m / 500 m / 1 km | a inclinação média mais alta nessa distância seguida (as janelas são opção) |
+| Altitude | a mínima e a máxima (o início e o fim no texto do rato) |
+| Dificuldade | o **índice Fiets** (H² / (D × 10) + (T − 1000) / 1000) e a **categoria** (4 a HC, pela distância × inclinação, como as subidas das rotas) |
+| Inclinações | quantos km e que % do troço em cada faixa de inclinação |
+| Subidas | as subidas detetadas da rota que passam no troço (Enter corta essa subida) |
+
+Passar o rato pelo perfil mostra o ponto **no mapa e no 3D** e o km, a altitude e a inclinação.
+**Aproximar ao troço** faz do troço a vista toda (perfil, mapa e 3D); **Ver tudo** volta atrás;
+**Troço = a vista toda** desfaz o corte. **Mapa enquadra: o troço** aproxima só o mapa.
+**Guardar como segmento** abre o editor de segmentos com o início e o fim do troço (dás-lhe o
+nome e guardas): fica um segmento da Perennia, com tempos nas sessões feitas na rota.
+
+**Strava e IA.** O acordo da API do Strava não deixa que os dados que vêm da API (segmentos,
+esforços, PR, KOM, a biblioteca) vão para IA. Nesta ronda:
+
+- os segmentos do Strava nas listas (a ficha da rota, os separadores de Segmentos), a biblioteca e
+  as fichas de um segmento do Strava ficam **fora do F1/F2** e dos **pedidos ao Claude (F6)**
+  — antes, as linhas de um segmento do Strava na ficha da rota iam no resumo da página;
+- um ecrã com dados do Strava diz «Este ecrã mostra dados do Strava: não vão para a IA» se
+  carregares em F1/F2;
+- o visualizador de um segmento do Strava não vai para a IA; o de uma rota ou de um segmento da
+  Perennia vai (com os números do troço).
+
+As atividades vêm dos teus ficheiros (Garmin/GarminDB, .fit, .tcx, .gpx, TrainingPeaks) ou do
+`.csv` da **exportação dos teus dados** do Strava — que é teu, não da API. As contas do
+visualizador são **locais** (nada sai da máquina).
+
+**Opções novas** (Definições → Avançado → **Ver segmento (mapa, 3D, altimetria)**):
+
+| Opção | Valores | Por omissão | Para quê |
+|---|---|---|---|
+| Passo das contas (`segview_step_m`) | 2 a 100 m | 10 m | uma rota enorme usa um passo maior sozinha (no máximo 4000 pontos) |
+| Suavizar a altitude em (`segview_smooth_m`) | 0 a 500 m | 40 m | média móvel; tira os picos falsos das inclinações máximas |
+| Faixas de inclinação (`segview_bands`) | texto | `-4,0,3,6,9,12` | os limites (%): as cores e a distribuição das inclinações (até 9) |
+| Inclinação máxima em (`segview_windows`) | texto | `100,500,1000` | até 4 janelas (20 m a 50 km) |
+| 3D: exagero da altitude (`segview_exag`) | automático · 1× · 2× · 3× · 5× · 10× · 20× | automático | |
+| 3D: rotação inicial (`segview_yaw`) | 0 a 345° | 30° | |
+| 3D: inclinação da câmara (`segview_pitch`) | 10 a 80° | 35° | |
+| Painel de cima (`segview_top`) | mapa e 3D · só o mapa · só o 3D | mapa e 3D | |
+| Um segmento mostra (`segview_frame`) | o segmento · a rota inteira | o segmento | |
+| Listas de início e fim: de quanto em quanto (`segview_pick_m`) | 10 a 5000 m | 100 m | |
+| Perfil: espaço de cada etiqueta de inclinação (`segview_label_px`) | 24 a 160 px | 46 px | menos = mais etiquetas |
+| Largura da lista (`segview_list_pct`) | 24 a 60 % | 34 % | o resto é o mapa, o 3D e o perfil |
+| Mapa: marcas de km (`segview_map_marks`) | automático · sem marcas · cada km · cada 5 km · cada 10 km | automático | |
+
+**Correção:** o grupo das opções dos pedidos ao Claude Code dizia «(F3)»; é **F6**.
+
+**Base de dados:** nada de novo (usa as rotas e os segmentos que já existem); as opções novas vão
+com as Definições no backup. Não é preciso fazer nada à base de dados. *Rebuild:* sem pacotes
+novos; dois módulos novos (`perennia/core/segment_view.py` e
+`perennia/ui/segment_view_screens.py`).
+
 ### Ronda 56: pedir uma alteração ao Claude Code a partir do ecrã onde estás (F6)
 
 Estás num ecrã qualquer e queres mudar alguma coisa nele: carrega em **F6** (ou no botão
@@ -3887,6 +3972,19 @@ de omissão. Não estão disponíveis durante uma sessão.
 | Caminho do comando «claude» (`claude_req_cli_path`) | texto | vazio (procura no PATH) | |
 | Pasta do projeto (`claude_req_repo_dir`) | texto | vazio (a da aplicação) | a pasta com o `main.py` e `perennia/` |
 | Conversas guardadas na lista (`claude_req_history`) | 10 a 1000 | 100 | |
+| Passo das contas (`segview_step_m`) | 2 a 100 m | 10 m | ver segmento: uma rota enorme usa um passo maior |
+| Suavizar a altitude em (`segview_smooth_m`) | 0 a 500 m | 40 m | média móvel da altitude |
+| Faixas de inclinação (`segview_bands`) | texto | `-4,0,3,6,9,12` | as cores e a distribuição das inclinações |
+| Inclinação máxima em (`segview_windows`) | texto | `100,500,1000` | até 4 janelas |
+| 3D: exagero da altitude (`segview_exag`) | automático · 1× … 20× | automático | |
+| 3D: rotação inicial (`segview_yaw`) | 0 a 345° | 30° | |
+| 3D: inclinação da câmara (`segview_pitch`) | 10 a 80° | 35° | |
+| Painel de cima (`segview_top`) | mapa e 3D · só o mapa · só o 3D | mapa e 3D | |
+| Um segmento mostra (`segview_frame`) | o segmento · a rota inteira | o segmento | |
+| Listas de início e fim: de quanto em quanto (`segview_pick_m`) | 10 a 5000 m | 100 m | |
+| Perfil: espaço de cada etiqueta de inclinação (`segview_label_px`) | 24 a 160 px | 46 px | |
+| Largura da lista (`segview_list_pct`) | 24 a 60 % | 34 % | |
+| Mapa: marcas de km (`segview_map_marks`) | automático · sem · 1 · 5 · 10 km | automático | |
 | Assistente de saúde: período recente (`health_window_days`) | 3 a 60 d | 14 d | os dias mais recentes, que se comparam com o período de base |
 | Assistente de saúde: período de base (`health_baseline_days`) | 14 a 365 d | 90 d |  |
 | Sono: mínimo desejável (`health_sleep_min_h`) | 4 a 10 h | 7 h |  |
@@ -6366,7 +6464,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1786 testes a passar).
+**Verificado com testes automáticos nesta versão** (1903 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,

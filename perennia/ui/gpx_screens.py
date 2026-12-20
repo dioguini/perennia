@@ -410,6 +410,11 @@ class GpxActions(PopupMixin, Screen):
                                 "ou do rolo", "a «GPX - MANUAL CONVERTED» route: the treadmill "
                                 "or trainer settings"),
                       action=self._convert),
+                 Item(tr("Explorar: mapa, 3D e altimetria", "Explore: map, 3D and profile"),
+                      data="viewer", detail=tr("como no VeloViewer: arrasta no perfil para "
+                                               "cortar um troço", "like VeloViewer: drag on "
+                                               "the profile to cut a section"),
+                      action=lambda: self._go(lambda: self._viewer())),
                  Item(tr("Abrir a rota", "Open the route"), data="open",
                       detail=tr("subidas, segmentos e as sessões feitas nela",
                                 "climbs, segments and the sessions done on it"),
@@ -433,6 +438,10 @@ class GpxActions(PopupMixin, Screen):
     def _open(self) -> None:
         from perennia.ui.route_screens import RouteOverview
         self.app.push(RouteOverview(self.app, self.rid))
+
+    def _viewer(self) -> None:
+        from perennia.ui.segment_view_screens import open_viewer
+        open_viewer(self.app, "route", self.rid)
 
     def _toggle(self) -> None:
         a = self.app
