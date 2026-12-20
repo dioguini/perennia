@@ -89,7 +89,11 @@ class GymHub(SportHub):
             self.modality_filter = None
         name = next((m.name for m, _w, _p in groups if m.key == self.modality_filter),
                     tr("todas", "all"))
+        # (ronda 59) «Tradutor de treinos»: o treino escrito (séries e repetições) → treino
+        from perennia.ui.workout_translator_screens import translator_item
         items = [plans_item(a), import_item(a, "gym", on_done=lambda wid: self.enter()),
+                 translator_item(a, self.modality_filter, on_done=lambda ids: self.enter(),
+                                 top=False),
                  Item(tr("Modalidade: {m}", "Modality: {m}", m=name) + " ▾", top=True,
                       action=self.pick_modality, data="modality")]
         secs = st.plan_seconds_all(a.db)

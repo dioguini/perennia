@@ -377,6 +377,7 @@ class StrengthMenu(Screen):
 
     def enter(self) -> None:
         a = self.app
+        from perennia.ui.workout_translator_screens import translator_item
         self.chrome.set(t("home.strength"), self._hr_status(), self.footer())
         self.list.set_items([
             Item(t("str.train"), detail=t("str.train_detail"),
@@ -387,6 +388,7 @@ class StrengthMenu(Screen):
                  action=lambda: a.push(LapSessionScreen(a, "conditioning"))),
             Item(t("menu.builder"), detail=t("str.builder_detail"),
                  action=lambda: a.push(StrengthBuilder(a))),
+            translator_item(a, "strength", top=False),
             Item(t("str.history"), action=lambda: a.push(StrengthHistory(a))),
             Item(t("menu.statistics"), action=lambda: a.push(StrengthStatsScreen(a))),
             Item(t("menu.devices"), detail=t("str.hr_hint"),

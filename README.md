@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1915 testes
+python -m unittest discover -s tests -t .       # 1955 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -64,6 +64,12 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 59** — **Tradutor de treinos**: escreve ou cola o treino em texto (corrido ou por pontos:
+  «Supino 4x8 60 kg, descanso 2 min», «3 séries de 10 de agachamento», A1/A2, «Circuito 3 voltas:»,
+  EMOM, «Dia 1»…) e a Perennia traduz para o construtor por blocos — séries, repetições,
+  intervalos, pirâmides, tempo, distância, carga (kg/lb), % 1RM, RPE, RIR, descansos, supersets,
+  circuitos, aquecimento; vê-se o resultado antes, troca-se um exercício por outro, e abre-se no
+  construtor ou guarda-se. Local, sem IA. Ver «Ronda 59» no RUN.md.
 - **Ronda 58** — **Ver um segmento como no VeloViewer**: num segmento ou numa rota, o **perfil
   colorido pela inclinação** (com a inclinação de cada km), o **mapa** e o **3D** (roda com o
   rato); **arrastar no perfil corta um troço**, que fica marcado no mapa e no 3D, com distância,
@@ -666,6 +672,7 @@ perennia/core/           lógica — sem interface, sem rádio, inteiramente tes
   thresholds.py      sugestões de limiares (FTP, LTHR, FC máx., ritmos) dos testes e atividades
   claude_requests.py os pedidos ao Claude Code: a pasta do pedido e o `claude` local (stdin)
   segment_view.py    ver um segmento como no VeloViewer: amostras, números do troço, Fiets
+  workout_translator.py  o tradutor de treinos: texto (séries e repetições) → construtor por blocos
   vault.py           a exportação para o cofre do Obsidian: sessões, .fit, semanas, meses, saúde
   programs.py        planos de X semanas: formato, validação, calendário, cargas
   program_library.py os planos que vêm com a aplicação e o ficheiro modelo
@@ -759,6 +766,7 @@ perennia/ui/             app.py (ecrãs) · sport_screens.py (força, construtor
                      threshold_screens.py (sugestões de limiares) ·
                      claude_screens.py (pedir uma alteração ao Claude Code, F6) ·
                      segment_view_screens.py (mapa, 3D, altimetria e cortar troços) ·
+                     workout_translator_screens.py (o tradutor de treinos) ·
                      program_screens.py (planos de X semanas) · profile_screens.py (Perfil) ·
                      widgets.py (inclui a barra do topo e os separadores)
 perennia/paths.py        onde está a aplicação (script ou executável)
@@ -772,7 +780,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1915 testes: núcleo, protocolos, força, remo, saúde,
+tests/               1955 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```
