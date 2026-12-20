@@ -219,6 +219,8 @@ class BackupScreen(Screen):
                        action=lambda: self._toggle("ligacoes"), data=("comp", "ligacoes")),
                   Item("Power BI", button=True,
                        action=self._export_powerbi),
+                  Item(tr("Cofre do Obsidian", "Obsidian vault"), button=True,
+                       action=self._export_vault),
                   Item(tr("Exportar", "Export"), button=True, primary=True,
                        enabled=bool(self.chosen), action=self._export)]
         self.chrome.set(tr("Backups e reposição", "Backups and restore"),
@@ -273,6 +275,18 @@ class BackupScreen(Screen):
                     "{t} tables · {n} rows · open Perennia.pbids (or the Excel) in Power BI "
                     "Desktop; next time just «Refresh» · It is in {p}",
                     t=len(m["tables"]), n=rows, p=folders_shown(m["path"], a.data_dir)))
+
+    def _export_vault(self) -> None:
+        """(Ronda 57) Tudo para o cofre do Obsidian (<cofre>/Perennia), sem duplicar."""
+        from perennia.core import vault
+        a = self.app
+        try:
+            m = vault.export(a.db, full=True, data_dir=a.data_dir)
+        except Exception as e:
+            a.notify(tr("Não foi possível exportar para o cofre", "Could not export to the vault"),
+                     str(e))
+            return
+        a.notify(tr("Exportado para o cofre", "Exported to the vault"), vault.summary_text(m))
 
     # --------------------------------------------------------------- repor
 

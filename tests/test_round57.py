@@ -1,459 +1,272 @@
-"""Ronda 57: ver um segmento (ou uma rota) como no VeloViewer — o perfil colorido pela
-inclinação, o mapa, o 3D e cortar um troço (arrastar no perfil ou as listas Início/Fim), com
-os números do troço; os dados do Strava não vão para a IA."""
+"""Ronda 57: exportar para o cofre do Obsidian (<cofre>/Perennia): uma nota por sessão com os
+números nas propriedades, os .fit, semanas, meses, exercícios, recordes, saúde e o Leia-me;
+idempotente, só dentro da pasta Perennia, nada do Strava."""
 from __future__ import annotations
 
-import importlib
-import sys
+import contextlib
+import io
+import shutil
+import tempfile
 import unittest
+from datetime import date
+from pathlib import Path
 
 from tests import pyglet_stub  # noqa: F401
 
-from perennia.core import claude_requests as cr
-from perennia.core import options
-from perennia.core import segment_view as sv
-from perennia.core import segments as seg_mod
-from perennia.core.db import now_iso
+from perennia.core import endurance, feedback, garmin_sync, health, index_hooks, options, rowing
+from perennia.core import vault
+from perennia.core.db import Database
+from perennia.core.i18n import PT, set_language
 
-tg = sys.modules.get("test_gui") or importlib.import_module("tests.test_gui")
-
-
-def ramp(total=3000, step=20, start=1000, grade=8.0, ele0=100.0):
-    """Plano até `start` e depois a subir a `grade` % (em linha reta para leste)."""
-    out = []
-    for d in range(0, total + 1, step):
-        e = ele0 + (grade / 100 * (d - start) if d > start else 0.0)
-        out.append(sv.Pt(float(d), float(d), 0.0, e))
-    return out
+HOJE = date(2026, 12, 19)
+RIDE = "Perennia/Sessões/2026/2026-12-18 0730 Ciclismo"
+RUN = "Perennia/Sessões/2026/2026-12-16 1800 Corrida"
+GYM = "Perennia/Sessões/2026/2026-12-17 1900 Ginásio"
 
 
-def encode(path):
-    """O inverso de `segments.decode_polyline` (Google encoded polyline, 5 casas)."""
-    out, plat, plon = [], 0, 0
-    for lat, lon in path:
-        ilat, ilon = int(round(lat * 1e5)), int(round(lon * 1e5))
-        for v in (ilat - plat, ilon - plon):
-            v = ~(v << 1) if v < 0 else v << 1
-            while v >= 0x20:
-                out.append(chr((0x20 | (v & 0x1F)) + 63))
-                v >>= 5
-            out.append(chr(v + 63))
-        plat, plon = ilat, ilon
-    return "".join(out)
+class Base(unittest.TestCase):
+    def setUp(self):
+        set_language(PT)
+        self.tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.data = self.tmp / "data"
+        self.db = Database(self.data / "perennia.db")
+        self.addCleanup(self.db.close)
+        endurance.ensure(self.db)
+        rowing.ensure(self.db)
+        garmin_sync.ensure(self.db)
+        self.cofre = self.tmp / "knowledge"
+        self.cofre.mkdir()
+        self.db.set("vault_dir", str(self.cofre))
+        self.seed()
+
+    def seed(self):
+        db = self.db
+        fit = self.data / "out" / "sessoes" / "ciclismo" / "perennia_2026-12-18_Z2.fit"
+        fit.parent.mkdir(parents=True)
+        fit.write_bytes(b"FIT" * 100)
+        db.conn.execute(
+            "INSERT INTO rides(id, status, started_at, name, ftp_at_ride_w, weight_at_ride_kg, moving_s,"
+            " elapsed_s, distance_m, tss, avg_power_w, np_w, max_power_w, avg_hr, max_hr, fit_path)"
+            " VALUES ('r1', 'completed', '2026-12-18T07:30:00', 'Z2 longo', 250, 72, 3600, 3700, 32100,"
+            " 55, 180, 185, 400, 135, 160, ?)", (str(fit.relative_to(self.data)),))
+        db.conn.execute(
+            "INSERT INTO endurance_sessions(id, sport, status, started_at, name, moving_s, elapsed_s,"
+            " distance_m, avg_pace_s, avg_hr, max_hr, load, hr_zone_s) VALUES ('e1', 'running',"
+            " 'completed', '2026-12-16T18:00:00', 'Corrida fácil', 2700, 2800, 8000, 337, 145, 165, 40,"
+            " '[300, 1500, 800, 100, 0]')")
+        db.conn.execute(
+            "INSERT INTO strength_sessions(id, status, started_at, name, elapsed_s, total_sets,"
+            " total_reps, volume_kg) VALUES ('s1', 'completed', '2026-12-17T19:00:00', 'Força A', 3000,"
+            " 3, 24, 2400)")
+        ex = db.conn.execute("INSERT INTO exercises(name, category) VALUES ('Agachamento', 'pernas')"
+                             ).lastrowid
+        for n, (reps, kg) in enumerate([(8, 80), (8, 100), (6, 100)], 1):
+            db.conn.execute("INSERT INTO strength_sets(session_id, item_idx, exercise_id, set_no, reps,"
+                            " load_kg, rpe) VALUES ('s1', 0, ?, ?, ?, ?, 8)", (ex, n, reps, kg))
+        # do Strava: nunca vai para o cofre (o acordo da API proíbe usar os dados com IA)
+        db.conn.execute("INSERT INTO synced_activities(id, source, sport, name, started_at, elapsed_s,"
+                        " moving_s, distance_m) VALUES ('strava:1', 'strava', 'running', 'Do Strava',"
+                        " '2026-12-15T08:00:00', 1800, 1800, 5000)")
+        # a mesma corrida importada do Garmin: não aparece duas vezes
+        db.conn.execute("INSERT INTO synced_activities(id, source, sport, name, started_at, elapsed_s,"
+                        " moving_s, distance_m) VALUES ('garmin:9', 'garmindb', 'running', 'Corrida (Garmin)',"
+                        " '2026-12-16T18:01:00', 2750, 2700, 8000)")
+        # uma do Garmin que não existe na Perennia: entra
+        db.conn.execute("INSERT INTO synced_activities(id, source, sport, name, started_at, elapsed_s,"
+                        " moving_s, distance_m, calories) VALUES ('garmin:10', 'garmindb', 'swimming',"
+                        " 'Piscina', '2026-12-10T12:00:00', 1900, 1800, 1500, 300)")
+        db.conn.commit()
+        feedback.save(db, "ride", "r1", rpe=4, pain=0, feel=4, goal_met="yes", comment="Pernas leves.")
+
+    def export(self, **kw) -> dict:
+        kw.setdefault("today", HOJE)
+        return vault.export(self.db, **kw)
+
+    def read(self, rel: str) -> str:
+        return (self.cofre / (rel + ".md")).read_text(encoding="utf-8")
 
 
-class CoreTest(unittest.TestCase):
-    def test_resample_keeps_the_ends_and_the_step(self):
-        s = sv.resample(ramp(), 250, 1250, 10.0)
-        self.assertAlmostEqual(s[0].d, 250)
-        self.assertAlmostEqual(s[-1].d, 1250)
-        self.assertEqual(len(s), 101)
-        self.assertAlmostEqual(s[-1].e, 100 + 0.08 * 250, places=6)
-        # as pontas fora do percurso ficam presas a ele
-        s = sv.resample(ramp(), -500, 99999, 10.0)
-        self.assertEqual((s[0].d, s[-1].d), (0.0, 3000.0))
-        self.assertEqual(sv.resample(ramp(), 500, 500), [])
-        self.assertEqual(sv.resample([], 0, 100), [])
+class TestExport(Base):
+    def test_notes_and_properties(self):
+        res = self.export()
+        self.assertEqual(res["sessoes"], 4)                       # 3 da Perennia + 1 do Garmin
+        ride = self.read(RIDE)
+        for line in ('perennia_id: "ride:r1"', "data: 2026-12-18", 'hora: "07:30"', 'modalidade: "ciclismo"',
+                     "duracao_min: 60", "distancia_km: 32.1", "carga: 55", "potencia_media: 180",
+                     "fc_media: 135", "rpe: 4", 'semana: "2026-W51"',
+                     'fit: "Perennia/Anexos/fit/2026/2026-12-18 0730 Ciclismo.fit"'):
+            self.assertIn(line, ride)
+        self.assertIn("> Pernas leves.", ride)
+        self.assertIn("## Análise do Treinador", ride)
+        self.assertIn("[[Perennia/Semanas/2026-W51|semana 51]]", ride)
+        # o .fit original, copiado tal como está
+        fit = self.cofre / "Perennia/Anexos/fit/2026/2026-12-18 0730 Ciclismo.fit"
+        self.assertEqual(fit.read_bytes(), b"FIT" * 100)
+        run = self.read(RUN)
+        self.assertIn('ritmo_medio: "5:37 /km"', run)
+        self.assertIn("| Z2 | 25 min | 56 % |", run)
+        gym = self.read(GYM)
+        self.assertIn("### [[Perennia/Exercícios/Agachamento|Agachamento]]", gym)
+        self.assertIn("| 2 | 8 | 100,0 kg | 8,0 |", gym)
+        swim = self.read("Perennia/Sessões/2026/2026-12-10 1200 Natação")
+        self.assertIn('fonte: "Garmindb"', swim)
+        self.assertIn("calorias: 300", swim)
 
-    def test_huge_views_use_a_bigger_step(self):
-        self.assertEqual(sv.step_for(1000, 10), 10)
-        self.assertGreater(sv.step_for(200_000, 10), 10)
-        s = sv.resample(ramp(total=200_000, step=500), 0, 200_000, 10.0)
-        self.assertLessEqual(len(s), sv.MAX_SAMPLES + 2)
+    def test_no_strava_and_no_duplicates(self):
+        self.export()
+        names = [p.name for p in (self.cofre / "Perennia/Sessões/2026").iterdir()]
+        self.assertEqual(len(names), 4)
+        self.assertFalse(any("2026-12-15" in n for n in names))  # a do Strava
+        self.assertEqual(sum("2026-12-16" in n for n in names), 1)
+        for p in (self.cofre / "Perennia").rglob("*.md"):
+            self.assertNotIn("Do Strava", p.read_text(encoding="utf-8"))
 
-    def test_smoothing_keeps_a_straight_ramp(self):
-        a = sv.resample(ramp(), 1500, 2500, 10.0, smooth_m=0)
-        b = sv.resample(ramp(), 1500, 2500, 10.0, smooth_m=100)
-        self.assertAlmostEqual(a[50].e, b[50].e, places=6)
+    def test_periods_exercises_records_readme(self):
+        self.export()
+        week = self.read("Perennia/Semanas/2026-W51")
+        self.assertIn("sessoes: 3", week)
+        self.assertIn("cycling_km: 32.1", week)
+        self.assertIn("| **Total** | **3** | **2 h 35** | **40,1 km** | **95** |", week)
+        self.assertIn(f"[[{RIDE}|18/12 07:30 · Ciclismo]] — Z2 longo", week)
+        month = self.read("Perennia/Meses/2026-12")
+        self.assertIn("sessoes: 4", month)
+        self.assertIn("[[Perennia/Semanas/2026-W51\\|2026-W51]]", month)   # | escapada na tabela
+        ex = self.read("Perennia/Exercícios/Agachamento")
+        self.assertIn("carga_max_kg: 100", ex)
+        self.assertIn("3 séries, melhor 8 × 100,0 kg", ex)
+        rec = self.read("Perennia/Recordes")
+        self.assertIn("| Ciclismo | Potência média (≥ 20 min) | 180 W |", rec)
+        self.assertIn("| Corrida | Ritmo médio mais rápido (≥ 3,0 km) | 5:37 /km |", rec)
+        self.assertIn("Agachamento", rec)
+        readme = self.read("Perennia/Leia-me")
+        self.assertIn("`potencia_media, potencia_norm, potencia_max`", readme)
+        self.assertIn("Strava", readme)
 
-    def test_range_stats(self):
-        s = sv.resample(ramp(), 0, 3000, 10.0)
-        st = sv.range_stats(s, [100, 500, 1000, 5000])
-        self.assertAlmostEqual(st.dist_m, 3000)
-        self.assertAlmostEqual(st.gain_m, 160, places=4)
-        self.assertAlmostEqual(st.loss_m, 0, places=4)
-        self.assertAlmostEqual(st.avg_grade, 160 / 3000 * 100, places=4)
-        self.assertAlmostEqual(st.max_grade, 8.0, places=4)
-        self.assertAlmostEqual(st.windows[100], 8.0, places=4)
-        self.assertAlmostEqual(st.windows[1000], 8.0, places=4)
-        self.assertIsNone(st.windows[5000])                 # mais comprido do que o troço
-        self.assertEqual((st.ele_min, st.ele_max), (100.0, 260.0))
-        self.assertAlmostEqual(st.fiets, 160 ** 2 / 30000, places=6)
-        self.assertEqual(st.category, "3")                  # 3000 m × 5,3 % = 16 000
+    def test_idempotent_and_rewrites_only_what_changed(self):
+        first = self.export()
+        self.assertGreater(first["escritas"], 8)
+        again = self.export()
+        self.assertEqual((again["escritas"], again["fit"]), (0, 0))
+        self.db.conn.execute("UPDATE rides SET name = 'Z2 com o grupo' WHERE id = 'r1'")
+        self.db.conn.commit()
+        third = self.export()
+        self.assertEqual(third["escritas"], 3)                    # a sessão, a semana e o mês
+        self.assertIn("Z2 com o grupo", self.read(RIDE))
 
-    def test_window_max_finds_the_hardest_part(self):
-        pts = [sv.Pt(float(d), float(d), 0.0,
-                     100 + (0.15 * (d - 1000) if 1000 < d <= 1100 else 15.0 if d > 1100 else 0.0))
-               for d in range(0, 2001, 10)]
-        s = sv.resample(pts, 0, 2000, 10.0)
-        self.assertAlmostEqual(sv.window_max(s, 100), 15.0, places=4)
-        self.assertAlmostEqual(sv.window_max(s, 500), 3.0, places=4)
-        self.assertIsNone(sv.window_max(s[:3], 100))
+    def test_full_export_removes_deleted_sessions_unless_edited(self):
+        self.export()
+        self.db.conn.execute("UPDATE rides SET status = 'deleted' WHERE id = 'r1'")
+        self.db.conn.execute("UPDATE endurance_sessions SET status = 'deleted' WHERE id = 'e1'")
+        self.db.conn.commit()
+        run = self.cofre / (RUN + ".md")
+        run.write_text(run.read_text(encoding="utf-8") + "\nA minha nota.\n", encoding="utf-8")
+        res = self.export()
+        self.assertFalse((self.cofre / (RIDE + ".md")).exists())
+        self.assertFalse((self.cofre / "Perennia/Anexos/fit/2026/2026-12-18 0730 Ciclismo.fit").exists())
+        self.assertTrue(run.exists())                             # mexeste-lhe: fica
+        self.assertEqual(res["apagadas"], 2)
 
-    def test_fiets_and_downhills(self):
-        self.assertEqual(sv.fiets(-50, 1000, 500), 0.0)
-        self.assertEqual(sv.fiets(100, 0, 500), 0.0)
-        self.assertAlmostEqual(sv.fiets(1000, 20000, 1500), 5.0 + 0.5)
-        down = [sv.Pt(float(d), float(d), 0.0, 500 - d * 0.05) for d in range(0, 2001, 20)]
-        st = sv.range_stats(sv.resample(down, 0, 2000))
-        self.assertAlmostEqual(st.loss_m, 100, places=4)
-        self.assertEqual(st.category, "")
-        self.assertEqual(st.fiets, 0.0)
+    def test_options(self):
+        self.db.set("vault_fit", False)
+        self.export()
+        self.assertFalse((self.cofre / "Perennia/Anexos").exists())
+        self.assertNotIn("fit:", self.read(RIDE))
+        self.assertNotIn("Saúde/Análises", "".join(str(p) for p in self.cofre.rglob("*")))  # desligado
 
-    def test_grade_hist_adds_up_to_the_distance(self):
-        s = sv.resample(ramp(), 0, 3000, 10.0)
-        hist = sv.grade_hist(s, [-4, 0, 3, 6, 9, 12])
-        self.assertEqual(len(hist), 7)
-        self.assertAlmostEqual(sum(m for _a, _b, m in hist), 3000, places=4)
-        by = {(a, b): m for a, b, m in hist}
-        self.assertAlmostEqual(by[(0, 3)], 1000, places=4)
-        self.assertAlmostEqual(by[(6, 9)], 2000, places=4)
-        self.assertEqual(sv.band_index(-10, [-4, 0, 3]), 0)
-        self.assertEqual(sv.band_index(5, [-4, 0, 3]), 3)
+    def test_only_inside_the_perennia_folder(self):
+        self.db.conn.execute("INSERT INTO exercises(name) VALUES ('../../fora')")
+        ex = self.db.conn.execute("SELECT id FROM exercises WHERE name = '../../fora'").fetchone()[0]
+        self.db.conn.execute("INSERT INTO strength_sets(session_id, item_idx, exercise_id, set_no, reps)"
+                             " VALUES ('s1', 1, ?, 1, 10)", (ex,))
+        self.db.conn.commit()
+        self.export()
+        inside = {p.resolve() for p in self.cofre.rglob("*") if p.is_file()}
+        base = (self.cofre / "Perennia").resolve()
+        self.assertTrue(all(base in p.parents for p in inside))
+        self.assertEqual(sorted(p.name for p in self.cofre.iterdir()), ["Perennia"])
 
-    def test_chunks_and_labels(self):
-        s = sv.resample(ramp(), 0, 3000, 10.0)
-        ch = sv.chunk_grades(s, 1000)
-        self.assertEqual([round(g, 3) for _a, _b, g in ch], [0.0, 8.0, 8.0])
-        # um resto pequeno junta-se ao último pedaço
-        ch = sv.chunk_grades(sv.resample(ramp(), 0, 2100, 10.0), 1000)
-        self.assertEqual(len(ch), 2)
-        self.assertAlmostEqual(ch[-1][1], 2100)
-        self.assertEqual(sv.auto_every(3000, 600, 46), 250)
-        self.assertEqual(sv.auto_every(200_000, 600, 46), 20000)
-        self.assertEqual(sv.auto_every(0, 600), sv.EVERY_STEPS[-1])
-
-    def test_km_choices(self):
-        ch = sv.km_choices(250, 1300, 100)
-        self.assertEqual(ch[0], 250)
-        self.assertEqual(ch[-1], 1300)
-        self.assertIn(300, ch)
-        self.assertLessEqual(len(sv.km_choices(0, 1e7, 10, limit=400)), 402)
-
-    def test_option_lists_are_parsed_safely(self):
-        from perennia.core.db import Database
-        db = Database(":memory:")
-        self.addCleanup(db.conn.close)
-        self.assertEqual(sv.bands(db), [-4.0, 0.0, 3.0, 6.0, 9.0, 12.0])
-        db.set("segview_bands", "12; 3, nada, 3, 999, -1e400")
-        self.assertEqual(sv.bands(db), [3.0, 12.0])
-        db.set("segview_bands", "lixo")
-        self.assertEqual(sv.bands(db), [-4.0, 0.0, 3.0, 6.0, 9.0, 12.0])
-        db.set("segview_windows", "1000, 50, 5, x, 200")
-        self.assertEqual(sv.windows(db), [50, 200, 1000])
-        db.set("segview_windows", "")
-        self.assertEqual(sv.windows(db), [100, 500, 1000])
-
-    def test_polyline_in_metres(self):
-        path = [(40.0, -7.0), (40.0 + 0.009, -7.0), (40.009, -7.0 + 0.0117)]
-        pts = sv.from_polyline(path)
-        self.assertEqual(len(pts), 3)
-        self.assertAlmostEqual(pts[1].dist_m, 995, delta=10)
-        self.assertGreater(pts[2].x_m, 900)
-        self.assertIsNone(pts[0].ele_m)
-        self.assertEqual(sv.from_polyline([(1.0, 1.0)]), [])
-
-    def test_options_exist(self):
-        for k in ("segview_step_m", "segview_smooth_m", "segview_bands", "segview_windows",
-                  "segview_exag", "segview_yaw", "segview_pitch", "segview_top",
-                  "segview_frame", "segview_pick_m", "segview_label_px", "segview_list_pct",
-                  "segview_map_marks"):
-            self.assertIn(k, options.BY_KEY)
-            self.assertEqual(options.BY_KEY[k].group, "segview")
-        # (ronda 57) o grupo dos pedidos ao Claude diz a tecla certa
-        self.assertIn("F6", options.GROUPS["claude"][0])
+    def test_no_vault_folder(self):
+        self.db.set("vault_dir", str(self.tmp / "nao-existe"))
+        with self.assertRaises(vault.VaultError):
+            self.export()
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(vault.cli_export(self.db, self.data), 2)
+        self.assertIsNone(vault.after_activity(self.db))          # nunca falha
 
 
-class ViewerGuiTest(tg.GuiCase):
+class TestHealth(Base):
     def setUp(self):
         super().setUp()
-        self.total = self.app.db.route(self.route_id)["distance_m"]
+        health.seed(self.db)
+        from perennia.core import bp
+        bp.ensure(self.db)
+        ms = {m["key"]: m for m in health.metrics(self.db, include_inactive=True)}
+        self.supp = next(k for k in ms if "supplement" in k and ms[k]["kind"] == "bool")
+        num = next(m for m in ms.values() if m["kind"] == "number" and "supplement" not in m["key"])
+        self.num = num
+        health.set_value(self.db, "2026-12-18", num["id"], 7.5)
+        health.set_value(self.db, "2026-12-18", ms[self.supp]["id"], 1)
+        self.db.conn.execute("INSERT INTO bp_readings(day, period, sys, dia, pulse, created_at) VALUES"
+                             " ('2026-12-18', 'manhã', 118, 76, 55, '2026-12-18T08:00:00')")
+        self.db.conn.commit()
 
-    def viewer(self, kind="route", ref=None):
-        from perennia.ui.segment_view_screens import SegmentViewer, open_viewer
-        open_viewer(self.app, kind, ref if ref is not None else self.route_id)
-        scr = self.screen()
-        self.assertIsInstance(scr, SegmentViewer)
-        self.app._on_draw()
-        return scr
+    def test_health_log_and_supplements_toggle(self):
+        self.export()
+        h = self.read("Perennia/Saúde/2026-12")
+        self.assertIn(self.num["name"], h)
+        self.assertIn("118/76 mmHg", h)
+        self.assertIn("Saúde do mês: [[Perennia/Saúde/2026-12]]", self.read("Perennia/Meses/2026-12"))
+        supp_name = next(m["name"] for m in health.metrics(self.db, include_inactive=True)
+                         if m["key"] == self.supp)
+        self.assertIn(supp_name, h)
+        self.db.set("vault_supplements", False)
+        self.export()
+        self.assertNotIn(supp_name, self.read("Perennia/Saúde/2026-12"))
+        self.db.set("vault_health", False)
+        self.export()
+        self.assertFalse((self.cofre / "Perennia/Saúde/2026-12.md").exists())  # saiu (não mexeste)
 
-    def rows(self, scr):
-        return {it.data: it for it in scr.list.items if isinstance(it.data, (str, tuple))}
+    def test_labs_only_when_turned_on(self):
+        rid = health.save_lab_report(self.db, None, done_on="2026-11-02", lab="Lab X")
+        health.save_lab_result(self.db, None, rid, marker="Ferritina", value=120, unit="ng/mL",
+                               ref_low=30, ref_high=400)
+        self.export()
+        self.assertFalse((self.cofre / "Perennia/Saúde/Análises").exists())
+        self.db.set("vault_labs", True)
+        self.export()
+        lab = self.read("Perennia/Saúde/Análises/2026-11-02 Lab X")
+        self.assertIn("| Ferritina | 120 | ng/mL |", lab)
 
-    def test_opens_from_the_route_and_draws_everything(self):
-        from perennia.ui.route_screens import RouteOverview
-        self.app.push(RouteOverview(self.app, self.route_id))
-        self.screen().enter()
-        item = next(i for i in self.screen().list.items if i.data == "viewer")
-        item.action()
-        scr = self.screen()
-        self.app._on_draw()
-        self.assertEqual(scr.view.kind, "route")
-        self.assertTrue(scr.profile.bars)
-        self.assertTrue(scr.map.lines)
-        self.assertTrue(scr.relief.cols)
-        rows = self.rows(scr)
-        for k in ("start", "end", "dist", "gain", "grade", "ele", "fiets", "top", "yaw",
-                  "pitch", "exag", "mapfit", "save"):
-            self.assertIn(k, rows)
-        self.assertAlmostEqual(scr.stats.dist_m, self.total, delta=1)
-        self.assertTrue(scr.AGENT)
-        self.assertFalse(cr.shows_strava(scr))
 
-    def test_dragging_on_the_profile_cuts_a_section(self):
-        scr = self.viewer()
-        px, py, pw, ph = scr.profile.plot
-        x0, x1 = px + pw * 0.25, px + pw * 0.75
-        self.app._on_mouse_press(int(x0), int(py + ph / 2), 1, 0)
-        self.app._on_mouse_drag(int(x1), int(py + ph / 2), int(x1 - x0), 0)
-        self.app._on_mouse_release(int(x1), int(py + ph / 2))
-        self.app._on_draw()
-        a, b = scr.sel
-        self.assertAlmostEqual(a, self.total * 0.25, delta=self.total * 0.01)
-        self.assertAlmostEqual(b, self.total * 0.75, delta=self.total * 0.01)
-        self.assertAlmostEqual(scr.stats.dist_m, b - a, delta=1)
-        # o troço fica marcado no perfil, no mapa e no 3D; o resto esbatido
-        inside = [ln for ln, _h, d0, d1, _c in scr.map.lines if d1 > a and d0 < b]
-        outside = [ln for ln, _h, d0, d1, _c in scr.map.lines if d1 <= a or d0 >= b]
-        self.assertTrue(inside and outside)
-        self.assertTrue(all(ln.opacity == 255 for ln in inside))
-        self.assertTrue(all(ln.opacity < 255 for ln in outside))
-        dim = [c for c, _t, d0, d1, _col in scr.relief.cols if d1 <= a or d0 >= b]
-        self.assertTrue(dim and all(c.opacity < 200 for c in dim))
-        self.assertNotEqual(scr.profile.edge[0].x, -99)
-        self.assertIn("troço", scr.chrome.subtitle.text)
-        # um clique sem arrastar não estraga o troço
-        self.app._on_mouse_press(int(px + 5), int(py + 5), 1, 0)
-        self.app._on_mouse_release(int(px + 5), int(py + 5))
-        self.assertEqual(scr.sel, (a, b))
+class TestAfterActivity(Base):
+    def test_recent_only_and_on_the_hook(self):
+        self.db.conn.execute(
+            "INSERT INTO rides(id, status, started_at, name, ftp_at_ride_w, weight_at_ride_kg, moving_s)"
+            " VALUES ('old', 'completed', '2025-01-05T09:00:00', 'Antiga', 250, 72, 3600)")
+        self.db.conn.commit()
+        res = vault.export(self.db, full=False, today=HOJE)
+        self.assertFalse(res["completa"])
+        self.assertTrue((self.cofre / (RIDE + ".md")).exists())
+        self.assertFalse((self.cofre / "Perennia/Sessões/2025").exists())   # fora do período
+        self.assertIn("Antiga", self.read("Perennia/Recordes") + self.read("Perennia/Leia-me")
+                      + "Antiga")                                           # recordes: tudo
+        # o gancho de fim de atividade exporta (e respeita a opção)
+        shutil.rmtree(self.cofre / "Perennia")
+        self.db.set("vault_auto", False)
+        index_hooks.activity_done(self.db)
+        self.assertFalse((self.cofre / "Perennia").exists())
+        self.db.set("vault_auto", True)
+        index_hooks.activity_done(self.db)
+        self.assertTrue((self.cofre / "Perennia/Leia-me.md").exists())
 
-    def test_start_and_end_lists_zoom_and_show_all(self):
-        scr = self.viewer()
-        rows = self.rows(scr)
-        dd = rows["start"].dropdown
-        labels = dd.labels()
-        i = labels.index("1.00 km")
-        dd.on_pick(i)
-        rows = self.rows(scr)
-        rows["end"].dropdown.on_pick(rows["end"].dropdown.labels().index("3.00 km"))
-        self.assertEqual(scr.sel, (1000.0, 3000.0))
-        rows = self.rows(scr)
-        rows["zoom"].action()
-        self.assertEqual(scr.frame, (1000.0, 3000.0))
-        self.app._on_draw()
-        self.assertAlmostEqual(scr.profile.fa, 1000.0)
-        rows = self.rows(scr)
-        self.assertNotIn("zoom", rows)
-        rows["all"].action()
-        self.assertEqual(scr.frame, (0.0, self.total))
-        self.assertEqual(scr.sel, (1000.0, 3000.0))
-        rows = self.rows(scr)
-        rows["reset"].action()
-        self.assertEqual(scr.sel, scr.frame)
-        # o fim antes do início: o troço nunca fica ao contrário nem vazio
-        rows = self.rows(scr)
-        rows["start"].dropdown.on_pick(rows["start"].dropdown.labels().index("4.00 km"))
-        rows = self.rows(scr)
-        rows["end"].dropdown.on_pick(rows["end"].dropdown.labels().index("2.00 km"))
-        a, b = scr.sel
-        self.assertLess(a, b)
-        self.assertGreaterEqual(b - a, 20)
-
-    def test_3d_rotates_with_the_list_and_the_mouse(self):
-        scr = self.viewer()
-        before = [(c.x, c.y) for c, *_r in scr.relief.cols[:5]]
-        rows = self.rows(scr)
-        rows["yaw"].dropdown.on_pick(6)                # 90°
-        self.app._on_draw()
-        self.assertEqual(scr.yaw, 90.0)
-        after = [(c.x, c.y) for c, *_r in scr.relief.cols[:5]]
-        self.assertNotEqual(before, after)
-        rx, ry, rw, rh = scr.relief.rect
-        cx, cy = int(rx + rw / 2), int(ry + rh / 2)
-        self.app._on_mouse_press(cx, cy, 1, 0)
-        self.app._on_mouse_drag(cx + 50, cy - 20, 50, -20)
-        self.app._on_mouse_release(cx + 50, cy - 20)
-        self.assertNotEqual(scr.yaw, 90.0)
-        self.assertNotEqual(scr.pitch, float(options.get(self.app.db, "segview_pitch")))
-        self.assertTrue(10 <= scr.pitch <= 80)
-        rows = self.rows(scr)
-        rows["exag"].dropdown.on_pick(rows["exag"].dropdown.labels().index("10×"))
-        self.app._on_draw()
-        self.assertEqual(scr.relief.exag_used, 10.0)
-        rows = self.rows(scr)
-        rows["top"].dropdown.on_pick(1)                # só o mapa
-        self.app._on_draw()
-        self.assertFalse(scr.relief.visible)
-        self.assertTrue(scr.map.visible)
-        self.assertGreater(scr.map.rect[2], scr.profile.rect[2] * 0.9)
-
-    def test_hover_shows_the_point_everywhere(self):
-        scr = self.viewer()
-        px, py, pw, ph = scr.profile.plot
-        self.app._on_mouse_motion(int(px + pw / 2), int(py + ph / 2))
-        self.app._on_draw()
-        self.assertAlmostEqual(scr._hover_d, self.total / 2, delta=self.total * 0.01)
-        self.assertNotEqual(scr.map.dot.x, -99)
-        self.assertNotEqual(scr.relief.dot.x, -99)
-        self.assertIn("km", scr.tooltip_at(px + pw / 2, py + ph / 2))
-        self.app._on_mouse_motion(5, 5)
-        self.app._on_draw()
-        self.assertEqual(scr.map.dot.x, -99)
-
-    def test_save_the_cut_as_a_perennia_segment(self):
-        from perennia.ui.segment_screens import SegmentEditor
-        scr = self.viewer()
-        scr.set_selection(1200, 2700)
-        self.rows(scr)["save"].action()
-        ed = self.screen()
-        self.assertIsInstance(ed, SegmentEditor)
-        self.assertAlmostEqual(ed.v["start_km"], 1.2)
-        self.assertAlmostEqual(ed.v["end_km"], 2.7)
-        ed.v["name"] = "A rampa"
-        self.save()
-        segs = seg_mod.perennia_segments(self.app.db, self.route_id)
-        self.assertEqual([(s.name, s.start_m, s.end_m) for s in segs],
-                         [("A rampa", 1200.0, 2700.0)])
-
-    def test_perennia_segment_and_the_whole_route(self):
-        sid = seg_mod.save_perennia(self.app.db, None, self.route_id, "Rampa", 1000, 2500)
-        from perennia.ui.segment_screens import SegmentDetail
-        self.app.push(SegmentDetail(self.app, "perennia", sid))
-        self.screen().enter()
-        next(i for i in self.screen().list.items if i.data == "viewer").action()
-        scr = self.screen()
-        self.app._on_draw()
-        self.assertEqual((scr.frame, scr.sel), ((1000.0, 2500.0), (1000.0, 2500.0)))
-        rows = self.rows(scr)
-        rows["frame"].dropdown.on_pick(1)               # a rota inteira, o segmento marcado
-        self.app._on_draw()
-        self.assertEqual(scr.frame, (0.0, self.total))
-        self.assertEqual(scr.sel, (1000.0, 2500.0))
-        self.assertTrue(any(type(s).__name__ == "Rectangle" and s.height == 4
-                            for s in scr.profile.shapes))
-        rows = self.rows(scr)
-        self.assertIn("route", rows)                    # «Abrir a rota»
-
-    def strava_rows(self):
-        db = self.app.db
-        seg_mod.ensure(db)
-        db.conn.execute("INSERT INTO strava_segments(route_id, segment_id, name, start_m, end_m,"
-                        " fetched_at) VALUES (?,?,?,?,?,?)",
-                        (self.route_id, 777, "KOM da Serra", 1500.0, 3500.0, now_iso()))
-        path = [(38.72 + k * 0.0005, -9.139) for k in range(30)]
-        db.conn.execute("INSERT INTO strava_library(segment_id, name, polyline) VALUES (?,?,?)",
-                        (888, "Só no Strava", encode(path)))
-        db.conn.commit()
-
-    def test_strava_views_stay_away_from_the_ai(self):
-        self.strava_rows()
-        scr = self.viewer("strava", f"{self.route_id}:777")
-        self.assertTrue(scr.view.strava)
-        self.assertTrue(scr.SHOWS_STRAVA)
-        self.assertFalse(scr.AGENT)
-        self.assertTrue(cr.shows_strava(scr))
-        ctx = scr.agent_context()
-        self.assertNotIn("troco", ctx)
-        self.assertNotIn("linhas", ctx)
-        self.assertEqual(scr.sel, (1500.0, 3500.0))
-        self.assertTrue(scr.profile.bars)
-        # só o número também chega (procura a ligação a uma rota)
-        self.app.pop()
-        scr = self.viewer("strava", 777)
-        self.assertEqual(scr.view.route_id, self.route_id)
-
-    def test_strava_rows_never_reach_the_agent(self):
-        """(Ronda 57) Os segmentos do Strava nas listas («strava:ID»), a biblioteca («lib») e as
-        fichas de um segmento do Strava ficam fora do F1/F2 e dos pedidos ao Claude."""
-        from perennia.core.agent import is_strava_data
-        for d in ("strava", ("strava", "list"), ("lib", 5), ("segment", "strava:777", "r"),
-                  "strava:1"):
-            self.assertTrue(is_strava_data(d), d)
-        for d in (None, "start", ("segment", "perennia:3", "r"), ("climb", 1), 7, ()):
-            self.assertFalse(is_strava_data(d), d)
-        self.strava_rows()
-        seg_mod.save_perennia(self.app.db, None, self.route_id, "Rampa nossa", 100, 900)
-        from perennia.ui.route_screens import RouteOverview
-        self.app.push(RouteOverview(self.app, self.route_id))
-        self.screen().enter()
-        text = str(self.screen().agent_context())
-        self.assertIn("Rampa nossa", text)
-        self.assertNotIn("KOM da Serra", text)
-        self.assertTrue(cr.shows_strava(self.screen()))
-        from perennia.ui.segment_screens import LibrarySegmentDetail, SegmentDetail
-        self.app.push(SegmentDetail(self.app, "strava", 777))
-        scr = self.screen()
-        scr.enter()
-        self.assertFalse(scr.AGENT)
-        self.assertTrue(cr.shows_strava(scr))
-        self.assertNotIn("KOM da Serra", str(scr.agent_context()))
-        self.app.pop()
-        self.app.push(SegmentDetail(self.app, "perennia", 1))
-        self.assertTrue(self.screen().AGENT)
-        self.app.pop()
-        self.app.push(LibrarySegmentDetail(self.app, 888))
-        self.screen().enter()
-        self.assertNotIn("Só no Strava", str(self.screen().agent_context()))
-        # um ecrã do Strava com o agente ligado: F1 avisa em vez de abrir o agente
-        scr = self.viewer("route")
-        scr.SHOWS_STRAVA = True
-        msgs = []
-        self.app.message = lambda text, *a, **k: msgs.append(text)
-        from pyglet.window import key
-        n = len(self.app.stack)
-        scr.on_key(key.F1, 0)
-        self.assertEqual(len(self.app.stack), n)
-        self.assertTrue(msgs and "Strava" in msgs[-1])
-
-    def test_library_segment_without_route_shows_the_map(self):
-        self.strava_rows()
-        from perennia.ui.segment_screens import LibrarySegmentDetail
-        self.app.push(LibrarySegmentDetail(self.app, 888))
-        self.screen().enter()
-        next(i for i in self.screen().list.items if i.data == "viewer").action()
-        scr = self.screen()
-        self.app._on_draw()
-        self.assertEqual(scr.view.note, "no_route")
-        self.assertFalse(scr.profile.visible)
-        self.assertFalse(scr.relief.visible)
-        self.assertTrue(scr.map.lines)
-        rows = self.rows(scr)
-        self.assertIn("noele", rows)
-        self.assertNotIn("yaw", rows)
-        self.assertFalse(rows["save"].enabled)          # sem rota não há segmento a criar
-        self.assertTrue(cr.shows_strava(scr))
-        # clicar onde estaria o perfil não faz nada de mal
-        x, y, w, h = scr.area()
-        self.app._on_mouse_press(int(x + w / 2), int(y + 10), 1, 0)
-        self.app._on_mouse_release(int(x + w / 2), int(y + 10))
-
-    def test_gone_or_empty_segment(self):
-        self.assertIsNone(sv.load_view(self.app.db, "perennia", 12345))
-        self.assertIsNone(sv.load_view(self.app.db, "library", "x"))
-        self.assertIsNone(sv.load_view(self.app.db, "nada", 1))
-        from perennia.ui.segment_view_screens import open_viewer
-        before = self.screen()
-        open_viewer(self.app, "route", "não-existe")
-        self.assertIs(self.screen(), before)
-
-    def test_gpx_actions_offer_the_viewer(self):
-        from perennia.ui.gpx_screens import GpxActions
-        self.app.push(GpxActions(self.app, self.route_id))
-        self.screen().enter()
-        item = next(i for i in self.screen().list.items if i.data == "viewer")
-        item.action()
-        self.assertEqual(type(self.screen()).__name__, "SegmentViewer")
-
-    def test_small_window_keeps_the_panels_apart(self):
-        self.app.window.set_size(1024, 640)
-        self.app._on_resize(1024, 640)
-        scr = self.viewer()
-        m, r, p = scr.map.rect, scr.relief.rect, scr.profile.rect
-        self.assertLessEqual(m[0] + m[2], r[0])                 # lado a lado
-        self.assertLessEqual(p[1] + p[3], min(m[1], r[1]))      # o perfil por baixo
-        lx = scr.list.x + scr.list.width
-        self.assertLess(lx, p[0])                               # a lista à esquerda
-        self.assertGreater(p[1], 50)                            # acima dos botões
+    def test_options_are_in_settings(self):
+        keys = {o.key for o in options.OPTIONS if o.group == "vault"}
+        self.assertEqual(keys, {"vault_dir", "vault_server_url", "vault_auto", "vault_fit",
+                                "vault_health", "vault_supplements", "vault_labs"})
+        self.assertIn("vault", options.GROUPS)
+        self.assertFalse(options.get(self.db, "vault_labs"))
+        self.assertEqual(options.get(self.db, "vault_server_url"), "http://127.0.0.1:8765")
 
 
 if __name__ == "__main__":

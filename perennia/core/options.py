@@ -61,6 +61,7 @@ GROUPS: dict[str, tuple[str, str]] = {
     "food": ("Alimentação e pirâmide alimentar", "Food and food pyramid"),
     "thresholds": ("Sugestões de limiares (FTP, LTHR…)", "Threshold suggestions (FTP, LTHR…)"),
     "claude": ("Pedidos ao Claude Code (F6)", "Claude Code requests (F6)"),
+    "vault": ("Cofre do Obsidian (agente de conhecimento)", "Obsidian vault (knowledge agent)"),
     "coach": ("Treinador e Assistente de saúde", "Coach and Health assistant"),
     "data": ("Dados e backups", "Data and backups"),
     "plans": ("Planos de treino (ginásio)", "Training plans (gym)"),
@@ -663,6 +664,32 @@ OPTIONS: tuple[Opt, ...] = (
                "Claude Code"),
     _o("claude_req_history", "claude", "Conversas guardadas na lista", "Conversations listed",
        INT, 100, lo=10, hi=1000, step=10),
+    # ------------------------------------------------------------ (ronda 57) cofre do Obsidian
+    _o("vault_dir", "vault", "Pasta do cofre", "Vault folder", TEXT, "",
+       hint_pt="a pasta do cofre do Obsidian (ex.: C:\\Users\\eu\\knowledge) · a Perennia escreve só "
+               "em <cofre>/Perennia · vazio = não exporta",
+       hint_en="the Obsidian vault folder (e.g. C:\\Users\\me\\knowledge) · Perennia only writes in "
+               "<vault>/Perennia · empty = no export"),
+    _o("vault_server_url", "vault", "Servidor do cofre", "Vault server", TEXT,
+       "http://127.0.0.1:8765",
+       hint_pt="onde o agente de conhecimento responde (para perguntar ao cofre) — só no teu "
+               "computador", hint_en="where the knowledge agent answers (to ask the vault) — your "
+               "computer only"),
+    _o("vault_auto", "vault", "Exportar depois de cada sessão", "Export after each session",
+       BOOL, True, hint_pt="o mês atual e o anterior; «Exportar tudo» (Backups) refaz tudo",
+       hint_en="this month and the previous one; «Export everything» (Backups) redoes it all"),
+    _o("vault_fit", "vault", "Copiar os .fit", "Copy the .fit files", BOOL, True,
+       hint_pt="o .fit original de cada sessão em Perennia/Anexos/fit (o agente deixa-os só no PC)",
+       hint_en="each session's original .fit in Perennia/Anexos/fit (the agent keeps them on the "
+               "PC only)"),
+    _o("vault_health", "vault", "Exportar o diário de saúde", "Export the health log", BOOL, True,
+       hint_pt="as métricas de cada dia, a tensão arterial e o peso, por mês, em Perennia/Saúde",
+       hint_en="each day's metrics, blood pressure and weight, by month, in Perennia/Saúde"),
+    _o("vault_supplements", "vault", "Exportar a suplementação", "Export supplements", BOOL, True,
+       hint_pt="dentro do diário de saúde", hint_en="inside the health log"),
+    _o("vault_labs", "vault", "Exportar as análises clínicas", "Export lab tests", BOOL, False,
+       hint_pt="uma nota por colheita em Perennia/Saúde/Análises · desligado por omissão",
+       hint_en="one note per test in Perennia/Saúde/Análises · off by default"),
     _o("health_window_days", "health", "Assistente de saúde: período recente",
        "Health assistant: recent window", INT, 14, lo=3, hi=60, step=1, unit="d",
        hint_pt="os dias mais recentes, que se comparam com o período de base",
@@ -1197,7 +1224,7 @@ OPTIONS: tuple[Opt, ...] = (
        lo=2, hi=200, step=1, unit="h",
        hint_pt="o tempo mais longo que a lista do objetivo propõe",
        hint_en="the longest time the goal list offers"),
-    # (ronda 57) ver um segmento ou uma rota como no VeloViewer (ui/segment_view_screens.py)
+    # (ronda 58) ver um segmento ou uma rota como no VeloViewer (ui/segment_view_screens.py)
     _o("segview_step_m", "segview", "Passo das contas", "Calculation step", INT, 10,
        lo=2, hi=100, step=1, unit="m",
        hint_pt="o percurso é medido em pontos a esta distância (menos = mais fino; uma rota "

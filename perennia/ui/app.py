@@ -467,7 +467,7 @@ class Screen:
     def on_key(self, symbol: int, modifiers: int) -> bool:
         if self.AGENT and symbol in (key.F1, key.F2):
             if getattr(self, "SHOWS_STRAVA", False):
-                # (ronda 57) acordo da API do Strava: um ecrã com dados do Strava não vai à IA
+                # (ronda 58) acordo da API do Strava: um ecrã com dados do Strava não vai à IA
                 self.app.message(tr("Este ecrã mostra dados do Strava: não vão para a IA",
                                     "This screen shows Strava data: it doesn't go to the AI"))
                 return True

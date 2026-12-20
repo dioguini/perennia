@@ -1,5 +1,5 @@
 """Ver um segmento (ou uma rota) como no VeloViewer: as contas por trás do ecrã
-`perennia.ui.segment_view_screens.SegmentViewer` (ronda 57).
+`perennia.ui.segment_view_screens.SegmentViewer` (ronda 58).
 
 * **Fontes** (`load_view`) — uma rota inteira, um segmento da Perennia, um segmento do Strava
   ligado a uma rota, ou um segmento da biblioteca do Strava. Os segmentos que estão numa rota

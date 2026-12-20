@@ -299,7 +299,7 @@ class RouteOverview(Screen):
                                    locked_route=True))      # (ronda 50) a rota fica fixa
 
     def _viewer(self) -> None:
-        """(Ronda 57) A rota como no VeloViewer: arrastar no perfil corta um troço."""
+        """(Ronda 58) A rota como no VeloViewer: arrastar no perfil corta um troço."""
         from perennia.ui.segment_view_screens import open_viewer
         open_viewer(self.app, "route", self.route_id)
 

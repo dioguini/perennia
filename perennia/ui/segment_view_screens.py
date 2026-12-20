@@ -1,4 +1,4 @@
-"""Ver um segmento (ou uma rota) como no VeloViewer (ronda 57).
+"""Ver um segmento (ou uma rota) como no VeloViewer (ronda 58).
 
 O ecrã `SegmentViewer` tem a lista à esquerda (o que se mostra, o **troço** escolhido e os
 números dele) e, à direita:

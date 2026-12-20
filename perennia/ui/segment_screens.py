@@ -438,7 +438,7 @@ class SegmentDetail(Screen):
     KEY_SCOPE = "routes"
 
     def __init__(self, app, source: str, seg_id: int):
-        # (ronda 57) acordo da API do Strava: um segmento do Strava não vai para a IA
+        # (ronda 58) acordo da API do Strava: um segmento do Strava não vai para a IA
         self.SHOWS_STRAVA = source == "strava"
         self.AGENT = source != "strava"
         super().__init__(app)
@@ -499,7 +499,7 @@ class SegmentDetail(Screen):
         self.list.set_items(items, keep_index=True)
 
     def _viewer(self) -> None:
-        """(Ronda 57) O segmento como no VeloViewer: mapa, 3D, altimetria e cortar troços."""
+        """(Ronda 58) O segmento como no VeloViewer: mapa, 3D, altimetria e cortar troços."""
         from perennia.ui.segment_view_screens import open_viewer
         s = self._segment()
         if s is None:
@@ -605,7 +605,7 @@ class LibrarySegmentDetail(Screen):
         self.list.set_items(items, keep_index=True)
 
     def _viewer(self) -> None:
-        """(Ronda 57) O mapa (e, ligado a uma rota, a altimetria e o 3D) deste segmento."""
+        """(Ronda 58) O mapa (e, ligado a uma rota, a altimetria e o 3D) deste segmento."""
         from perennia.ui.segment_view_screens import open_viewer
         open_viewer(self.app, "library", self.segment_id)
 
