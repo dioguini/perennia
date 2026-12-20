@@ -2639,6 +2639,103 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 59: o tradutor de treinos (texto corrido ou por pontos → treino da Perennia)
+
+Escreve-se — ou cola-se de uma mensagem, de um PDF, de uma revista — o treino em texto, como um
+treinador o escreveria, e a Perennia **traduz** para a estrutura de treinos do ginásio (o
+construtor por blocos): blocos, exercícios e uma linha por série. Abre-se:
+
+- **Ginásio → Lista de treinos → Tradutor de treinos** (no topo da lista; o treino fica na
+  modalidade que estiver filtrada);
+- **Força → Tradutor de treinos**.
+
+**O ecrã:**
+
+- **Texto do treino** — a janela de escrever (Enter muda de linha, **Ctrl+V cola**, Del limpa;
+  um texto comprido mostra as últimas linhas);
+- **Colar da área de transferência** — substitui o texto pelo que copiaste;
+- **Modalidade ▾** — onde fica o treino (Força, HIIT, Kettlebell, Calisténicos…) e os exercícios
+  novos;
+- **Ver um exemplo** (com o texto vazio) — um treino com tudo o que o tradutor percebe;
+- **Resultado** — cada treino com o nome (Enter muda) e cada exercício com a prescrição
+  («5 × 5 @ 100 kg», «3 × 8 @ 70% 1RM · RPE 8», «45 s») e, por baixo, o que o texto dizia e o
+  exercício da Perennia que lhe corresponde (««agachamento» → Agachamento com barra»). **Enter
+  (▾) troca o exercício** por outro da lista (com pesquisa); a troca fica para o resto do texto.
+  Os exercícios que não existem dizem «exercício novo: cria-se ao guardar». As **linhas que não
+  percebi** vêm no fim (e ficam nas instruções do treino, para nada se perder);
+- em baixo: **Abrir no construtor** (abre o construtor por blocos já preenchido, para afinar e
+  guardar) e **Guardar na lista**. Com vários treinos no texto: **Guardar os N treinos** e, em
+  cada um, **Abrir este no construtor**.
+
+**O que percebe** (português e inglês, com ou sem acentos, maiúsculas à vontade):
+
+| Escreves | Fica |
+|---|---|
+| `Supino com barra 4x8 60 kg` · `4 × 8` · `4 séries de 8 repetições` · `3 sets of 12 reps` | 4 séries de 8 reps a 60 kg |
+| `4x8-10` · `8 a 10 repetições` | 8 reps (opção: o mínimo, o meio ou o máximo) e «8–10 reps» nas notas |
+| `12/10/8 40/45/50 kg` · `3x12/10/8` | uma linha por série, cada uma com as suas reps e carga |
+| `3x10/10` | 10 de cada lado (nota «por lado») |
+| `3 x até à falha` · `3xmax` · `AMRAP` · `to failure` | as séries sem reps, nota «até à falha (AMRAP)» |
+| `Prancha 3 x 45 s` · `3x30''` · `3 x 1:00` · `1 minuto de prancha` | por tempo |
+| `Farmer walk 4x20 m` | por distância |
+| `@ 100` (> 10) · `60 kg` · `225 lbs` · `2x16 kg` | carga (lb passa a kg; `2x16 kg` fica 16 kg com a nota «2 × 16 kg») |
+| `70% 1RM` · `RPE 8` · `@8` · `RIR 2` | % da 1RM, RPE, RIR |
+| `descanso 90 s` · `rest 1:30` · `2' entre séries` · `descanso 2` (= 2 min) | o descanso entre séries |
+| `15 s entre exercícios` · `2 min entre voltas` | o descanso entre exercícios / no fim da volta |
+| `tempo 3-1-1` · `cada perna` · `(pausa no topo)` | notas do exercício |
+| `três séries de dez flexões` | os números por extenso antes de séries, reps, voltas… |
+| `10 burpees` · `Burpees 10` | 10 repetições |
+
+**Blocos:**
+
+| Escreves | Fica |
+|---|---|
+| uma linha por exercício (`- `, `1.`, `•`, ou nada) | exercícios únicos |
+| `A1. …` / `A2. …` | um superset (A1, A2…) |
+| `Supino 3x10 + remada 3x10` · `Superset: …` · `Bi-série (4 séries):` + pontos · `3 séries de:` | um superset (os exercícios sem séries herdam as do cabeçalho) |
+| `Circuito 3 voltas:` + pontos · `5 voltas: 10 burpees, 15 agachamentos e 20 abdominais` · `3 rounds de:` | um circuito (uma série por exercício, por volta) |
+| `EMOM 10 min: 5 elevações + 10 flexões` | circuito de 10 voltas, sem descanso, nota «EMOM» |
+| `AMRAP 12 min: …` | circuito de 1 volta com a nota «AMRAP 12 min: voltas seguidas até acabar o tempo» |
+| `Aquecimento: 5 min de bicicleta, 10 agachamentos` · `Retorno à calma: …` | aquecimento / retorno à calma (1 série se não disser) |
+| `Dia 1`, `Treino A`, `Day 2 - Lower` | treinos à parte (opção), com o título da 1.ª linha à frente («Programa · Dia 1») |
+| `Objetivo: …` · `Notas: …` | as instruções do treino |
+| `depois`, `a seguir`, `por fim`, `then`, uma linha vazia, uma linha sem ponto depois de uma lista | fecham o bloco aberto |
+
+A **1.ª linha** sem séries que não é um exercício é o **título**. Os exercícios procuram-se pelo
+nome (sem acentos), com **sinónimos** em inglês e do Brasil (squat, bench press, deadlift, RDL,
+OHP, pull-ups, lat pulldown, cadeira extensora, rosca direta, stiff…) e os teus (opção
+**Sinónimos de exercícios**: `bulgaro=Agachamento búlgaro; db press=Supino com halteres`). Um
+material no nome tem de bater certo («Hip thrust com sandbag» não é o Hip thrust com barra:
+cria-se um novo, com a sandbag no material). Os novos criam-se **uma vez** (mesmo que apareçam
+em vários dias), na modalidade do treino, no grupo muscular do exercício mais parecido.
+
+**É local e sem IA:** a tradução corre na máquina (regras fixas, em ~50 ms para um texto de 150
+exercícios); nada sai do computador. A pré-visualização não grava nada: os exercícios e o treino
+só se criam ao **Abrir no construtor** ou **Guardar**.
+
+**Opções novas** (Definições → Avançado → **Tradutor de treinos (texto → treino)**):
+
+| Opção | Valores | Por omissão | Para quê |
+|---|---|---|---|
+| Séries quando o texto não diz (`translator_sets`) | 1 a 20 | 3 | «Supino 10 reps» |
+| Repetições quando o texto não diz (`translator_reps`) | 1 a 100 | 10 | «Supino 3 séries» |
+| Descanso entre séries quando o texto não diz (`translator_rest_s`) | 0 a 600 s | 90 s | |
+| Superset: descanso no fim de cada volta (`translator_superset_rest_s`) | 0 a 600 s | 90 s | entre os exercícios do superset não há |
+| Circuito: descanso no fim de cada volta (`translator_round_rest_s`) | 0 a 900 s | 90 s | |
+| Repetições num intervalo (`translator_range`) | o mínimo · o meio · o máximo | o mínimo | «8-10»; o intervalo fica nas notas |
+| Criar os exercícios que não existem (`translator_create_missing`) | sim / não | sim | não: esses ficam nas linhas por perceber |
+| Linhas por perceber vão para as instruções (`translator_unknown_to_notes`) | sim / não | sim | |
+| «Dia 1», «Treino A»… são treinos à parte (`translator_split_days`) | sim / não | sim | não: tudo num treino |
+| Tamanho máximo do texto (`translator_max_chars`) | 500 a 40000 car. | 8000 | o resto é ignorado (com aviso) |
+| Sinónimos de exercícios (`translator_aliases`) | texto | vazio | `nome=exercício; …` |
+
+**Base de dados:** nada a fazer. Não há tabelas nem colunas novas: os treinos vão para
+`strength_workouts`, `strength_workout_items` e `strength_structures`, os exercícios novos para
+`exercises` (com a modalidade e o material), e as opções para `settings` — tudo já existia e
+entra nos backups (os treinos e exercícios com «Ginásio e exercícios», as opções com
+«Definições»). *Rebuild:* sem pacotes novos; dois módulos novos
+(`perennia/core/workout_translator.py` e `perennia/ui/workout_translator_screens.py`).
+
 ### Ronda 58: ver um segmento como no VeloViewer (mapa, 3D, altimetria e cortar troços)
 
 Um segmento (ou uma rota inteira) num ecrã só, como no VeloViewer: a **lista à esquerda** (o
@@ -6540,7 +6637,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1915 testes a passar).
+**Verificado com testes automáticos nesta versão** (1955 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,

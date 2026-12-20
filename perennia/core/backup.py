@@ -158,7 +158,8 @@ COMPONENTS: tuple[Component, ...] = (
               "da Pista e dos Crits, os degraus das rampas no .fit, a pasta de treinos do "
               "aparelho, o ERG Adaptativo do remo (e o nível que serviu para cada alvo) e as "
               "etapas dos Iron Challenges e dos Perennia Games, a vista dos segmentos (passo, "
-              "faixas de inclinação, 3D)…",
+              "faixas de inclinação, 3D), o tradutor de treinos (séries, repetições e descansos "
+              "por omissão, sinónimos de exercícios)…",
               "units, theme, zones, General, Advanced (the tunable options: auto-pause, "
               "tolerances, agent tokens, AdHoc analysis…) and the saved AdHoc views, non-ERG "
               "device limits, form and fatigue, the Longevity formula, the sound settings "
@@ -166,8 +167,9 @@ COMPONENTS: tuple[Component, ...] = (
               "connection preferences, the calendar colours per sport, the History view "
               "(calendar or list), the held Backspace, the Track and Crit laps, the ramp steps in "
               "the .fit, the device workouts folder, the rowing Adaptive ERG (and the level that "
-              "worked for each target), the Iron Challenges and Perennia Games stages and the "
-              "segment viewer (step, gradient bands, 3D)…",
+              "worked for each target), the Iron Challenges and Perennia Games stages, the "
+              "segment viewer (step, gradient bands, 3D), the workout translator (default sets, "
+              "reps and rests, exercise synonyms)…",
               settings=_is_definicao),
     Component("atalhos", "Atalhos de teclado", "Keyboard shortcuts",
               "as teclas que mudaste (volta, pausa, terminar, começar sem contagem e saltar bloco "
@@ -211,10 +213,10 @@ COMPONENTS: tuple[Component, ...] = (
                       "endurance_workouts", "endurance_steps", "workout_meta",
                       "workout_goals", "lap_plans", "workout_types", "workout_tags")),
     Component("ginasio", "Ginásio e exercícios", "Gym and exercises",
-              "exercícios, treinos de força e as suas estruturas, os planos de X semanas que "
-              "importaste e os planos em curso",
-              "exercises, strength workouts and their structures, the multi-week plans you "
-              "imported and the plans in progress",
+              "exercícios, treinos de força e as suas estruturas (também os que vieram do "
+              "tradutor de treinos), os planos de X semanas que importaste e os planos em curso",
+              "exercises, strength workouts and their structures (also those from the workout "
+              "translator), the multi-week plans you imported and the plans in progress",
               tables=("exercises", "exercise_equipment", "exercise_modalities", "exercise_complex_parts",
                       "strength_workouts", "strength_workout_items", "strength_structures",
                       "muscle_groups", "muscle_subgroups", "gym_disciplines", "programs",
