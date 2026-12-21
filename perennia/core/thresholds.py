@@ -303,10 +303,13 @@ def _tests(db: Database, today: date) -> dict:
 
 def _synced(db: Database, since: str, sports: tuple, min_s: float) -> list:
     try:
+        from . import ai_guard                   # (ronda 60) a montar para a IA
+        extra, xa = ai_guard.synced_where()
         q = ",".join("?" * len(sports))
         return db.conn.execute(
             f"SELECT * FROM synced_activities WHERE sport IN ({q}) AND started_at >= ?"
-            " AND COALESCE(moving_s, elapsed_s, 0) >= ?", tuple(sports) + (since, min_s)).fetchall()
+            " AND COALESCE(moving_s, elapsed_s, 0) >= ?" + extra,
+            tuple(sports) + (since, min_s) + xa).fetchall()
     except Exception:              # (a tabela nasce na primeira sincronização)
         return []
 
@@ -393,9 +396,11 @@ def _activities(db: Database, today: date) -> dict:
                            f"{r['max_hr']} bpm em «{r['name'] or sport}» ({_day(r['started_at'])})",
                            f"{r['max_hr']} bpm in “{r['name'] or sport}” "
                            f"({_day(r['started_at'])})"))
+    from . import ai_guard                       # (ronda 60) a montar para a IA
+    extra, xa = ai_guard.synced_where()
     for r in _rows(db, "SELECT max_hr, started_at, name FROM synced_activities WHERE "
-                   "started_at >= ? AND max_hr IS NOT NULL AND max_hr <= ? ORDER BY max_hr DESC"
-                   " LIMIT 1", (since, cap)):
+                   "started_at >= ? AND max_hr IS NOT NULL AND max_hr <= ?" + extra +
+                   " ORDER BY max_hr DESC LIMIT 1", (since, cap) + xa):
         c.append(_cand("max_hr", r["max_hr"], "activities", _day(r["started_at"]),
                        f"{r['max_hr']:.0f} bpm em «{r['name'] or 'importada'}» "
                        f"({_day(r['started_at'])})",
@@ -454,6 +459,9 @@ def refresh(db: Database, today: date | None = None) -> dict:
     today = today or date.today()
     _ensure(db)
     cands = {"test": _tests(db, today), "activities": _activities(db, today)}
+    from . import ai_guard
+    if ai_guard.active() and ai_guard.needs_cleaning(db):
+        return cands                  # (ronda 60) as contas para a IA não se guardam
     db.set(CAND_SETTING, cands)
     db.set(DIRTY_SETTING, False)
     db.set(CHECKED_SETTING, datetime.now().isoformat(timespec="seconds"))
@@ -461,6 +469,10 @@ def refresh(db: Database, today: date | None = None) -> dict:
 
 
 def candidates(db: Database) -> dict:
+    from . import ai_guard
+    if ai_guard.active() and ai_guard.needs_cleaning(db):
+        # (ronda 60) para a IA: as contas de novo, sem as atividades do ficheiro do Strava
+        return refresh(db)
     v = db.get(CAND_SETTING, None)
     return v if isinstance(v, dict) else {"test": {}, "activities": {}}
 

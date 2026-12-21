@@ -52,6 +52,9 @@ class LongevityMenu(Screen):
     def result(self, fresh: bool = False) -> dict:
         """O índice guardado (recalcula-se depois de cada atividade feita na Perennia, no fim de
         cada sincronização e à mão — abrir o menu não o recalcula)."""
+        from perennia.core import ai_guard
+        if ai_guard.active():                 # (ronda 60) para a IA: sem guardar no ecrã
+            return lg.current(self.app.db)
         if self._result is None or fresh or time.monotonic() - self._result_at > 30:
             self._result = lg.current(self.app.db)
             self._result_at = time.monotonic()

@@ -942,13 +942,15 @@ def leaderboard(db, key: str, limit: int = 10) -> Board:
         label = str(r["created_at"])[:10]
         if r["rank"] and r["total"]:
             label += f" · {r['rank']}.º/{r['total']}"
+        strava = False
         if CLASSES[key].needs_segment:                  # Pace/KOM: de que segmento
             try:
-                label += " · " + str((json.loads(r["details"] or "{}").get("segment")
-                                      or {}).get("name", ""))
-            except ValueError:
+                seg = json.loads(r["details"] or "{}").get("segment") or {}
+                label += " · " + str(seg.get("name", ""))
+                strava = seg.get("source") == "strava"  # (ronda 60) nada disto para a IA
+            except (ValueError, AttributeError):
                 pass
-        out.append(Row(i + 1, fmt(None, r["score"]), label))
+        out.append(Row(i + 1, fmt(None, r["score"]), label, strava=strava))
     return Board(t(f"game.{key}"), out, empty=t("board.empty"))
 
 

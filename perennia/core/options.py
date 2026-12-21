@@ -408,6 +408,17 @@ OPTIONS: tuple[Opt, ...] = (
     _o("agent_price_out_per_mtok", "agent", "Preço por milhão de tokens da resposta",
        "Price per million output tokens", FLOAT, 0.0, lo=0.0, hi=1000.0, step=0.25),
     _o("agent_currency", "agent", "Moeda do custo", "Cost currency", TEXT, "US$"),
+    # (ronda 60) o que vem da API do Strava nunca vai para a IA (sem opção); o ficheiro de
+    # exportação do Strava («Transferir os teus dados») não vem da API, mas fica de fora por
+    # prudência, a menos que se ligue isto
+    _o("agent_strava_export", "agent", "IA: incluir as atividades do ficheiro de exportação "
+       "do Strava", "AI: include activities from the Strava export file", BOOL, False,
+       hint_pt="o .csv de «Transferir os teus dados» não vem da API, mas é do Strava: "
+               "desligado, essas atividades (e os totais que as contam) ficam fora da IA. "
+               "Os dados da API do Strava ficam sempre de fora",
+       hint_en="the 'Download your data' .csv does not come from the API, but it is Strava's: "
+               "off, those activities (and the totals that count them) stay out of the AI. "
+               "Strava API data always stays out"),
     # ------------------------------------------------------------ saúde e pressão arterial
     _o("bp_daily_mode", "health", "Pressão arterial: média diária", "Blood pressure: daily mean",
        CHOICE, "periods",

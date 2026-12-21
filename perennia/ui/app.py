@@ -405,10 +405,10 @@ class Screen:
         """O que está no ecrã, para o «resumo desta página». Os ecrãs com
         gráficos ou dados próprios acrescentam-nos em `agent_data`."""
         rows = []
-        from perennia.core.agent import is_strava_data
-        if getattr(self, "SHOWS_STRAVA", False):     # o ecrã todo é do Strava
-            return {"ecra": type(self).__name__,
-                    "nota": "ecrã com dados do Strava: não vão para a IA (acordo da API)"}
+        from perennia.core.agent import is_strava_data, strava_screen
+        why = strava_screen(self)
+        if why:                                      # o ecrã todo é do Strava
+            return {"ecra": type(self).__name__, "nota": why}
         for it in self.list.items:
             if is_strava_data(it.data):
                 continue                     # acordo da API do Strava: nada para a IA
@@ -420,11 +420,15 @@ class Screen:
             rows.append(row)
         out = {"ecra": type(self).__name__, "titulo": self.chrome.title.text,
                "subtitulo": self.chrome.subtitle.text, "linhas": rows}
-        if self.board_panel is not None and self.board_panel.board is not None:
+        if self.board_panel is not None and self.board_panel.board is not None \
+                and not getattr(self.board_panel.board, "strava", False):
+            # (ronda 60) um painel de um segmento do Strava fica de fora; numa classificação,
+            # as linhas de jogos em segmentos do Strava também
             b = self.board_panel.board
-            out["classificacao"] = {"titulo": b.title, "linhas": [
-                {"pos": r.rank, "nome": r.label, "valor": r.value, "eu": r.me}
-                for r in b.rows]}
+            rows_b = [{"pos": r.rank, "nome": r.label, "valor": r.value, "eu": r.me}
+                      for r in b.rows if not getattr(r, "strava", False)]
+            if rows_b:
+                out["classificacao"] = {"titulo": b.title, "linhas": rows_b}
         extra = self.agent_data()
         if extra:
             out["dados"] = extra
@@ -466,7 +470,8 @@ class Screen:
 
     def on_key(self, symbol: int, modifiers: int) -> bool:
         if self.AGENT and symbol in (key.F1, key.F2):
-            if getattr(self, "SHOWS_STRAVA", False):
+            from perennia.core.agent import strava_screen
+            if strava_screen(self):
                 # (ronda 58) acordo da API do Strava: um ecrã com dados do Strava não vai à IA
                 self.app.message(tr("Este ecrã mostra dados do Strava: não vão para a IA",
                                     "This screen shows Strava data: it doesn't go to the AI"))

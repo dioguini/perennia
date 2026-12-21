@@ -217,8 +217,11 @@ def imported_doses(db, own: list[Dose]) -> list[Dose]:
     (mesmo dia e desporto, duração a ±25 %) não conta duas vezes."""
     from . import stats
     try:
+        from . import ai_guard                   # (ronda 60) a montar para a IA
+        extra, args = ai_guard.synced_where()
         rows = db.conn.execute("SELECT id, sport, started_at, moving_s, elapsed_s, hr_zone_s,"
-                               " power_zone_s FROM synced_activities").fetchall()
+                               " power_zone_s FROM synced_activities WHERE 1=1" + extra,
+                               args).fetchall()
     except Exception:
         return []
     mine: dict = {}
@@ -711,7 +714,12 @@ def is_current(db, snap: dict | None = None) -> bool:
 
 def current(db) -> dict:
     """O índice guardado (não recalcula: isso só acontece depois de uma atividade, no fim de uma
-    sincronização ou à mão). Sem nenhum cálculo ainda (a primeira vez), calcula-o uma vez."""
+    sincronização ou à mão). Sem nenhum cálculo ainda (a primeira vez), calcula-o uma vez.
+    (Ronda 60) Para a IA, com atividades do ficheiro do Strava de fora, faz as contas de novo
+    sem elas (e não as guarda)."""
+    from . import ai_guard
+    if ai_guard.active() and ai_guard.needs_cleaning(db):
+        return compute(db, date.today())
     snap = stored(db)
     if snap is not None and {k for k, _d in PERIODS} <= set(snap["result"]):
         return snap["result"]

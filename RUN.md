@@ -2639,6 +2639,54 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 60: revisão dos dados derivados do Strava (o que pode ir para a IA)
+
+Pergunta: «posso usar os dados da Perennia com IA?» **Sim, tudo o que não vem do Strava**:
+sessões gravadas na Perennia, Garmin/GarminDB, ficheiros que importas (.fit, .gpx, .zwo…),
+saúde, medições, análises, treinos e o texto do tradutor. **O que vem do Strava não vai** — e
+esta ronda reviu também **o que se calcula a partir disso**.
+
+| Origem | Para a IA |
+|---|---|
+| API do Strava: segmentos (na rota e na biblioteca), PR, KOM, os teus esforços | **nunca** (acordo da API; sem opção) |
+| Calculado da API: o **painel do segmento ao vivo** (KOM, PR, projeção), a **classificação do Segment Pace/KOM** num segmento do Strava, os tempos das tuas sessões nesses segmentos | **nunca** |
+| Ficheiro de exportação do Strava («Transferir os teus dados», importado como histórico) | **não**, por omissão; liga a opção para deixar |
+| Calculado com o ficheiro: o calendário e o dia, a lista de importadas, as **sugestões de limiares** (FC máx. de uma atividade), o **índice de longevidade**, os totais da Análise AdHoc, os factos do Treinador | segue a mesma regra do ficheiro |
+
+**Como funciona.** O que segue para a IA monta-se dentro de um «âmbito» (`ai_guard.scope`):
+
+- As leituras das atividades importadas saltam as do ficheiro do Strava (calendário,
+  `garmin_sync.activities`, carga, longevidade, limiares, AdHoc).
+- O ecrã volta a montar-se dentro desse âmbito antes de se ler, para que os totais já não as
+  contem. Depois de lido, volta a montar-se como se vê: no ecrã nada muda.
+- Numa sessão a decorrer o ecrã não se monta de novo. Aí só vão o painel e as linhas, já
+  filtrados.
+- O Treinador e o Assistente de saúde voltam a fazer o conselho dentro do âmbito antes do pedido
+  online. Se isso falhar, não segue nenhum facto.
+- As contas feitas para a IA (sugestões de limiares, índice) **não se guardam**.
+- A ficha de uma atividade do ficheiro do Strava (e a sua análise) conta como ecrã do Strava: o
+  F1/F2 mostra o aviso.
+- Nos pedidos ao Claude, um ecrã que mostra dados do Strava (incluindo o painel ou a
+  classificação de um segmento do Strava, ou atividades do ficheiro) não leva a imagem nem o
+  texto.
+
+**Opção nova** (Avançado → Agente de IA):
+
+| Opção | Por omissão | O que faz |
+|---|---|---|
+| `agent_strava_export` — IA: incluir as atividades do ficheiro de exportação do Strava | desligada | ligada, essas atividades (e os totais que as contam) também vão para a IA; os dados da API ficam sempre de fora |
+
+**Base de dados:** nada a fazer. Não há tabelas nem colunas novas. A opção vai para `settings`
+e os backups levam-na com as «Definições».
+
+**Verificação:** `tests/test_round60.py` semeia dados do Strava com marcas (nomes e tempos
+únicos), da API e do ficheiro. Abre todos os ecrãs que se abrem só com a aplicação, mais os que
+mostram dados do Strava (dia, calendário, ficha da importada, rota, segmento, biblioteca,
+análise da sessão, relatório) e os pedidos do Treinador e do Assistente. Depois confirma que
+nenhuma marca chega ao F1, ao F2, aos pedidos ao Claude nem ao pedido online.
+
+**Reconstrução:** sem pacotes novos. Há um módulo novo, `perennia/core/ai_guard.py`.
+
 ### Ronda 59: o tradutor de treinos (texto corrido ou por pontos → treino da Perennia)
 
 Escreve-se — ou cola-se de uma mensagem, de um PDF, de uma revista — o treino em texto, como um
@@ -6637,7 +6685,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1955 testes a passar).
+**Verificado com testes automáticos nesta versão** (1970 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,

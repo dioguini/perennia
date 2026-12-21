@@ -205,7 +205,19 @@ def shows_strava(screen) -> bool:
     """O ecrã mostra dados do Strava? (aí não vai a imagem nem o texto do ecrã)."""
     if screen is None:
         return False
-    if getattr(screen, "SHOWS_STRAVA", False) or "strava" in type(screen).__name__.lower():
+    from . import ai_guard
+    with ai_guard.scope(getattr(getattr(screen, "app", None), "db", None)):
+        return _shows_strava(screen)
+
+
+def _shows_strava(screen) -> bool:
+    from .agent import strava_screen
+    if strava_screen(screen) or "strava" in type(screen).__name__.lower():
+        return True
+    # (ronda 60) um painel ou uma classificação com segmentos do Strava
+    board = getattr(getattr(screen, "board_panel", None), "board", None)
+    if board is not None and (getattr(board, "strava", False)
+                              or any(getattr(r, "strava", False) for r in board.rows)):
         return True
     tk = getattr(screen, "tab_key", None)
     if callable(tk):
@@ -220,7 +232,24 @@ def shows_strava(screen) -> bool:
         if is_strava_data(getattr(it, "data", None)):
             return True
     inner = getattr(screen, "inner", None)
-    return inner is not None and inner is not screen and shows_strava(inner)
+    if inner is not None and inner is not screen and _shows_strava(inner):
+        return True
+    return _shows_export(screen)
+
+
+def _shows_export(screen) -> bool:
+    """(Ronda 60) O ecrã mostra atividades do ficheiro do Strava (ou totais que as contam)?
+    Compara o que se vê com o que segue para a IA: se diferem, a imagem do ecrã não vai."""
+    from . import agent, ai_guard
+    db = getattr(getattr(screen, "app", None), "db", None)
+    if not ai_guard.needs_cleaning(db) or not callable(getattr(screen, "agent_context", None)):
+        return False
+    try:
+        with agent._outside_scope():          # o que se vê (sem o âmbito da IA)
+            seen = screen.agent_context()
+    except Exception:
+        return False
+    return seen != agent.page_payload(screen, db)
 
 
 def source_file(screen, repo: Path | None) -> str:
@@ -284,12 +313,13 @@ def screen_info(screen, app=None, repo: Path | None = None) -> dict:
 
 
 def screen_context(screen) -> dict:
-    """O texto do ecrã (o mesmo do «resumo desta página», que já deixa o Strava de fora)."""
-    fn = getattr(screen, "agent_context", None)
-    if not callable(fn):
+    """O texto do ecrã (o mesmo do «resumo desta página», que já deixa o Strava de fora — e,
+    desde a ronda 60, as atividades do ficheiro do Strava e os totais que as contam)."""
+    if not callable(getattr(screen, "agent_context", None)):
         return {}
+    from . import agent
     try:
-        return fn() or {}
+        return agent.page_payload(screen) or {}
     except Exception:
         return {}
 

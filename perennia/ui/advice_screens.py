@@ -235,6 +235,10 @@ class AdviceScreen(Screen):
     def enter(self) -> None:
         a = self.app
         adv = self.advice = self.make()
+        try:                       # (ronda 60) para o pedido ao LLM se refazer sem o Strava
+            adv.remake = self.make
+        except AttributeError:
+            pass
         rows: list[Item] = [mode_row(self, self.figure)]
         if advisor.mode(a.db, self.figure) != "rules":
             rows.append(Item(tr("A tua pergunta", "Your question"),

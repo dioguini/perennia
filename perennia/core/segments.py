@@ -581,4 +581,4 @@ class SegmentTracker:
             rows.append(Row(None, hms(cur["elapsed_s"]), t("board.me"), me=True))
         src = "Strava" if seg.source == "strava" else "Perennia"
         sub = f"{src} · {cur['frac'] * 100:.0f} % · {seg.length_m / 1000:.2f} km"
-        return Board(seg.name, rows, subtitle=sub)
+        return Board(seg.name, rows, subtitle=sub, strava=seg.source == "strava")
