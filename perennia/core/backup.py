@@ -159,7 +159,8 @@ COMPONENTS: tuple[Component, ...] = (
               "aparelho, o ERG Adaptativo do remo (e o nível que serviu para cada alvo) e as "
               "etapas dos Iron Challenges e dos Perennia Games, a vista dos segmentos (passo, "
               "faixas de inclinação, 3D), o tradutor de treinos (séries, repetições e descansos "
-              "por omissão, sinónimos de exercícios)…",
+              "por omissão, sinónimos de exercícios), se a IA pode ver as atividades do ficheiro de "
+              "exportação do Strava…",
               "units, theme, zones, General, Advanced (the tunable options: auto-pause, "
               "tolerances, agent tokens, AdHoc analysis…) and the saved AdHoc views, non-ERG "
               "device limits, form and fatigue, the Longevity formula, the sound settings "
@@ -169,7 +170,8 @@ COMPONENTS: tuple[Component, ...] = (
               "the .fit, the device workouts folder, the rowing Adaptive ERG (and the level that "
               "worked for each target), the Iron Challenges and Perennia Games stages, the "
               "segment viewer (step, gradient bands, 3D), the workout translator (default sets, "
-              "reps and rests, exercise synonyms)…",
+              "reps and rests, exercise synonyms), whether the AI may see activities from the Strava "
+              "export file…",
               settings=_is_definicao),
     Component("atalhos", "Atalhos de teclado", "Keyboard shortcuts",
               "as teclas que mudaste (volta, pausa, terminar, começar sem contagem e saltar bloco "

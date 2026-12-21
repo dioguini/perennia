@@ -1124,7 +1124,9 @@ def activities(db: Database, sport: str | None = None, limit: int | None = None)
         sql += " WHERE sport = ?"
         args.append(sport)
     sql += " ORDER BY started_at DESC LIMIT ?"
-    return [dict(r) for r in db.conn.execute(sql, args + [int(limit or HISTORY_MAX)])]
+    from . import ai_guard                       # (ronda 60) a montar para a IA
+    return [dict(r) for r in db.conn.execute(sql, args + [int(limit or HISTORY_MAX)])
+            if ai_guard.keep_synced(r)]
 
 
 def sport_of(sport: str | None, sub: str | None) -> str:

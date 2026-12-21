@@ -757,8 +757,11 @@ def synced_loads(db: Database, sports: tuple[str, ...], own: dict) -> dict:
     except Exception:
         pass
     out: dict = {}
+    from . import ai_guard
     for r in rows:
         r = dict(r)
+        if not ai_guard.keep_synced(r):          # (ronda 60) a montar para a IA
+            continue
         sport = r.get("sport") or "other"
         if sport not in sports and not (sport == "other" and "other" in sports):
             continue

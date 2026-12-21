@@ -28,6 +28,7 @@ class Row:
     value: str
     label: str = ""
     me: bool = False
+    strava: bool = False          # (ronda 60) a linha vem de um segmento do Strava (API)
 
 
 @dataclass
@@ -37,6 +38,7 @@ class Board:
     subtitle: str = ""
     empty: str = ""
     my_rank: int | None = None
+    strava: bool = False          # (ronda 60) o painel todo vem do Strava (API): nada para a IA
 
 
 # ----------------------------------------------------------------- formatos

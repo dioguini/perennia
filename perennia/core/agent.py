@@ -25,7 +25,7 @@ import os
 from datetime import date, timedelta
 from typing import Any
 
-from . import fitness_tests, health, options, stats
+from . import ai_guard, fitness_tests, health, options, stats
 from . import strength as st
 from .db import Database
 
@@ -48,13 +48,35 @@ def is_strava_data(d: Any) -> bool:
     biblioteca de segmentos do Strava — e qualquer chave «strava:…» (os segmentos do Strava
     nas listas, `Segment.key`)."""
     if isinstance(d, str):
+        if ai_guard.is_export_id(d):        # (ronda 60) uma atividade do ficheiro do Strava
+            return not ai_guard.export_ok()
         return d == "strava" or d.startswith("strava:")
     if isinstance(d, tuple) and d:
         if d[0] in ("strava", "lib"):
             return True
-        return any(isinstance(x, str) and (x == "strava" or x.startswith("strava:"))
+        if any(is_strava_data(x) for x in d if isinstance(x, str)):
+            return True
+        # (ronda 60) uma entrada do calendário: uma atividade importada do ficheiro do Strava
+        return any(getattr(x, "kind", None) == "imported" and is_strava_data(getattr(x, "id", None))
                    for x in d)
     return False
+
+
+def strava_screen(screen) -> str:
+    """(Ronda 60) O ecrã é todo do Strava? Devolve a nota para o pedido («» se não é).
+
+    * `SHOWS_STRAVA`: dados da API do Strava (sempre de fora).
+    * Uma ficha de uma atividade do ficheiro de exportação do Strava (`aid`/`sid` com o
+      identificador «strava:…»), a menos que a opção `agent_strava_export` o deixe."""
+    if getattr(screen, "SHOWS_STRAVA", False):
+        return "ecrã com dados do Strava: não vão para a IA (acordo da API)"
+    db = getattr(getattr(screen, "app", None), "db", None)
+    for attr in ("aid", "sid", "session_id"):
+        if ai_guard.is_export_activity(db, getattr(screen, attr, None)) \
+                and not ai_guard.export_ok():
+            return ("atividade do ficheiro de exportação do Strava: fica fora da IA (opção "
+                    "«IA: incluir as atividades do ficheiro de exportação do Strava»)")
+    return ""
 
 
 def allowed(db: Database) -> set[str]:
@@ -68,16 +90,47 @@ def provider(db: Database) -> dict:
     return {"name": name, "ready": bool(key), "model": db.get("agent_model", "")}
 
 
-def page_payload(screen) -> dict:
+def page_payload(screen, db: Database | None = None) -> dict:
+    """O que o ecrã mostra, para a IA. (Ronda 60) Monta-se dentro do âmbito da IA: se há
+    atividades do ficheiro do Strava (e a opção não as deixa), o ecrã volta a montar-se sem
+    elas — os totais também — e, depois de lido, volta ao que era."""
     fn = getattr(screen, "agent_context", None)
-    try:
-        return fn() if fn else {}
-    except Exception as e:                       # um ecrã partido não parte o agente
-        return {"error": str(e)}
+    if not fn:
+        return {}
+    if db is None:
+        db = getattr(getattr(screen, "app", None), "db", None)
+    with ai_guard.scope(db):
+        refreshed = ai_guard.refresh_for_ai(screen, db)
+        try:
+            return fn()
+        except Exception as e:                   # um ecrã partido não parte o agente
+            return {"error": str(e)}
+        finally:
+            if refreshed:
+                with _outside_scope():
+                    ai_guard.restore(screen)
+
+
+class _outside_scope:
+    """Sai do âmbito da IA por momentos (para voltar a montar o ecrã como se vê)."""
+
+    def __enter__(self):
+        self._token = ai_guard._SCOPE.set(None)
+
+    def __exit__(self, *exc):
+        ai_guard._SCOPE.reset(self._token)
+        return False
 
 
 def athlete_context(db: Database, days: int = 28, today: date | None = None) -> dict:
-    """Retrato do atleta para o resumo contextualizado."""
+    """Retrato do atleta para o resumo contextualizado. (Ronda 60) Calcula-se dentro do âmbito
+    da IA: as atividades do ficheiro do Strava não entram nos totais (a menos que a opção o
+    deixe)."""
+    with ai_guard.scope(db):
+        return _athlete_context(db, days, today)
+
+
+def _athlete_context(db: Database, days: int, today: date | None) -> dict:
     today = today or date.today()
     share = allowed(db)
     a = db.athlete()
@@ -235,7 +288,7 @@ def set_categories(db: Database, categories: list[str]) -> None:
 
 def build_request(kind: str, screen, db: Database) -> dict:
     """O pedido completo (sistema + conteúdo). É o que o ecrã do agente mostra."""
-    page = page_payload(screen)
+    page = page_payload(screen, db)
     content: dict[str, Any] = {"pedido": "resumo desta página" if kind == "page"
                                else "resumo contextualizado", "pagina": page}
     if kind == "context":

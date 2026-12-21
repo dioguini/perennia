@@ -375,7 +375,10 @@ def load_sessions(db: Database) -> list[dict]:
             duration_min=_min(r["elapsed_s"]), avg_hr=_num(r["avg_hr"]), max_hr=_num(r["max_hr"]),
             load=_num(r["load"]), sets=_num(r["total_sets"]), reps=_num(r["total_reps"]),
             volume_kg=_num(r["volume_kg"]), avg_rpe=_num(r["avg_rpe"]))
+    from . import ai_guard
     for r in _rows_of(db, "SELECT * FROM synced_activities"):
+        if not ai_guard.keep_synced(r):              # (ronda 60) a montar para a IA
+            continue
         secs = r["moving_s"] or r["elapsed_s"]
         add(r["sport"] or "other", str(r["source"] or "garmin").capitalize(), r["started_at"],
             sid=r["id"], name=r["name"], duration_min=_min(r["elapsed_s"]), moving_min=_min(r["moving_s"]),

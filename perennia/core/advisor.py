@@ -27,7 +27,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable
 
-from . import agent, options
+from . import agent, ai_guard, options
 from .advice import Advice
 from .db import Database
 from .i18n import tr
@@ -196,7 +196,19 @@ def build_request(db: Database, figure: str, advice: Advice, question: str = "",
                   with_context: bool = True) -> dict:
     """O pedido que seguiria para o LLM: as instruções da figura, o pedido, os factos em que
     as regras se basearam e (se quiseres) o retrato do atleta nas categorias autorizadas.
-    Tem o mesmo formato do pedido do agente (F1/F2), para os tokens se contarem igual."""
+    Tem o mesmo formato do pedido do agente (F1/F2), para os tokens se contarem igual.
+
+    (Ronda 60) Se há atividades do ficheiro do Strava (e a opção não as deixa), o conselho
+    refaz-se dentro do âmbito da IA (`advice.remake`), para os factos não as contarem."""
+    remake = getattr(advice, "remake", None)
+    if callable(remake) and ai_guard.needs_cleaning(db):
+        try:
+            with ai_guard.scope(db):
+                clean = remake()
+            clean.remake = remake
+            advice = clean
+        except Exception:              # sem o conselho limpo, não seguem factos nenhuns
+            advice = Advice(advice.title)
     facts = scrub(json.loads(json.dumps(advice.data, default=str, ensure_ascii=False)))
     page = {"figura": figure_name(figure), "tema": advice.title, "factos": facts,
             "leitura_das_regras": {"veredicto": advice.verdict,

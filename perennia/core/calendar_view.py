@@ -14,7 +14,7 @@ import calendar as _cal
 from dataclasses import dataclass
 from datetime import date, timedelta
 
-from . import stats
+from . import ai_guard, stats
 from .db import new_id, now_iso
 from .i18n import tr
 
@@ -198,6 +198,8 @@ def sessions_between(db, d0: date, d1: date) -> list[Entry]:
     for r in _rows(db, "SELECT * FROM synced_activities WHERE substr(started_at, 1, 10) >= ?"
                    " AND substr(started_at, 1, 10) < ?", (lo, hi)):
         r = dict(r)
+        if not ai_guard.keep_synced(r):            # (ronda 60) a montar para a IA
+            continue
         day = stats.synced_day(r)
         if day is None or not (d0 <= day <= d1):
             continue

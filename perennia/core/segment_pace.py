@@ -932,7 +932,9 @@ class SegmentGame(Game):
             rows.append(Row(None, hms(tgt), label))
         sub = (t("game.best", score=self.format_score(history[0])) if history
                else t("game.live"))
-        return Board(self.seg_name if self.setup_ else self.title, rows, subtitle=sub)
+        seg = self.setup_.segment if self.setup_ else None
+        return Board(self.seg_name if self.setup_ else self.title, rows, subtitle=sub,
+                     strava=getattr(seg, "source", "") == "strava")   # (ronda 60)
 
 
 class SegmentPace(SegmentGame):
