@@ -75,6 +75,7 @@ GROUPS: dict[str, tuple[str, str]] = {
     "gpx": ("Menu Rotas (.gpx)", "Routes menu (.gpx)"),
     "segview": ("Ver segmento (mapa, 3D, altimetria)", "Segment viewer (map, 3D, profile)"),
     "translator": ("Tradutor de treinos (texto → treino)", "Workout translator (text → workout)"),
+    "translator_end": ("Tradutor de treinos · resistência", "Workout translator · endurance"),
     "daychart": ("Gráfico do dia (sono, stress, FC)", "Day chart (sleep, stress, HR)"),
 }
 
@@ -1320,7 +1321,8 @@ OPTIONS: tuple[Opt, ...] = (
        "equipment the name mentions; off, those exercises go to the lines not understood"),
     _o("translator_unknown_to_notes", "translator", "Linhas por perceber vão para as instruções",
        "Lines not understood go to the instructions", BOOL, True,
-       hint_pt="nada do texto se perde", hint_en="nothing in the text is lost"),
+       hint_pt="nada do texto se perde (na resistência, vão para a descrição do treino)",
+       hint_en="nothing in the text is lost (in endurance, they go to the workout description)"),
     _o("translator_split_days", "translator", "«Dia 1», «Treino A»… são treinos à parte",
        "“Day 1”, “Workout A”… are separate workouts", BOOL, True,
        hint_pt="desligado, fica tudo num treino só", hint_en="off, it all becomes one workout"),
@@ -1333,6 +1335,60 @@ OPTIONS: tuple[Opt, ...] = (
        "juntam-se aos que já vêm (inglês e do Brasil)", hint_en="“name=exercise; name=exercise” "
        "(e.g. “db press=Supino com halteres”); added to the built-in ones (English and "
        "Brazilian Portuguese)"),
+    # (ronda 61) o tradutor de treinos de resistência: texto → blocos do construtor
+    # (core/endurance_translator.py, ui/endurance_translator_screens.py); o tamanho máximo,
+    # os «Dia 1» e as linhas por perceber são as opções de cima
+    _o("translator_end_warmup_pct", "translator_end", "Aquecimento sem alvo",
+       "Warm-up without a target", INT, 60, lo=30, hi=90, step=5, unit="%",
+       hint_pt="% do limiar (FTP, ritmo de limiar, CSS) quando o texto só diz «10 min de "
+       "aquecimento»", hint_en="% of threshold (FTP, threshold pace, CSS) when the text only "
+       "says “10 min warm-up”"),
+    _o("translator_end_cooldown_pct", "translator_end", "Retorno à calma sem alvo",
+       "Cool-down without a target", INT, 55, lo=30, hi=90, step=5, unit="%"),
+    _o("translator_end_rest_pct", "translator_end", "Recuperação sem alvo",
+       "Recovery without a target", INT, 50, lo=20, hi=80, step=5, unit="%",
+       hint_pt="«rec 3 min», «/ 90 s», «parado»", hint_en="“rec 3 min”, “/ 90 s”, “easy”"),
+    _o("translator_end_work_pct", "translator_end", "Trabalho sem alvo",
+       "Work without a target", INT, 75, lo=30, hi=130, step=5, unit="%",
+       hint_pt="um bloco com duração mas sem alvo nem palavra («fartlek 30 min»)",
+       hint_en="a block with a duration but no target or word (“fartlek 30 min”)"),
+    _o("translator_end_zone_point", "translator_end", "Uma zona («Z3») fica",
+       "A zone (“Z3”) becomes", CHOICE, "mid",
+       choices=(("mid", "o meio da zona", "the middle of the zone"),
+                ("low", "o início da zona", "the start of the zone"),
+                ("high", "o fim da zona", "the end of the zone"))),
+    _o("translator_end_range", "translator_end", "Um intervalo («90-95 %») fica",
+       "A range (“90-95 %”) becomes", CHOICE, "mid",
+       choices=(("mid", "o meio, com a tolerância", "the middle, with the tolerance"),
+                ("low", "o mínimo", "the lowest"), ("high", "o máximo", "the highest")),
+       hint_pt="«de 55 % a 75 %», «55→75 %» e «rampa» são sempre rampas",
+       hint_en="“from 55 % to 75 %”, “55→75 %” and “ramp” are always ramps"),
+    _o("translator_end_warm_ramp", "translator_end",
+       "No aquecimento e no retorno, um intervalo é uma rampa",
+       "In the warm-up and cool-down, a range is a ramp", BOOL, True,
+       hint_pt="«Aquecimento 10 min 50-75 %» sobe dos 50 aos 75 %",
+       hint_en="“Warm-up 10 min 50-75 %” climbs from 50 to 75 %"),
+    _o("translator_end_last_rest", "translator_end",
+       "Recuperação também depois da última repetição",
+       "Recovery after the last repeat too", BOOL, False,
+       hint_pt="«5x4 min rec 3 min»: desligado são 4 recuperações; ligado são 5",
+       hint_en="“5x4 min rec 3 min”: off gives 4 recoveries; on gives 5"),
+    _o("translator_end_guess_sport", "translator_end", "Adivinhar o desporto pelo texto",
+       "Guess the sport from the text", BOOL, True,
+       hint_pt="«FTP» e «rpm» → ciclismo, «/km» → corrida, «/100 m» → natação, «/500 m» e "
+       "«spm» → remo (só se oferece: o desporto escolhe-se na lista)",
+       hint_en="“FTP” and “rpm” → cycling, “/km” → running, “/100 m” → swimming, “/500 m” and "
+       "“spm” → rowing (only offered: the sport is picked in the list)"),
+    _o("translator_end_max_blocks", "translator_end", "Máximo de blocos por treino",
+       "Maximum blocks per workout", INT, 300, lo=20, hi=2000, step=20,
+       hint_pt="depois de desdobrar as repetições; o resto fica de fora (com aviso)",
+       hint_en="after unfolding the repeats; the rest is left out (with a warning)"),
+    _o("translator_end_words", "translator_end", "Palavras de intensidade",
+       "Intensity words", TEXT, "",
+       hint_pt="«palavra=%; palavra=%-%; palavra=livre» (ex.: «fartlek=85; progressivo=60-90; "
+       "passeio=livre»); juntam-se às que já vêm («fácil», «limiar», «VO2», «sprint»…)",
+       hint_en="“word=%; word=%-%; word=free” (e.g. “fartlek=85; progressive=60-90; "
+       "spin=free”); added to the built-in ones (“easy”, “threshold”, “VO2”, “sprint”…)"),
     _o("fit_match_tolerance_s", "links", "Garmin: ligar o .fit à atividade pela hora (±)",
        "Garmin: match the .fit to the activity by time (±)", INT, 120, lo=10, hi=900, step=10,
        unit="s",

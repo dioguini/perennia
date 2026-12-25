@@ -988,7 +988,9 @@ class MainMenu(SportHub):
     def items_library(self) -> list[Item]:
         a = self.app
         from perennia.ui.workout_import import import_item
-        items = [import_item(a, "cycling", on_done=lambda _w: self.enter())]
+        from perennia.ui.endurance_translator_screens import translator_item
+        items = [import_item(a, "cycling", on_done=lambda _w: self.enter()),
+                 translator_item(a, "cycling", on_done=lambda _ids: self.enter())]
         for w in a.db.workouts():
             items.append(Item(w["name"], value=hms(w["total_seconds"] or 0),
                               detail=w["description"] or (w["source_format"] or ""),

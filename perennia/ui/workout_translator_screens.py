@@ -57,10 +57,11 @@ class TranslatorText(GoalPopup):
 
     LINE_PX = 19
 
-    def __init__(self, app, text: str, limit: int, on_save):
+    def __init__(self, app, text: str, limit: int, on_save, sub: str | None = None):
         super().__init__(app, tr("Texto do treino", "Workout text"),
-                         tr("Séries, repetições, carga, descanso… por pontos ou em texto corrido",
-                            "Sets, reps, load, rest… as bullet points or running text"),
+                         sub or tr("Séries, repetições, carga, descanso… por pontos ou em texto "
+                                   "corrido", "Sets, reps, load, rest… as bullet points or "
+                                   "running text"),
                          text, limit, on_save, multiline=True)
         self.body.font_size = 12
 

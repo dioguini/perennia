@@ -87,7 +87,9 @@ class EnduranceHub(SportHub):
     def items_library(self) -> list[Item]:
         a = self.app
         from perennia.ui.workout_import import import_item
-        return [import_item(a, self.SPORT, on_done=lambda _w: self.enter())] + [
+        from perennia.ui.endurance_translator_screens import translator_item
+        return [import_item(a, self.SPORT, on_done=lambda _w: self.enter()),
+                translator_item(a, self.SPORT, on_done=lambda _ids: self.enter())] + [
             Item(w["name"], value=self._dur(w), detail=w["description"] or "",
                  action=lambda wid=w["id"]: a.push(EndurancePreview(a, self.SPORT, wid)),
                  data=("endurance_workout", w["id"]))

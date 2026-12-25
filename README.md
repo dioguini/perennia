@@ -16,7 +16,7 @@ faz o autoteste e, se quiseres, configura o GarminDB e o atalho.
 ./perennia_setup.sh                             # ou perennia_setup.bat: prepara tudo
 python main.py --self-test                      # verifica o núcleo
 python main.py                                  # abre a aplicação
-python -m unittest discover -s tests -t .       # 1970 testes
+python -m unittest discover -s tests -t .       # 2006 testes
 ```
 
 **Os teus dados ficam todos em `data/`**, dentro da pasta do projeto (e nunca vão para o git):
@@ -64,6 +64,14 @@ com duplo clique. Detalhes em [RUN.md](RUN.md), secção 7.
   **gráfico ao vivo**, zonas). **Ciclismo**: rampas no .fit em degraus curtos e planos (e de volta
   a rampas ao importar) e **Enviar para o aparelho** (pasta do Edge por USB). Legendas dos
   gráficos e botões que já não se encavalitam numa janela estreita.
+- **Ronda 61** — **Tradutor de treinos de resistência**: o tradutor agora também faz treinos de
+  **ciclismo, corrida, remo e natação** (Lista de treinos → Tradutor de treinos): «Aquecimento
+  10 min 50-75 %, 5x4 min a 105 % FTP rec 3 min, 8x30/30, retorno à calma 10 min», «6x400 m a
+  4:00/km rec 90 s», «10x100 m @ 1:50», «4x2000 m a 2:00/500 m, 24 spm» → os blocos do
+  construtor, com repetições (também em grupos), recuperações, rampas e alvos (% FTP, W, zonas,
+  ritmos, FC, RPE, palavras como «sweet spot» ou «ritmo de 10k»). Escolhe-se o desporto, o tipo
+  (ERG/Manual) e a vista; abre-se no construtor ou guarda-se. Local, sem IA. 11 opções novas.
+  Ver «Ronda 61» no RUN.md.
 - **Ronda 60** — **Revisão dos dados derivados do Strava**: nada do Strava — nem o que se calcula
   a partir dele — segue para a IA (F1/F2, Treinador, Assistente de saúde, pedidos ao Claude). Os
   dados da **API** ficam sempre de fora, agora também o **painel do segmento ao vivo** e as
@@ -681,6 +689,7 @@ perennia/core/           lógica — sem interface, sem rádio, inteiramente tes
   claude_requests.py os pedidos ao Claude Code: a pasta do pedido e o `claude` local (stdin)
   segment_view.py    ver um segmento como no VeloViewer: amostras, números do troço, Fiets
   workout_translator.py  o tradutor de treinos: texto (séries e repetições) → construtor por blocos
+  endurance_translator.py  o tradutor de treinos de resistência: texto → blocos do construtor
   ai_guard.py        o guarda da IA: nada do Strava (API ou ficheiro de exportação) nem o que se
                      calcula com ele segue para a IA
   vault.py           a exportação para o cofre do Obsidian: sessões, .fit, semanas, meses, saúde
@@ -777,6 +786,7 @@ perennia/ui/             app.py (ecrãs) · sport_screens.py (força, construtor
                      claude_screens.py (pedir uma alteração ao Claude Code, F6) ·
                      segment_view_screens.py (mapa, 3D, altimetria e cortar troços) ·
                      workout_translator_screens.py (o tradutor de treinos) ·
+                     endurance_translator_screens.py (o tradutor de resistência) ·
                      program_screens.py (planos de X semanas) · profile_screens.py (Perfil) ·
                      widgets.py (inclui a barra do topo e os separadores)
 perennia/paths.py        onde está a aplicação (script ou executável)
@@ -790,7 +800,7 @@ build_windows.bat    cria a versão para Windows (Perennia.exe), para partilhar
 build.sh             o mesmo, para macOS, Linux e Raspberry Pi
 tools/                make_icons.py (ícones dos botões) · make_app_icon.py (o ícone da aplicação)
 .github/workflows/   o GitHub gera as três versões sozinho
-tests/               1970 testes: núcleo, protocolos, força, remo, saúde,
+tests/               2006 testes: núcleo, protocolos, força, remo, saúde,
                      ligações e interface
   pyglet_stub.py     pyglet falsa, para testar a interface sem ecrã
 ```

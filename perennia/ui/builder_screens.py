@@ -338,6 +338,30 @@ class BlockBuilder(EditScreen):
             note.text = self._fit_note(self._pal_note(name), r.width, note.font_size)
         self.redraw()
 
+    def load_translated(self, name: str, desc: str, blocks: list, mode: str) -> None:
+        """(ronda 61) Um treino vindo do tradutor de texto: os blocos, o nome, a descrição e a
+        vista; fica por guardar (e os objetivos dos blocos vêm sugeridos pela estrutura)."""
+        self.name, self.desc = name, desc
+        self.blocks = list(blocks)
+        self._clamp_blocks()
+        try:
+            from perennia.core import objectives as ob
+            suggested = ob.build(self.app.db, self.sport, None, self.name, self.blocks, self.ctx)
+            for b, rb in zip(self.blocks, suggested.raw_blocks):
+                b.goal = b.goal or rb.goal
+            self.wgoal = suggested.goal or self.wgoal
+        except Exception:                         # noqa: BLE001 — os objetivos são uma ajuda
+            pass
+        if mode in self.modes:
+            self.tab = self.modes.index(mode)
+            if self.tabs is not None:
+                self.tabs.select(self.tab)
+            self.on_tab()
+        self.sel = 0 if self.blocks else -1
+        self._imp_sig = None
+        self.dirty = True
+        self.redraw()
+
     # zonas: limites em % do limiar (como as de potência)
     ZONE_EDGES = {"Z1": (0, 55), "Z2": (56, 75), "Z3": (76, 90), "Z4": (91, 105),
                   "Z5": (106, 120), "Z6": (121, 150)}
