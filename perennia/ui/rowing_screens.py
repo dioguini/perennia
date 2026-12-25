@@ -178,7 +178,9 @@ class RowingMenu(SportHub):
     def items_library(self) -> list[Item]:
         a = self.app
         from perennia.ui.workout_import import import_item
-        out = [import_item(a, "rowing", on_done=lambda _w: self.enter())]
+        from perennia.ui.endurance_translator_screens import translator_item
+        out = [import_item(a, "rowing", on_done=lambda _w: self.enter()),
+               translator_item(a, "rowing", on_done=lambda _ids: self.enter())]
         for w in rw.workouts(a.db):
             dur = " + ".join(x for x in (hms(w["total_s"]) if w["total_s"] else "",
                                          _m(w["total_m"]) if w["total_m"] else "") if x)

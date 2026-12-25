@@ -159,7 +159,8 @@ COMPONENTS: tuple[Component, ...] = (
               "aparelho, o ERG Adaptativo do remo (e o nível que serviu para cada alvo) e as "
               "etapas dos Iron Challenges e dos Perennia Games, a vista dos segmentos (passo, "
               "faixas de inclinação, 3D), o tradutor de treinos (séries, repetições e descansos "
-              "por omissão, sinónimos de exercícios), se a IA pode ver as atividades do ficheiro de "
+              "por omissão, sinónimos de exercícios; e, na resistência, os alvos por omissão, as "
+              "zonas, as rampas e as palavras de intensidade), se a IA pode ver as atividades do ficheiro de "
               "exportação do Strava…",
               "units, theme, zones, General, Advanced (the tunable options: auto-pause, "
               "tolerances, agent tokens, AdHoc analysis…) and the saved AdHoc views, non-ERG "
@@ -170,7 +171,8 @@ COMPONENTS: tuple[Component, ...] = (
               "the .fit, the device workouts folder, the rowing Adaptive ERG (and the level that "
               "worked for each target), the Iron Challenges and Perennia Games stages, the "
               "segment viewer (step, gradient bands, 3D), the workout translator (default sets, "
-              "reps and rests, exercise synonyms), whether the AI may see activities from the Strava "
+              "reps and rests, exercise synonyms; and, in endurance, the default targets, zones, "
+              "ramps and intensity words), whether the AI may see activities from the Strava "
               "export file…",
               settings=_is_definicao),
     Component("atalhos", "Atalhos de teclado", "Keyboard shortcuts",
@@ -208,9 +210,9 @@ COMPONENTS: tuple[Component, ...] = (
                       "strava_library_efforts")),
     Component("treinos", "Treinos", "Workouts",
               "listas de treinos de todos os desportos, definição, objetivos, tipo e tags e planos "
-              "de voltas (também as cópias das sessões)",
+              "de voltas (também as cópias das sessões e os que vieram do tradutor de treinos)",
               "workout lists of every sport, definition, goals, type and tags, and lap plans "
-              "(also the sessions' copies)",
+              "(also the sessions' copies and those from the workout translator)",
               tables=("workouts", "workout_steps", "row_workouts", "row_workout_steps",
                       "endurance_workouts", "endurance_steps", "workout_meta",
                       "workout_goals", "lap_plans", "workout_types", "workout_tags")),

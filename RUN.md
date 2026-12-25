@@ -2639,6 +2639,111 @@ título e quantos tem. **Modalidade ▾** mostra só uma. Com muitos treinos, a 
 `session_tags` (que já existia) e as opções novas para `settings`. Os backups já as levam
 (etiquetas com os Treinos/Sessões, opções com as «Definições»).
 
+### Ronda 61: o tradutor de treinos de resistência (texto → blocos do ciclismo, da corrida, do remo e da natação)
+
+O tradutor da ronda 59 só fazia treinos do ginásio. Agora também traduz **treinos de
+resistência**: escreve-se ou cola-se o treino («Aquecimento 10 min, 5x4 min a 105 % FTP rec
+3 min, retorno à calma 10 min») e a Perennia monta os **blocos do construtor** — com as
+repetições desdobradas, as recuperações, as rampas e os alvos na escala do desporto. Abre-se:
+
+- **Ciclismo → Lista de treinos → Tradutor de treinos**;
+- **Corrida**, **Natação** e **Remo** → Lista de treinos → **Tradutor de treinos**.
+
+**O ecrã:**
+
+- **Texto do treino** (a mesma janela de escrever: Enter muda de linha, Ctrl+V cola) e
+  **Colar da área de transferência**;
+- **Desporto ▾** — ciclismo, corrida, remo ou natação (os limiares de cada um: FTP, ritmo de
+  limiar, CSS, FTP do remo). Se o texto parecer de outro desporto («/km», «/100 m», «spm»…),
+  aparece **«O texto parece de corrida»** — Enter muda;
+- **Tipo ▾** (ERG ou Manual; no remo também ERG Adaptativo) e **Vista ▾** (zonas de potência,
+  ritmo, FC, RPE) — **Automático** escolhe pelos alvos que o texto usa (watts e % FTP → ERG por
+  potência; FC ou RPE → Manual; ritmos → Ritmo);
+- **Ver um exemplo** (com o texto vazio) — um treino do desporto com o que o tradutor percebe;
+- **Resultado** — cada treino com a duração total e a carga (TSS no ciclismo), o nome (Enter
+  muda), a descrição, e a estrutura: as repetições («5 ×  4:00 · rec 3:00»), por baixo os blocos
+  de cada uma e a **recuperação entre repetições**, cada bloco com a duração e o alvo na vista
+  escolhida («105 % · 262 W», «4:00 /km», «1:45 /100 m», «150 bpm») e a cadência, a voga, a
+  resistência, a velocidade e a inclinação. Depois os **Avisos** e as **Linhas que não percebi**;
+- em baixo: **Abrir no construtor** (o construtor por blocos já preenchido, por guardar) e
+  **Guardar na lista**; com vários treinos («Dia 1 / Dia 2»): **Guardar os N treinos** e, em
+  cada um, **Abrir este no construtor**.
+
+**O que percebe** (português e inglês, com ou sem acentos):
+
+| Escreves | Fica |
+|---|---|
+| `10 min` · `1:30` · `45''` · `2'` · `1h30` · `90 s` | um bloco por tempo |
+| `400 m` · `1,5 km` · `5k` · `10x100` (natação, corrida e remo: o número no início é em metros) | um bloco por distância (no ciclismo passa a tempo, com aviso «≈ 20 km») |
+| `5x4 min` · `4 x 2000 m` · `1 min forte x 5` · `5 vezes 3 min` · `3 séries de 5x1 min` · `Tabata 8x20/10` | repetições (também umas dentro de outras) |
+| `3x (5 min Z4 / 2 min Z1)` · `3x:` com as linhas por baixo · `Repetir 2x` (repete o que vem antes) | um grupo que se repete |
+| `rec 3 min` · `com 2 min de recuperação` · `/ 90''` · `r 60 s` · `200 m trote` · `2 min parado` | a recuperação entre as repetições |
+| `5x 1 min forte, 1 min fácil` | o pedaço fácil a seguir é a recuperação (se for mais leve e não muito mais comprido) |
+| `5 min entre séries` · `entre blocos` | a pausa entre as séries de um grupo |
+| `8x30/30` · `10x 40''/20''` | trabalho / recuperação (sem unidade: segundos; até 5, minutos) |
+| `105 % FTP` · `90 %` · `250 W` · `200-220 W` | % do limiar (no ciclismo e no remo) |
+| `Z2` · `zona 4` · `Z3-Z4` | a zona (o meio, o início ou o fim — opção) |
+| `4:00/km` · `4:00-4:10/km` · `@ 3:30` · `ritmo 4:20` · `12 km/h` · `400 m em 1:30` | ritmo (corrida) |
+| `1:45/100 m` · `10x100 m @ 1:50` · `saída a cada 2:00` | ritmo e **saída** (natação): a saída dá a recuperação; sem ritmo escrito, nada-se ~90 % da saída |
+| `2:00/500 m` · `24 spm` · `r20` · `voga 28` · `resistência 6` | ritmo, voga e resistência (remo) |
+| `150 bpm` · `FC 140-150` · `80 % FC` · `85 % FCmáx` · `RPE 7` | FC (pela LTHR) e RPE |
+| `fácil`, `sweet spot`, `tempo`, `limiar`, `VO2`, `forte`, `muito forte`, `ritmo de 5k / 10k / meia / maratona`, `trote`, `solto` | a intensidade dessas palavras (e as tuas, na opção «Palavras de intensidade») |
+| `sprint` · `a fundo` · `máximo` · `free ride` · `livre` (na natação, «livre» é o estilo) | um bloco livre (um sprint curto conta como esforço máximo) |
+| `90-95 %` | o meio (com a tolerância ± 2,5 %), o mínimo ou o máximo — opção |
+| `de 50 % a 75 %` · `50→75 %` · `rampa 10 min 55-75 %` · `Aquecimento 10 min 50-75 %` | uma **rampa** (no retorno à calma, desce) |
+| `90 rpm` · `85-95 rpm` (ciclismo) · `2 % inclinação` (corrida) | cadência alvo, inclinação |
+| `5 min Z2 2 min Z3 3 min Z4` (sem vírgulas) | um bloco por pedaço («400 m em 1:30» e «1 min 30 s» ficam um só) |
+| `, 95 rpm` · `, a 105 %` · `, voga 24` (sem duração, depois de uma vírgula) | aplica-se ao trabalho do pedaço de antes |
+| `Aquecimento:` · `Principal:` · `Retorno à calma:` (sozinhos numa linha) | o tipo dos blocos das linhas seguintes |
+| `Dia 1` · `Treino A` | treinos à parte (opção) |
+| `Objetivo: …` · `Notas: …` | a descrição do treino |
+| a primeira linha sem duração | o nome do treino |
+
+O que sobra de cada pedaço («Sweet spot», «Pernas», «Costas», «Pull buoy») fica na **mensagem do
+bloco**, que aparece na sessão. Uma recuperação comprida sozinha («Dia 3: 45 min recuperação
+ativa») é um bloco de trabalho, não um descanso.
+
+**Opções novas** (Definições → Avançado → «Tradutor de treinos · resistência»):
+
+| Opção | Por omissão | O que faz |
+|---|---|---|
+| `translator_end_warmup_pct` — Aquecimento sem alvo | 60 % | % do limiar quando o texto só diz «10 min de aquecimento» |
+| `translator_end_cooldown_pct` — Retorno à calma sem alvo | 55 % | idem para o retorno à calma |
+| `translator_end_rest_pct` — Recuperação sem alvo | 50 % | «rec 3 min», «/ 90 s», «parado» |
+| `translator_end_work_pct` — Trabalho sem alvo | 75 % | um bloco com duração mas sem alvo («fartlek 30 min») |
+| `translator_end_zone_point` — Uma zona («Z3») fica | o meio da zona | o meio, o início ou o fim |
+| `translator_end_range` — Um intervalo («90-95 %») fica | o meio, com a tolerância | o meio, o mínimo ou o máximo |
+| `translator_end_warm_ramp` — No aquecimento e no retorno, um intervalo é uma rampa | ligada | «Aquecimento 10 min 50-75 %» sobe dos 50 aos 75 % |
+| `translator_end_last_rest` — Recuperação também depois da última repetição | desligada | «5x4 min rec 3 min»: 4 recuperações (ligada: 5) |
+| `translator_end_guess_sport` — Adivinhar o desporto pelo texto | ligada | mostra «O texto parece de…» (o desporto escolhe-se sempre na lista) |
+| `translator_end_max_blocks` — Máximo de blocos por treino | 300 | depois de desdobrar as repetições; o resto fica de fora, com aviso |
+| `translator_end_words` — Palavras de intensidade | vazio | «palavra=%; palavra=%-%; palavra=livre» (ex.: «fartlek=85; progressivo=60-90») |
+
+O tamanho máximo do texto, os «Dia 1» como treinos à parte e as linhas por perceber
+(`translator_max_chars`, `translator_split_days`, `translator_unknown_to_notes`) são as opções
+do tradutor do ginásio; na resistência, as linhas por perceber vão para a **descrição**.
+
+**Base de dados:** nada a fazer. Não há tabelas nem colunas novas. Os treinos gravam-se nas
+tabelas de sempre (`workouts`/`workout_steps` no ciclismo, `row_workouts`/`row_workout_steps`
+no remo, `endurance_workouts`/`endurance_steps` na corrida e na natação) e o tipo, a vista e os
+extras de cada bloco em `workout_meta`. As opções vão para `settings` e os backups levam-nas com
+as «Definições».
+
+**Segurança:** tudo local, sem rede e sem IA. O texto só é lido: as expressões foram testadas
+com textos patológicos até 40 000 caracteres (o pior caso fica abaixo de meio segundo), as
+repetições têm limites (99 por nível, 3 níveis, o máximo de blocos), e a gravação usa as funções
+de sempre (SQL com parâmetros). O nome fica nos 80 caracteres, a descrição nos 1500 e a mensagem
+de cada bloco nos 120.
+
+**Verificação:** `tests/test_round61.py` (36 testes): durações, repetições e grupos,
+pedaços sem vírgula, recuperações, alvos de cada desporto, rampas, saídas da natação, opções, limites e velocidade,
+gravação nos quatro desportos, e o ecrã (entradas, escrever, mudar de desporto, tipo e vista,
+abrir no construtor e guardar).
+
+**Reconstrução:** sem pacotes novos. Há dois módulos novos, `perennia/core/endurance_translator.py`
+e `perennia/ui/endurance_translator_screens.py`. O construtor por blocos ganhou
+`BlockBuilder.load_translated`.
+
 ### Ronda 60: revisão dos dados derivados do Strava (o que pode ir para a IA)
 
 Pergunta: «posso usar os dados da Perennia com IA?» **Sim, tudo o que não vem do Strava**:
@@ -6685,7 +6790,7 @@ procura aí; arrastar o `.gpx` para a janela funciona de qualquer sítio.
 
 ## 11. Estado honesto do que está feito
 
-**Verificado com testes automáticos nesta versão** (1970 testes a passar).
+**Verificado com testes automáticos nesta versão** (2006 testes a passar).
 
 *Novidades da ronda 42 (6 testes novos em `tests/test_round42.py`):* a ficha da Conditioning com o
 título «Ginásio», a edição sem Começar/Apagar, o popup de configurar a sessão, os botões em cima,
